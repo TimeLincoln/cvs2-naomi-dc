@@ -200,7 +200,7 @@ static FRAMEDATA framedata_tbl[2] ;
 static int framedata_clock ;
 
 /* the bar: each tick's state of each side, the newest last */
-#define FBAR 65
+#define FBAR 74
 #define FD_KNOCKDOWN 40	/* a stun longer than any plain hit's or guard's */
 enum { FB_IDLE, FB_AIR, FB_STARTUP, FB_ACTIVE, FB_RECOVERY, FB_STUN, FB_BLOCK, FB_INVINCIBLE = 0x80 } ;
 static Uint8 framedata_bar[2][FBAR] ;
@@ -378,18 +378,18 @@ static void framedata_disp( void )
 	scr_2d_matrix_set() ;
 	nlDispStripCoordMode( 0 ) ;
 	nlSetCommonTextureOffset( 0 ) ;
-	hitbox_fill( 90.0f, 411.0f, 550.0f, 436.0f, 0xa0000000 ) ;	/* behind the words too: they are read on bright stages */
+	hitbox_fill( 58.0f, 411.0f, 582.0f, 436.0f, 0xa0000000 ) ;	/* behind the words too: they are read on bright stages */
 	for( s = 0 ; s < 2 ; s ++ ){
 		y0 = 413.0f + s * 11.0f ;
 		for( k = 0 ; k < FBAR ; k ++ ){
-			x0 = 94.0f + k * 7.0f ;
+			x0 = 62.0f + k * 7.0f ;
 			hitbox_fill( x0, y0, x0 + 6.0f, y0 + 9.0f, col[framedata_bar[s][k] & 0x7f] ) ;
 			if( framedata_bar[s][k] & FB_INVINCIBLE ) hitbox_fill( x0, y0, x0 + 6.0f, y0 + 2.0f, 0xffffffff ) ;
 		}
 	}
 	for( s = 0 ; s < 2 ; s ++ ){
 		char lab[10][20], val[10][24] ;
-		int k, n = 0, left = s ? 41 : 12 ;	/* the labels' column, one past the box's edge; the numbers' column is 9 on, just past the longest label */
+		int k, n = 0, left = s ? 41 : 8 ;	/* the labels' column, one past the box's edge; the numbers' column is 9 on, just past the longest label */
 		f = &framedata_tbl[s] ;
 		sprintf( lab[n], "P%d", s + 1 ) ;
 		val[n ++][0] = 0 ;
@@ -412,7 +412,7 @@ static void framedata_disp( void )
 			}
 		}
 		/* each side's box over its half of the bar: the labels down its left, the numbers in a second column, 9 cells on */
-		hitbox_fill( s ? 322.0f : 90.0f, 333.0f, s ? 550.0f : 318.0f, 410.0f, 0xa0000000 ) ;
+		hitbox_fill( s ? 322.0f : 58.0f, 333.0f, s ? 582.0f : 318.0f, 410.0f, 0xa0000000 ) ;
 		for( k = 0 ; k < n ; k ++ ){
 			nlLocate( left, 42 + k ) ;
 			nlPrintColor( k == 0 ? 0xffa0a0a0 : 0xffffffa0 ) ;
@@ -420,7 +420,7 @@ static void framedata_disp( void )
 			if( val[k][0] ){
 				nlLocate( left + 9, 42 + k ) ;
 				nlPrintColor( 0xffffffff ) ;
-				if( strlen( val[k] ) > 18 ) strcpy( val[k] + 17, ">" ) ;	/* never into the other side's box: 18 cells from the numbers' column to its edge, room for a 17-character ACTIVE */
+				if( strlen( val[k] ) > 22 ) strcpy( val[k] + 21, ">" ) ;	/* never into the other side's box: 23 cells from the numbers' column to its edge, a cell more than the longest ACTIVE seen (21 characters, 2(4) five times and a 1) */
 				nlPrintf( "%s", val[k] ) ;
 			}
 		}
