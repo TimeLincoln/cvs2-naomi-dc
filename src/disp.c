@@ -420,6 +420,7 @@ static void framedata_disp( void )
 			if( val[k][0] ){
 				nlLocate( left + 12, 42 + k ) ;
 				nlPrintColor( 0xffffffff ) ;
+				if( strlen( val[k] ) > 23 ) strcpy( val[k] + 22, ">" ) ;	/* never into the other side's box: 23 cells from the numbers' column to its edge */
 				nlPrintf( "%s", val[k] ) ;
 			}
 		}
