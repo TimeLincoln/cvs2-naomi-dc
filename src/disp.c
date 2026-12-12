@@ -583,8 +583,8 @@ void game_disp( void )
 	game_front_disp() ;
 #ifdef HOST_PORT
 	if( host_hitboxes ) hitbox_disp() ;
-	if( host_framedata ) framedata_disp() ;
 	if( host_inputs ) inputs_disp() ;
+	if( host_framedata ) framedata_disp() ;	/* last: its boxes go over the input history */
 #endif
 	char_cache_move( &char_data[0] ) ;
 	char_cache_move( &char_data[1] ) ;
