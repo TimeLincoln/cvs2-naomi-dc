@@ -611,7 +611,6 @@ void menu_draw(uint32_t* frame, int w, int h) {
     draw_text(0, 0, "CONTROLS", page == PAGE_CONTROLS ? WHITE : HEAD);
     draw_text(10, 0, "SETTINGS", page == PAGE_SETTINGS ? WHITE : HEAD);
     draw_text(20, 0, "VIDEO", page == PAGE_VIDEO ? WHITE : HEAD);
-    draw_text(35, 1, "TAB/LB/RB PAGE", GREY);
 #ifdef CVS2_NETPLAY
     draw_text(28, 0, "NETPLAY", page == PAGE_NETPLAY ? WHITE : HEAD);
     if (page == PAGE_NETPLAY) {
@@ -643,7 +642,7 @@ void menu_draw(uint32_t* frame, int w, int h) {
         if (star) {
             draw_text(0, n - 2, "* NEEDS A RESTART", GREY);
         }
-        draw_text(0, n - 1, "UP/DOWN CHOOSE   LEFT/RIGHT CHANGE", GREY);
+        draw_text(0, n - 1, "UP/DOWN CHOOSE  LEFT/RIGHT CHANGE  TAB/LB/RB PAGE", GREY);
         draw_text(0, n, "ENTER/A SELECT   ESC/B DONE", GREY);
         return;
     }
@@ -667,7 +666,7 @@ void menu_draw(uint32_t* frame, int w, int h) {
     }
     draw_text(0, row_line(ROW_DEFAULTS), "DEFAULT CONTROLS", row == ROW_DEFAULTS ? YELLOW : WHITE);
     n = row_line(ROWS) + 3;
-    draw_text(0, n - 1, "UP/DOWN CHOOSE   LEFT/RIGHT PLAYER", GREY);
+    draw_text(0, n - 1, "UP/DOWN CHOOSE  LEFT/RIGHT PLAYER  TAB/LB/RB PAGE", GREY);
     draw_text(0, n, "ENTER/A SET   DEL/X DEFAULT   ESC/B DONE", GREY);
 }
 
