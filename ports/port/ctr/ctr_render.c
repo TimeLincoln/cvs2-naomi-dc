@@ -20,6 +20,7 @@
 #include <3ds.h>
 #include <citro3d.h>
 
+#include "naomi_host.h"
 #include "rd.h"
 #include "rd_list.h"
 #include "ctr_render.h"
@@ -4890,7 +4891,7 @@ static void watch_hung(const char* why, int cpu_too) {
     static int once;
     FILE *f, *t;
     u32 words = frame_words;
-    int i;
+    int i, keep = !config_log_off();    /* log = off: no gpuhang files either */
     if (ctr_ending || __atomic_exchange_n(&once, 1, __ATOMIC_SEQ_CST)) {
         for (;;) {
             svcSleepThread(1000000000LL);
@@ -4899,7 +4900,7 @@ static void watch_hung(const char* why, int cpu_too) {
     if (words > CMDBUF_SIZE / 4) {
         words = CMDBUF_SIZE / 4;
     }
-    t = fopen(HANG_TEXT, "a");
+    t = keep ? fopen(HANG_TEXT, "a") : NULL;
     {
         time_t now = time(NULL);
         char when[32];
@@ -4923,20 +4924,23 @@ static void watch_hung(const char* why, int cpu_too) {
         fclose(t);
     }
     /* the words C3D_FrameEnd adds come after, in the same buffer */
-    if (frame_cmd != NULL && words > 0 && (f = fopen(HANG_FILE, "wb")) != NULL) {
+    if (keep && frame_cmd != NULL && words > 0 && (f = fopen(HANG_FILE, "wb")) != NULL) {
         fwrite(frame_cmd, 4, words + 8 <= CMDBUF_SIZE / 4 ? words + 8 : words, f);
         hang_sync(f);
         fclose(f);
         host_log("  its command list in " HANG_FILE);
     }
     ctr_log_flush();
-    if (watch_regs && (t = fopen(HANG_TEXT, "a")) != NULL) {
+    if (keep && watch_regs && (t = fopen(HANG_TEXT, "a")) != NULL) {
         gpu_regs(t);
         hang_sync(t);
         fclose(t);
     }
-    ctr_hung("The GPU stopped. The log and gpuhang.txt are in sdmc:/3ds/cvs2.\n\nIf HOME doesn't come back after "
-             "START, hold POWER.", cpu_too);
+    ctr_hung(keep ? "The GPU stopped. The log and gpuhang.txt are in sdmc:/3ds/cvs2.\n\nIf HOME doesn't come back "
+                    "after START, hold POWER."
+                  : "The GPU stopped. The log is off (cvs2.cfg's log).\n\nIf HOME doesn't come back after START, hold "
+                    "POWER.",
+             cpu_too);
 }
 
 /* CVS2_WATCH_TEST=frame: the report and the exit at that frame, to try them */

@@ -9,6 +9,7 @@
 
 #include <ctype.h>
 #include <dirent.h>
+#include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -16,6 +17,9 @@
 #include <sys/stat.h>
 #ifndef _WIN32
 #include <strings.h>
+#endif
+#if defined(__PSP__)
+#include <unistd.h>
 #endif
 #ifdef _WIN32
 #include <direct.h>
@@ -49,6 +53,10 @@ typedef struct {
     int size;                   /* bytes a sector in the image */
     int data;                   /* where in a sector its 2048 bytes start */
     uint8_t* raw;               /* CHUNK sectors of the image */
+#if defined(__PSP__)
+    char path[1400];            /* f's, to open it again after a sleep */
+    int nobuf;                  /* f read without a buffer */
+#endif
 } TRACK;
 
 static char why[300];
@@ -147,6 +155,9 @@ static int file_track(TRACK* t, const char* path, long long at, int size) {
     static const int gaps[] = { 0, 150, -150 };
     size_t i;
     t->f = fopen(path, "rb");
+#if defined(__PSP__)
+    snprintf(t->path, sizeof t->path, "%s", path);
+#endif
     t->size = size;
     t->data = size == 2352 ? 16 : 0;
     if (t->f == NULL || (size != SECTOR && size != 2352)) {
@@ -1222,7 +1233,13 @@ static int pack_mount(const char* dir) {
     if (getenv("CVS2_GD_NOBUF") != NULL && atoi(getenv("CVS2_GD_NOBUF")) != 0) {
         /* as the loose files are (dc_gd.c): each 64 KB step one read of the SD card, not one per buffer's worth */
         setvbuf(t.f, NULL, _IONBF, 0);
+#if defined(__PSP__)
+        t.nobuf = 1;
+#endif
     }
+#if defined(__PSP__)
+    snprintf(t.path, sizeof t.path, "%s", path);
+#endif
 #ifdef _WIN32
     end = _fseeki64(t.f, 0, SEEK_END) == 0 ? _ftelli64(t.f) : -1;
 #else
@@ -1335,6 +1352,33 @@ int dc_image_file(const char* name, uint32_t* lba, uint32_t* bytes) {
 static FILE* eng_f;
 static ENTRY* eng_names;
 static int n_eng;
+#if defined(__PSP__)
+static char eng_path[1400];
+
+/* a file of the disc opened again after a read from it failed, as the PSP's sleep ends every open file's handle:
+   1 once it is open. Its old handle closed first */
+static int open_again(FILE** f, const char* path, int nobuf) {
+    if (*f != NULL) {
+        fclose(*f);
+    }
+    if ((*f = fopen(path, "rb")) != NULL && nobuf) {
+        setvbuf(*f, NULL, _IONBF, 0);
+    }
+    return *f != NULL;
+}
+
+/* CVS2_DROP_AT (tests): the handles under the image's files ended, as a sleep ends them */
+void dc_image_drop(void) {
+    DISC_LOCK();
+    if (mounted.f != NULL) {
+        close(fileno(mounted.f));
+    }
+    if (eng_f != NULL) {
+        close(fileno(eng_f));
+    }
+    DISC_UNLOCK();
+}
+#endif
 
 void dc_eng_unmount(void) {
     if (eng_f != NULL) {
@@ -1357,6 +1401,9 @@ int dc_eng_mount(const char* dir) {
     if ((eng_f = fopen(path, "rb")) == NULL) {
         return 0;
     }
+#if defined(__PSP__)
+    snprintf(eng_path, sizeof eng_path, "%s", path);
+#endif
 #ifdef _WIN32
     end = _fseeki64(eng_f, 0, SEEK_END) == 0 ? _ftelli64(eng_f) : -1;
 #else
@@ -1415,12 +1462,52 @@ int dc_eng_file(const char* name, uint32_t* lba, uint32_t* bytes) {
     return 1;
 }
 
+static size_t eng_take(uint32_t lba, uint32_t off, void* to, size_t want) {
+    return eng_f != NULL && seek(eng_f, (long long)(lba & ~ENG_LBA) * SECTOR + off) == 0 ? fread(to, 1, want, eng_f) : 0;
+}
+
 static size_t eng_read(uint32_t lba, uint32_t off, void* to, size_t want) {
     size_t got;
     DISC_LOCK();
-    got = eng_f != NULL && seek(eng_f, (long long)(lba & ~ENG_LBA) * SECTOR + off) == 0 ? fread(to, 1, want, eng_f) : 0;
+    got = eng_take(lba, off, to, want);
+#if defined(__PSP__)
+    /* after a sleep: opened again, and while the memory stick is away for it, again each 0.2 s until it is back */
+    if (got < want && eng_path[0] != 0) {
+        int err = errno, tries = 0;
+        do {
+            got = open_again(&eng_f, eng_path, 0) ? eng_take(lba, off, to, want) : 0;
+        } while (got < want && tries < 100 && host_stick_wait() && ++tries);
+        host_log("disc: %s read %u of %u bytes after opening it again (errno %d before; %d waits for the memory "
+                 "stick)", eng_path, (unsigned)got, (unsigned)want, err, tries);
+    }
+#endif
     DISC_UNLOCK();
     return got;
+}
+
+/* a step of a read from the mounted image, MOUNT_STEP sectors at most, under the lock: 1 when its *n bytes are
+   read */
+static int image_step(uint32_t lba, uint32_t at, size_t left, uint8_t* to, size_t* n) {
+    uint32_t skip = at % SECTOR, k;
+    *n = 0;
+    if (mounted.chd == NULL && mounted.f == NULL) {
+        return 0;
+    }
+    if (mounted.chd == NULL && mounted.size == SECTOR) {
+        /* whole runs of a 2048-byte image read straight in */
+        *n = left < (size_t)MOUNT_STEP * SECTOR ? left : (size_t)MOUNT_STEP * SECTOR;
+        return seek(mounted.f, mounted.at + (long long)(lba - HD_FIRST) * SECTOR + at) == 0 &&
+               fread(to, 1, *n, mounted.f) == *n;
+    }
+    k = (uint32_t)((skip + left + SECTOR - 1) / SECTOR);
+    k = k < MOUNT_STEP ? k : MOUNT_STEP;
+    *n = (size_t)k * SECTOR - skip;
+    *n = *n < left ? *n : left;
+    if (!read_sectors(&mounted, lba + at / SECTOR, k, bounce)) {
+        return 0;
+    }
+    memcpy(to, bounce + skip, *n);
+    return 1;
 }
 
 size_t dc_image_read(uint32_t lba, uint32_t bytes, uint32_t off, void* to, size_t want) {
@@ -1434,25 +1521,23 @@ size_t dc_image_read(uint32_t lba, uint32_t bytes, uint32_t off, void* to, size_
         return eng_read(lba, off, to, want);
     }
     while (got < want) {
-        uint32_t at = off + (uint32_t)got, skip = at % SECTOR, k;
+        uint32_t at = off + (uint32_t)got;
         size_t n;
         int ok;
         DISC_LOCK();
-        if (mounted.chd == NULL && mounted.size == SECTOR) {
-            /* whole runs of a 2048-byte image read straight in */
-            n = want - got < (size_t)MOUNT_STEP * SECTOR ? want - got : (size_t)MOUNT_STEP * SECTOR;
-            ok = seek(mounted.f, mounted.at + (long long)(lba - HD_FIRST) * SECTOR + at) == 0 &&
-                 fread(out + got, 1, n, mounted.f) == n;
-        } else {
-            k = (uint32_t)((skip + (want - got) + SECTOR - 1) / SECTOR);
-            k = k < MOUNT_STEP ? k : MOUNT_STEP;
-            n = (size_t)k * SECTOR - skip;
-            n = n < want - got ? n : want - got;
-            ok = read_sectors(&mounted, lba + at / SECTOR, k, bounce);
-            if (ok) {
-                memcpy(out + got, bounce + skip, n);
-            }
+        ok = image_step(lba, at, want - got, out + got, &n);
+#if defined(__PSP__)
+        /* after a sleep: opened again, and while the memory stick is away for it, again each 0.2 s until it is back */
+        if (!ok && mounted.chd == NULL && mounted.path[0] != 0) {
+            int err = errno, tries = 0;
+            do {
+                ok = open_again(&mounted.f, mounted.path, mounted.nobuf) &&
+                     image_step(lba, at, want - got, out + got, &n);
+            } while (!ok && tries < 100 && host_stick_wait() && ++tries);
+            host_log("disc: %s %s after opening it again (errno %d before; %d waits for the memory stick)",
+                     mounted.path, ok ? "read" : "still not read", err, tries);
         }
+#endif
         DISC_UNLOCK();
         if (!ok) {
             break;

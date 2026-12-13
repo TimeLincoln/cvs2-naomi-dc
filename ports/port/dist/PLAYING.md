@@ -42,11 +42,11 @@ game's own window, so it works with a controller in Steam's Game Mode.
 | start           | 1               | 2               |
 
 - 5: coin. 9: service.
-- F1: the menu, on three tabs. On a pad, hold the right shoulder and press Back, or click both sticks (L3 and R3). Tab, or a shoulder button on a pad,
-  changes the tab. Shift+Tab goes back. Escape (B on a pad) closes the menu.
+- F1: the menu, on three tabs. On a pad, hold the right shoulder and press Back, or click both sticks (L3 and R3).
+  Tab, or a shoulder button on a pad, changes the tab. Shift+Tab goes back. Escape (B on a pad) closes the menu.
   - CONTROLS: press Enter on a control and then the key or button you want. Delete puts it back to its default.
     DEFAULT CONTROLS puts back all of one player's.
-  - SETTINGS: the picture, the sound, free play, UNLOCK ALL, the test menu and a restart. A setting marked `*` takes
+  - SETTINGS: the picture, the sound, free play, UNLOCK ALL, REGION, the test menu and a restart. A setting marked `*` takes
     effect from the next start. Change one and it shows (NEW), and RESTART THE GAME becomes RESTART TO TAKE THE
     CHANGES.
   - NETPLAY: host or join a game, and its mode and input delay (see [Netplay](#netplay)).
@@ -172,7 +172,7 @@ If you have both arcade discs, F1's ARCADE DISC picks one, from the next start:
 ### Country (`country`, the arcade)
 
 The country the arcade board is set to. It changes the text and a few rules, like the fighters' Japanese names or
-the US warning screen. It takes effect from the next start.
+the US warning screen. It takes effect from the next start. F1's REGION sets it too.
 
 - `auto` (default): follows the disc. GDL-0007A plays as Japan, GDL-0008 as the USA.
 - `japan` or `usa`: that country, for both discs.
@@ -223,6 +223,9 @@ was stuck. If it crashes, the log says where, and on Windows `cvs2-crash.dmp` is
 (and `cvs2-crash.dmp`, if there is one) to a bug report.
 
 `console = yes` (Windows) also opens a console window showing the log as it's written. Off by default.
+
+`log = off` writes no log and no crash dump, and leaves the old ones as they are. Saves and settings are still saved.
+For one run, set `CVS2_LOG=off` instead. Turn it back on before you report a bug.
 
 ## Netplay
 

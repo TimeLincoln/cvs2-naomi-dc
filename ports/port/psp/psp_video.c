@@ -221,11 +221,30 @@ void psp_video_wait_past(unsigned v) {
     }
 }
 
+/* the screen held on its last picture from the power switch until the wake: the frames made while the sleep shuts
+   things down can come out broken. Let go 3 s after the switch if no suspend began */
+static volatile int held;           /* 1 the switch, 2 suspending */
+static volatile uint32_t held_at;
+
+void psp_video_hold(int how) {
+    if (how == 0 || how > held) {
+        held_at = sceKernelGetSystemTimeLow();
+        held = how;
+    }
+}
+
 /* the frame shown from the next vblank; a second flip before that vblank waits for it, so no frame is lost */
 void psp_video_flip(void) {
+    if (held == 1 && sceKernelGetSystemTimeLow() - held_at > 3000000u) {
+        held = 0;
+    }
     if (on) {
         if (psp_paced) {
             psp_video_wait_past(flip_v);
+        }
+        if (held) {
+            flip_v = sceDisplayGetVcount();     /* paced still, the GE drawing over the hidden buffer */
+            return;
         }
         guSwapBuffersBehaviour(latched ? PSP_DISPLAY_SETBUF_NEXTFRAME : PSP_DISPLAY_SETBUF_IMMEDIATE);
         draw_buf = sceGuSwapBuffers();

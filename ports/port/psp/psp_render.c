@@ -2704,6 +2704,7 @@ static void list_to_me(void) {
     if (list_where == LIST_ME && psp_me_sleep_asked()) {
         host_log("ME: a sleep asked for at frame %u", made_frame.frame);
         psp_log_flush();    /* written before the give-back, in case it doesn't end */
+        psp_log_sync(1);    /* and the file closed: the sleep ends its handle, and only a close sets its length */
     }
     made_frame.on_me = list_where == LIST_ME && psp_me_frame();
     if (made_frame.on_me) {

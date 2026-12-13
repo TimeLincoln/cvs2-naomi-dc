@@ -69,6 +69,8 @@ version adds its new settings at the end and leaves yours alone.
 - `unlock = all`: open Shin Akuma, God Rugal, the hidden stages and the options' secrets. Set it in the file; it takes
   effect the next time you start the game. The memory card only keeps what you really won. The default, `earned`,
   leaves them for you to win.
+- `log = off`: write no `cvs2.log`, and leave the old one as it is. Saves and settings are still saved. Turn it back
+  on before you report a bug.
 
 ## Building it
 

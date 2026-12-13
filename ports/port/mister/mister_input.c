@@ -227,7 +227,7 @@ typedef struct {
     uint32_t pause_asked, pause_state;      /* the OSD's Pause chosen, a count; MISTER_PAUSE_* */
     uint32_t set_asked, set_taken, set_state;   /* a setting asked for (serial << 16 | which << 8 | value), the
                                                    last serial taken; MISTER_SETS_* */
-    int8_t set_value[16];
+    int8_t set_value[MISTER_SET_VALUES];
 } JOY_SHM;
 
 static volatile JOY_SHM* joy;

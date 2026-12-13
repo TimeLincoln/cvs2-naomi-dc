@@ -103,6 +103,8 @@ the next time you start the game. A newer version adds its new settings at the e
   the Dreamcast it's Shin Akuma, God Rugal, the hidden stages and the options' secrets. The memory card only keeps
   what you really won. The default, `earned`, leaves them for you to win.
 - `arcade =` and `dc =`: use other data folders.
+- `log = off`: write no `cvs2.log`, and leave the old one as it is. Saves and settings are still saved. Turn it back
+  on before you report a bug.
 
 ## Netplay
 

@@ -69,6 +69,39 @@ volatile sig_atomic_t g_signal;
 bool g_gl;
 int g_vt_fd = -1;
 
+// cvs2.cfg's "log = off" (or env.txt's CVS2_LOG=off or 0): no logs written, the old ones left as they are. The
+// words the game takes for off (start.c's config_flag): off, no, false or 0, in any case
+bool value_off(const char *v)
+{
+	while (*v == ' ' || *v == '\t') v++;
+	size_t n = strcspn(v, " \t\r\n#");
+	for (const char *w : {"off", "no", "false", "0"})
+		if (n == strlen(w) && !strncasecmp(v, w, n)) return true;
+	return false;
+}
+
+bool logs_off()
+{
+	char line[256];
+	bool off = false;
+	FILE *f = fopen("/media/fat/games/cvs2/cvs2.cfg", "re");
+	while (f && fgets(line, sizeof line, f))
+	{
+		char *k = line;
+		while (*k == ' ' || *k == '\t') k++;
+		if (strncmp(k, "log", 3)) continue;
+		k += 3;
+		while (*k == ' ' || *k == '\t') k++;
+		if (*k == '=') off = value_off(k + 1);
+	}
+	if (f) fclose(f);
+	f = fopen("/media/fat/games/cvs2/env.txt", "re");
+	while (f && fgets(line, sizeof line, f))
+		if (!strncmp(line, "CVS2_LOG=", 9)) off = value_off(line + 9);
+	if (f) fclose(f);
+	return off;
+}
+
 void logf(const char *fmt, ...)
 {
 	if (!g_log) return;
@@ -676,13 +709,15 @@ int pause_act(int, int)
 // play changes at once. Off in netplay (both sides play the host's), a replay or the test menu. Battle type is there
 // once the test menu's password has opened it. Volume (cvs2.cfg's volume=, at once) and crop (crop=, lines cut at the
 // top and the bottom for HDMI) can change any time, and unlock (unlock=all: the hidden fighters, from the next game
-// on) is there in both versions.
+// on) is there in both versions. Region is the arcade board's country (country=), from its next start.
 struct SetLine { const char *name; int max; const char *const *words; int plus; bool restart; };
 const char *const kOffOn[] = { "Off", "On" };
 const char *const kOnOff[] = { "On", "Off" };
 const char *const kSounds[] = { "Mono", "Stereo" };
 const char *const kDemo[] = { "Full", "Half" };
 const char *const kBattles[] = { "Ratio", "3 on 3", "Single" };
+const char *const kRegions[] = { "Auto", "USA", "Japan", "Export", "Korea", "Australia" };
+enum { REGIONS = 6 };
 const SetLine kSetLines[CVS2_SET_UNLOCK + 1] = {
 	{ "Difficulty", 7, nullptr, 1, true },
 	{ "Damage", 3, nullptr, 1, true },
@@ -703,7 +738,7 @@ enum { SET_GAP = -1, SET_OTHER = -3 };      // apart from MENU_ROW_BACK
 const int kSetPage1[] = { CVS2_SET_DIFFICULTY, CVS2_SET_DAMAGE, CVS2_SET_TIMER, CVS2_SET_SPEED, CVS2_SET_BATTLE, SET_GAP,
 	CVS2_SET_FREEPLAY, CVS2_SET_CONTINUE, CVS2_SET_JOIN, CVS2_SET_EVENT, SET_GAP, SET_OTHER };
 const int kSetPage2[] = { CVS2_SET_SOUND, CVS2_SET_DEMO, CVS2_SET_VOLUME, SET_GAP, CVS2_SET_UNLOCK, CVS2_SET_CROP,
-	SET_GAP, CVS2_SET_TEST, CVS2_SET_DEFAULTS, SET_GAP, SET_OTHER };
+	CVS2_SET_REGION, SET_GAP, CVS2_SET_TEST, CVS2_SET_DEFAULTS, SET_GAP, SET_OTHER };
 const int kSetPageDC[] = { CVS2_SET_VOLUME, CVS2_SET_UNLOCK, CVS2_SET_CROP };
 
 uint32_t g_set_serial;
@@ -711,7 +746,7 @@ int g_set_pending = -1, g_set_pending_value;
 uint32_t g_set_shown;
 int g_set_page, g_set_pages = 1;
 int g_set_cursor = -1;            // after a page turn: SET_OTHER's line, or MENU_ROW_BACK
-int8_t g_set_start[16];           // the values the game runs with, to mark the ones changed since
+int8_t g_set_start[CVS2_SET_VALUES]; // the values the game runs with, to mark the ones changed since
 bool g_set_started;
 
 int set_value(int which)
@@ -738,12 +773,15 @@ bool set_line(char *line, int which, uint32_t st)
 {
 	char name[24], w[24];
 	int v = set_value(which);
-	bool restart = which == CVS2_SET_CROP || (which <= CVS2_SET_UNLOCK && kSetLines[which].restart);
+	bool restart = which == CVS2_SET_CROP || which == CVS2_SET_REGION ||
+		(which <= CVS2_SET_UNLOCK && kSetLines[which].restart);
 	if (which == CVS2_SET_VOLUME) snprintf(name, sizeof(name), "Volume");
 	else if (which == CVS2_SET_CROP) snprintf(name, sizeof(name), "Crop*");
+	else if (which == CVS2_SET_REGION) snprintf(name, sizeof(name), "Region*");
 	else snprintf(name, sizeof(name), "%s%s", kSetLines[which].name, restart ? "*" : "");
 	if (which == CVS2_SET_VOLUME) snprintf(w, sizeof(w), v ? "%d" : "Off", v);
 	else if (which == CVS2_SET_CROP) snprintf(w, sizeof(w), v ? "%d lines" : "Off", v);
+	else if (which == CVS2_SET_REGION) snprintf(w, sizeof(w), "%s", v >= 0 && v < REGIONS ? kRegions[v] : "?");
 	else if (kSetLines[which].words)
 	{
 		int top = kSetLines[which].max >= 0 ? kSetLines[which].max : 2;
@@ -772,7 +810,7 @@ int set_rows(char (*line)[32], int max, menu_page_t *page)
 	// what the game runs with: the values whenever nothing waits
 	if (g_joy && !(st & CVS2_SETS_WAITING) && (g_joy->set_taken & 0xFFFF) == (g_set_serial & 0xFFFF))
 	{
-		for (int i = 0; i < 16; i++) g_set_start[i] = g_joy->set_value[i];
+		for (int i = 0; i < CVS2_SET_VALUES; i++) g_set_start[i] = g_joy->set_value[i];
 		g_set_started = true;
 	}
 	const int *list = kSetPageDC;
@@ -809,6 +847,7 @@ int set_rows(char (*line)[32], int max, menu_page_t *page)
 		if (which == CVS2_SET_VOLUME && !(st & CVS2_SETS_VOLUME)) continue;
 		if (which == CVS2_SET_CROP && crop < 0) continue;
 		if (which == CVS2_SET_UNLOCK && !(st & CVS2_SETS_UNLOCK)) continue;
+		if (which == CVS2_SET_REGION && !(st & CVS2_SETS_REGION)) continue;
 		if (which == CVS2_SET_TEST && !(st & CVS2_SETS_TESTMENU)) continue;
 		if (which == CVS2_SET_TEST) strcpy(line[n], " Test menu");
 		else if (which == CVS2_SET_DEFAULTS) strcpy(line[n], " Default settings");
@@ -872,6 +911,11 @@ int set_act(int row, int key)
 		v = key == MENU_KEY_LEFT ? (v == 0 ? 120 : (v - 1) / 8 * 8) : (v >= 120 ? 0 : v / 8 * 8 + 8);
 		set_ask(which, v);
 	}
+	else if (which == CVS2_SET_REGION)
+	{
+		int v = set_value(which);
+		set_ask(which, key == MENU_KEY_LEFT ? (v + REGIONS - 1) % REGIONS : (v + 1) % REGIONS);
+	}
 	else if (which == CVS2_SET_DEFAULTS) set_ask(CVS2_SET_DEFAULTS, 0);
 	else if (which == CVS2_SET_TEST)
 	{
@@ -915,7 +959,7 @@ int set_poll()
 {
 	if (!g_joy) return MENU_EXTRA_STAY;
 	uint32_t h = g_joy->set_state * 31 + g_joy->set_taken;
-	for (int i = 0; i < 16; i++) h = h * 31 + (uint8_t)g_joy->set_value[i];
+	for (int i = 0; i < CVS2_SET_VALUES; i++) h = h * 31 + (uint8_t)g_joy->set_value[i];
 	if (h == g_set_shown) return MENU_EXTRA_STAY;
 	g_set_shown = h;
 	return MENU_EXTRA_DRAW;
@@ -925,8 +969,14 @@ pid_t game_start()
 {
 	if (g_joy) g_joy->unpack_kb_total = 0, g_joy->pause_state = 0, g_joy->set_state = 0;
 	g_unpack_step = -1;
-	rename(kRunLog, kPrevLog);
-	int log = open(kRunLog, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+	int log;
+	if (logs_off()) log = open("/dev/null", O_WRONLY | O_CLOEXEC);
+	else
+	{
+		mkdir(kLogDir, 0755);	// turned on since the core started
+		rename(kRunLog, kPrevLog);
+		log = open(kRunLog, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+	}
 	pid_t pid = fork();
 	if (pid == 0)
 	{
@@ -1070,8 +1120,11 @@ int main(int argc, char *argv[])
 	offload_start();
 	fpga_io_init();
 
-	mkdir(kLogDir, 0755);
-	g_log = fopen(kLog, "we");
+	if (!logs_off())
+	{
+		mkdir(kLogDir, 0755);
+		g_log = fopen(kLog, "we");
+	}
 	logf("MiSTer_CVS2 %s, core %s, %s", version + 5, argc > 1 ? argv[1] : "?", argc > 2 ? argv[2] : "no mgl");
 
 	if (!is_fpga_ready(1))

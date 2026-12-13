@@ -1185,15 +1185,9 @@ int net_play(void) {
 
 /* the arcade board's country as start.c reads it: a HOST_COUNTRY_ */
 static int own_country(void) {
-    static const char* const names[] = { "auto", "usa", "japan", "export", "korea", "australia" };
     const char* v = getenv("CVS2_COUNTRY") != NULL ? getenv("CVS2_COUNTRY") : test ? NULL : config_get("country");
-    int i;
-    for (i = 0; v != NULL && i < 6; i++) {
-        if (strcmp(v, names[i]) == 0) {
-            return i;
-        }
-    }
-    return HOST_COUNTRY_AUTO;
+    int c = host_country_parse(v);
+    return c < 0 ? HOST_COUNTRY_AUTO : c;
 }
 
 static int setting_on(const char* env, const char* key, const char* on) {

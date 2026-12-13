@@ -91,7 +91,10 @@ extern const HOST_PROGRAM dc_program;
 enum { NAOMI_AUTO, NAOMI_0007A, NAOMI_0008 };
 /* country = auto, usa, japan, export, korea or australia */
 enum { HOST_COUNTRY_AUTO, HOST_COUNTRY_USA, HOST_COUNTRY_JAPAN, HOST_COUNTRY_EXPORT, HOST_COUNTRY_KOREA,
-       HOST_COUNTRY_AUSTRALIA };
+       HOST_COUNTRY_AUSTRALIA, HOST_COUNTRIES };
+extern const char* const host_country_names[HOST_COUNTRIES];   /* the words above, in HOST_COUNTRY_ order */
+int host_country_parse(const char* s);      /* a HOST_COUNTRY_, or -1 for anything else */
+int config_country(void);                   /* cvs2.cfg's country, which the next start takes (auto if unset) */
 /* what the restarts leave as it is (restart.c, outside the host's data): the disc asked for (a front end's version
    setting; NAOMI_AUTO takes the one found, GDL-0007A when both are there), the arcade's two games, and the one
    started, which the test program's EXIT goes back to */
@@ -204,6 +207,7 @@ int dc_image_mount(const char* disc_path, int chd_ok);
 void dc_image_unmount(void);
 int dc_image_mounted(void);
 int dc_image_chd(void);         /* the image read in place is a CHD */
+void dc_image_drop(void);       /* the PSP, CVS2_DROP_AT (tests): the image's handles ended under it, as a sleep does */
 /* the disc's files packed into one file in disc_path (dc_pack_name), from its image or from its files, which the
    pack then stands for; NULL when done, else why not */
 const char* dc_image_pack(const char* disc_path, void (*progress)(uint32_t done, uint32_t total));
@@ -320,6 +324,8 @@ int pick_why(void);                     /* why pick_game or start_game gave up: 
 const char* config_get(const char* key);             /* cvs2.cfg's, or NULL */
 double config_rate(void);                            /* the game's frames a second: rate, or CVS2_FPS; 0 unpaced */
 int config_on(const char* key);                      /* cvs2.cfg's key: 1 on, 0 off, -1 auto or not set */
+void config_read(void);                              /* cvs2.cfg read now, before pick_game reads it */
+int config_log_off(void);                            /* log = off (or CVS2_LOG=off): no log file */
 const char* host_save_path(const char* name);
 extern FILE* host_log_file;     /* set, host_log writes a copy there too */
 void config_set(const char* key, const char* value); /* and saves cvs2.cfg */

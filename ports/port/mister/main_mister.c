@@ -242,7 +242,7 @@ static void pause_frame(void) {
 }
 
 /* The OSD's settings page: the arcade's settings as saved, set one at a time as the test menu saves them, crop=,
-   volume= and unlock= from cvs2.cfg, a restart to take them, and the test program. The settings, unlock, the test
+   volume=, unlock= and country= from cvs2.cfg, a restart to take them, and the test program. The settings, unlock, the test
    program and the restart are off in netplay, while a replay or a test plays, or in the test program; crop and the
    volume can change any time, since they only change how the game is shown and heard. */
 static int restart_req, restart_fresh;
@@ -256,7 +256,7 @@ static int crop_saved(void) {
 
 static void settings_poll(void) {
     static unsigned turn;
-    int8_t values[16] = { 0 };
+    int8_t values[MISTER_SET_VALUES] = { 0 };
     unsigned state = 0;
     int which, value, i, asked = mister_setting_asked(&which, &value);
     int dc = strstr(game_title(), "Dreamcast") != NULL, arcade = !dc && host_user_eeprom() != NULL;
@@ -281,6 +281,9 @@ static void settings_poll(void) {
         host_unlock = value != 0;
         config_set("unlock", host_unlock ? "all" : "off");
         host_log("settings: unlock set to %s, from the next game on", host_unlock ? "all" : "off");
+    } else if (asked && which == MISTER_SET_REGION && !dc && value >= 0 && value < HOST_COUNTRIES) {
+        config_set("country", host_country_names[value]);
+        host_log("settings: country set to %s, taken at the next start", host_country_names[value]);
     } else if (asked && which == MISTER_SET_TEST && !dc) {
         paused = pause_grab = 0;
         test_req = 1;   /* the Test button, a frame's press */
@@ -307,8 +310,10 @@ static void settings_poll(void) {
     values[MISTER_SET_CROP] = (int8_t)(crop >= 0 ? crop_saved() : -1);
     values[MISTER_SET_VOLUME] = (int8_t)snd_volume();
     values[MISTER_SET_UNLOCK] = (int8_t)(host_unlock != 0);
-    state |= MISTER_SETS_VOLUME | MISTER_SETS_UNLOCK | (dc ? 0 : MISTER_SETS_TESTMENU);
+    values[MISTER_SET_REGION] = (int8_t)config_country();
+    state |= MISTER_SETS_VOLUME | MISTER_SETS_UNLOCK | (dc ? 0 : MISTER_SETS_TESTMENU | MISTER_SETS_REGION);
     state |= crop >= 0 && crop_saved() != crop ? MISTER_SETS_WAITING : 0;
+    state |= arcade && config_country() != host_arcade.country ? MISTER_SETS_WAITING : 0;
     mister_settings_state(state, values, (int)sizeof values);
 }
 

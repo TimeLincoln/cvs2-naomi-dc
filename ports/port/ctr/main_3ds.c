@@ -1218,6 +1218,13 @@ static void clear_top(void) {
     }
 }
 
+/* log = off's stderr: its lines dropped */
+static int log_dropped(void* cookie, const char* buf, size_t n) {
+    (void)cookie;
+    (void)buf;
+    return (int)n;
+}
+
 /* a step of the start, in the log at once, before its thread */
 static void start_line(const char* what) {
     fprintf(stderr, "start: %s\n", what);
@@ -1304,15 +1311,26 @@ int main(int argc, char** argv) {
     int net_failed;
 #endif
 
-    /* the log first, each line written at once until its thread starts: a start that stops is seen in it */
+    /* the log first, each line written at once until its thread starts: a start that stops is seen in it. Whether
+       there is one is env.txt's CVS2_LOG, else cvs2.cfg's log, read unlogged first */
     mkdir("sdmc:/3ds", 0777);
     mkdir(HOME, 0777);
     chdir(HOME);
-    freopen(HOME "/" CTR_LOG, "w", stderr);
+    APT_CheckNew3DS(&n3ds);
+#ifdef OLD_3DS_TEST
+    read_env(1);
+#else
+    read_env(!n3ds);
+#endif
+    config_read();
+    if (!config_log_off()) {
+        freopen(HOME "/" CTR_LOG, "w", stderr);
+    } else {
+        stderr = funopen(NULL, NULL, log_dropped, NULL, NULL);     /* not to the bottom screen's console */
+    }
     start_line("the log open; the screens next");
     gfxInitDefault();
     consoleInit(GFX_BOTTOM, &console);
-    APT_CheckNew3DS(&n3ds);
 #ifndef OLD_3DS_TEST
     if (n3ds) {
         osSetSpeedupEnable(true);

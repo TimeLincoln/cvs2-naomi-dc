@@ -42,7 +42,6 @@
 #ifdef _WIN32
 #include "console_win32.h"
 #include "display_win32.h"
-void config_read(void);             /* start.c */
 #endif
 
 void sdl_audio_open(void);         /* sdl_audio.c */
@@ -1959,8 +1958,9 @@ int main(int argc, char** argv) {
 #ifdef _WIN32
     console_read = console_start();
 #endif
-    if (!test_run) {
-        /* this run's log, cvs2.log beside the game, and the one before it */
+    config_read();
+    if (!test_run && !config_log_off()) {
+        /* this run's log, cvs2.log beside the game, and the one before it (log = off: neither written) */
         char old[1100];
         snprintf(old, sizeof old, "%s", host_save_path("cvs2.old.log"));
         remove(old);
@@ -1996,7 +1996,6 @@ int main(int argc, char** argv) {
         return 1;
     }
 #ifdef _WIN32
-    config_read();
     if (config_get("console") != NULL && strcmp(config_get("console"), "yes") == 0) {
         console_open();     /* closed with the game: a stop still shows its box */
     }

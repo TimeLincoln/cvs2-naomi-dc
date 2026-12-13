@@ -1616,6 +1616,12 @@ static void placed(const RD_TRI* t, GV* g) {
     double area = ((double)b->x - a->x) * ((double)c->y - a->y) - ((double)b->y - a->y) * ((double)c->x - a->x);
     double inv = 1.0 / area;
     int k;
+    if (area == 0.0) {      /* fitted to nothing, as at 640 by 480 */
+        for (k = 0; k < 3; k++) {
+            g[k].x = t->v[k].x, g[k].y = t->v[k].y, g[k].u = t->v[k].u, g[k].v = t->v[k].v;
+        }
+        return;
+    }
     for (k = 0; k < 3; k++) {
         double x = place(t->v[k].x, place_x), y = place((double)t->v[k].y - crop, place_y) + crop;
         double w0 = (((double)c->x - b->x) * (y - b->y) - ((double)c->y - b->y) * (x - b->x)) * inv;
@@ -1625,6 +1631,27 @@ static void placed(const RD_TRI* t, GV* g) {
         g[k].u = (float)(w0 * a->u + w1 * b->u + w2 * c->u);
         g[k].v = (float)(w0 * a->v + w1 * b->v + w2 * c->v);
     }
+}
+
+/* fitted: at a scale other than 1, a flat textured triangle (a sprite's tile, the HUD's) with its corners on the game
+   pixels' edges that 640 by 480 fills to (a pixel is drawn where its centre is inside, so a side at x fills from
+   ceil(x - 0.5)), as rd_gpu puts them, its texture coordinates kept so none reads past its own texels. Some sprites
+   leave gaps under a pixel between their tiles (the beams), with no pixel's centre in them at 640 by 480 but one in
+   a smaller or larger picture; their sides then meet */
+static const RD_TRI* fitted(const RD_STATE* s, const RD_TRI* t, RD_TRI* o) {
+    int k, moved = 0;
+    if ((win_kx == 1.0f && win_ky == 1.0f) || s->tex == NULL) {
+        return t;
+    }
+    *o = *t;
+    for (k = 0; k < 3; k++) {
+        float x = ceilf(t->v[k].x - 0.5f), y = ceilf(t->v[k].y - 0.5f);
+        if (x != t->v[k].x || y != t->v[k].y) {
+            o->v[k].x = x, o->v[k].y = y;
+            moved = 1;
+        }
+    }
+    return moved ? o : t;
 }
 
 static const RD_TRI* last_tri;     /* the triangle put last, and its corners' indices */
@@ -1718,6 +1745,8 @@ static void win_tri(const RD_STATE* s, const RD_TRI* t, int flat, GV* g) {
     if (flat) {
         static uint32_t last_z = 0xFFFFFFFFu, last_frame;
         static float last_d, last_f;
+        RD_TRI fit;
+        const RD_TRI* ft = fitted(s, t, &fit);
         uint32_t zb = zbits(t->v[0].z);
         if (zb != last_z || last_frame != frame_no) {
             last_z = zb, last_frame = frame_no;
@@ -1725,12 +1754,12 @@ static void win_tri(const RD_STATE* s, const RD_TRI* t, int flat, GV* g) {
             last_f = (1.0f / t->v[0].z - ramp_w0) * ramp_k;
         }
         if (sfilt) {
-            placed(t, g);
+            placed(ft, g);
         } else if (snap > 0.0f) {
-            snapped(t, g);
+            snapped(ft, g);
         }
         for (k = 0; k < 3; k++, g++) {
-            const RD_VTX* v = &t->v[k];
+            const RD_VTX* v = &ft->v[k];
             uint32_t c = s->flat ? t->v[2].base : v->base;
             if (snap <= 0.0f && !sfilt) {
                 g->x = v->x, g->y = v->y, g->u = v->u, g->v = v->v;
@@ -1799,6 +1828,8 @@ static void put_tri(int list, const RD_TRI* t, int check) {
         /* one 1/w: one depth and one fog coordinate */
         static uint32_t last_z = 0xFFFFFFFFu, last_frame;
         static float last_d, last_f;
+        RD_TRI fit;
+        const RD_TRI* ft = fitted(s, t, &fit);
         uint32_t zb = zbits(t->v[0].z);
         float d, f;
         if (zb != last_z || last_frame != frame_no) {
@@ -1808,12 +1839,12 @@ static void put_tri(int list, const RD_TRI* t, int check) {
         }
         d = last_d, f = last_f;
         if (sfilt) {
-            placed(t, g);
+            placed(ft, g);
         } else if (snap > 0.0f) {
-            snapped(t, g);
+            snapped(ft, g);
         }
         for (k = 0; k < 3; k++, g++) {
-            const RD_VTX* v = &t->v[k];
+            const RD_VTX* v = &ft->v[k];
             uint32_t c = s->flat ? t->v[2].base : v->base;
             if (snap <= 0.0f && !sfilt) {
                 g->x = v->x, g->y = v->y, g->u = v->u, g->v = v->v;
