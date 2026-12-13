@@ -18,7 +18,7 @@ if [ ! -d "$src/.git" ]; then
 fi
 git -C "$src" checkout -q -f "$commit"
 git -C "$src" clean -q -fdx -e bin
-git -C "$src" apply "$here/agpl/wrapper/main-spd-quirk.patch" "$here/agpl/wrapper/main-mister.patch"
+git -C "$src" apply "$here/agpl/wrapper/main-spd-quirk.patch" "$here/agpl/wrapper/main-mister.patch" "$here/agpl/wrapper/main-vrr.patch"
 cp "$here/agpl/wrapper/cvs2_wrapper.cpp" "$here/agpl/wrapper/cvs2_joy_shm.h" "$here/agpl/wrapper/Makefile.cvs2" "$src/"
 # the version string: the pinned commit's date, not the day's (git in the container refuses a tree another user owns,
 # as on GitHub, and Makefile.cvs2 then takes the day's)
