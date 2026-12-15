@@ -20,7 +20,9 @@ const INPUT_ACTION input_actions[ACTIONS] = {
 
 BINDING bindings[2][ACTIONS][MAX_BINDINGS];
 
-static SDL_Gamepad* pads[2];
+static SDL_Gamepad* pads[2];            /* the controller each player uses */
+enum { MAX_PADS = 8 };
+static SDL_Gamepad* pool[MAX_PADS];     /* every controller connected, in the order they came */
 
 #define KEY(k) { BIND_KEY, SDL_SCANCODE_##k, 0 }
 #define BUTTON(b) { BIND_BUTTON, SDL_GAMEPAD_BUTTON_##b, 0 }
@@ -209,33 +211,94 @@ static void pad_log(const char* what, SDL_Gamepad* pad, int player) {
              player);
 }
 
+/* a controller no player has: the first, or NULL */
+static SDL_Gamepad* pad_spare(void) {
+    int i;
+    for (i = 0; i < MAX_PADS; i++) {
+        if (pool[i] != NULL && pool[i] != pads[0] && pool[i] != pads[1]) {
+            return pool[i];
+        }
+    }
+    return NULL;
+}
+
 void input_event(const SDL_Event* e) {
     int i;
     if (e->type == SDL_EVENT_GAMEPAD_ADDED) {
         SDL_JoystickID id = pad_added_id(e);
-        for (i = 0; i < 2; i++) {
-            if (pads[i] != NULL && SDL_GetGamepadID(pads[i]) == id) {
+        SDL_Gamepad* pad;
+        for (i = 0; i < MAX_PADS; i++) {
+            if (pool[i] != NULL && SDL_GetGamepadID(pool[i]) == id) {
                 return;
             }
         }
-        for (i = 0; i < 2 && pads[i] != NULL; i++) {
+        for (i = 0; i < MAX_PADS && pool[i] != NULL; i++) {
         }
-        if (i < 2) {
-            pads[i] = pad_open_added(e);
-            if (pads[i] != NULL) {
-                host_log("player %d: %s", i + 1, SDL_GetGamepadName(pads[i]));
-                pad_log("added", pads[i], i + 1);
+        if (i < MAX_PADS && (pad = pad_open_added(e)) != NULL) {
+            int pl;
+            pool[i] = pad;
+            for (pl = 0; pl < 2 && pads[pl] != NULL; pl++) {
             }
+            if (pl < 2) {
+                pads[pl] = pad;
+                host_log("player %d: %s", pl + 1, SDL_GetGamepadName(pad));
+            }
+            pad_log("added", pad, pl < 2 ? pl + 1 : 0);
         }
     } else if (e->type == SDL_EVENT_GAMEPAD_REMOVED) {
-        for (i = 0; i < 2; i++) {
-            if (pads[i] != NULL && SDL_GetGamepadID(pads[i]) == e->gdevice.which) {
-                host_log("player %d: controller gone", i + 1);
-                pad_log("removed", pads[i], i + 1);
-                SDL_CloseGamepad(pads[i]);
-                pads[i] = NULL;
+        for (i = 0; i < MAX_PADS; i++) {
+            if (pool[i] != NULL && SDL_GetGamepadID(pool[i]) == e->gdevice.which) {
+                int pl;
+                SDL_Gamepad* gone = pool[i];
+                for (pl = 0; pl < 2; pl++) {
+                    if (pads[pl] == gone) {
+                        host_log("player %d: controller gone", pl + 1);
+                        pads[pl] = NULL;
+                    }
+                }
+                pad_log("removed", gone, 0);
+                pool[i] = NULL;
+                SDL_CloseGamepad(gone);
+                for (pl = 0; pl < 2; pl++) {     /* a spare one takes the place */
+                    if (pads[pl] == NULL) {
+                        pads[pl] = pad_spare();
+                    }
+                }
             }
         }
+    }
+}
+
+int input_pads(void) {
+    int i, n = 0;
+    for (i = 0; i < MAX_PADS; i++) {
+        n += pool[i] != NULL;
+    }
+    return n;
+}
+
+/* the player's controller: the next one connected (way 1) or the one before (-1), or none between the last and the first.
+   One the other player has goes to them and the other's comes here */
+void input_pad_cycle(int pl, int way) {
+    SDL_Gamepad* options[MAX_PADS + 1];
+    int n = 1, i, now = 0;
+    options[0] = NULL;
+    for (i = 0; i < MAX_PADS; i++) {
+        if (pool[i] != NULL) {
+            options[n++] = pool[i];
+        }
+    }
+    for (i = 0; i < n; i++) {
+        if (options[i] == pads[pl]) {
+            now = i;
+        }
+    }
+    {
+        SDL_Gamepad* next = options[(now + way + n) % n];
+        if (next != NULL && next == pads[pl ^ 1]) {
+            pads[pl ^ 1] = pads[pl];
+        }
+        pads[pl] = next;
     }
 }
 

@@ -59,7 +59,9 @@ game's own window, so it works with a controller in Steam's Game Mode.
 - F11 or Alt+Enter: full screen.
 - Escape: quit.
 
-Controllers: the first one plugged in is player 1, the second is player 2.
+Controllers: the first one plugged in is player 1, the second is player 2. On F1's CONTROLS tab, the CONTROLLER line under the
+player's name chooses a player's controller from those connected (left and right change it; one the other player has goes to
+them). The choice lasts until the game is closed.
 
 | Button                 |                     |
 |------------------------|---------------------|

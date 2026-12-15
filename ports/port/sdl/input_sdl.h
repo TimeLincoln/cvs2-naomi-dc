@@ -31,6 +31,8 @@ void input_init(void);
 void input_defaults(int pl, int action);
 void input_event(const SDL_Event* e);
 SDL_Gamepad* input_pad(int pl);
+int input_pads(void);
+void input_pad_cycle(int pl, int way);
 int input_pad_player(SDL_JoystickID id);
 int input_menu_combo(int pl);
 int input_held(int pl, const BINDING* b);

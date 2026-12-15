@@ -52,6 +52,9 @@ enum {
 #endif
     PAGES
 };
+/* the controls' first rows, over the actions': the player, and the player's controller */
+#define ROW_PLAYER (-2)
+#define ROW_PAD (-1)
 enum {
     ROW_DEFAULTS = ACTIONS, ROW_RENDERER, ROW_PICTURE, ROW_SPRITES, ROW_HUD, ROW_SCALE, ROW_FULL, ROW_SOUND, ROW_OUTPUT,
     ROW_MODE, ROW_VOLUME, ROW_FREEPLAY, ROW_UNLOCK,
@@ -133,10 +136,10 @@ static const char* group(int a) {
 static int row_line(int a) {
     int i, line = 1;
     if (a < ACTIONS) {
-        return 4 + a;
+        return 6 + a;
     }
     if (a == ROW_DEFAULTS) {
-        return 5 + ACTIONS;
+        return 7 + ACTIONS;
     }
     for (i = ROW_RENDERER; i <= a && i < ROWS; i++) {
         line += group(i) == NULL ? 0 : group(i)[0] != 0 ? 2 : 1;
@@ -584,8 +587,10 @@ void menu_draw(uint32_t* frame, int w, int h) {
         return;
     }
     snprintf(line, sizeof line, "< PLAYER %d >", player + 1);
-    draw_text(0, 2, line, WHITE);
-    draw_text(13, 2, pad != NULL ? SDL_GetGamepadName(pad) : "NO CONTROLLER", GREY);
+    draw_text(0, 2, line, row == ROW_PLAYER ? YELLOW : WHITE);
+    draw_text(0, 4, "CONTROLLER", row == ROW_PAD ? YELLOW : WHITE);
+    snprintf(line, sizeof line, "< %s >", pad != NULL ? SDL_GetGamepadName(pad) : "NO CONTROLLER");
+    draw_text(13, 4, line, row == ROW_PAD ? YELLOW : GREY);
     for (a = 0; a < ACTIONS; a++) {
         uint32_t color = a == row ? YELLOW : WHITE;
         draw_text(0, row_line(a), labels[a], color);
@@ -603,7 +608,7 @@ void menu_draw(uint32_t* frame, int w, int h) {
     }
     draw_text(0, row_line(ROW_DEFAULTS), "DEFAULT CONTROLS", row == ROW_DEFAULTS ? YELLOW : WHITE);
     n = row_line(ROWS) + 3;
-    draw_text(0, n - 1, "UP/DOWN CHOOSE  LEFT/RIGHT PLAYER  TAB/LB/RB PAGE", GREY);
+    draw_text(0, n - 1, "UP/DOWN CHOOSE  LEFT/RIGHT PLAYER OR CONTROLLER  TAB/LB/RB PAGE", GREY);
     draw_text(0, n, "ENTER/A SET   DEL/X DEFAULT   ESC/B DONE", GREY);
 }
 
@@ -654,8 +659,8 @@ static int closing(const SDL_Event* e) {
 
 /* up or down a row on this page, round, past the rows that are hidden or off */
 static void move(int way) {
-    int first = page == PAGE_CONTROLS ? 0 : ROW_RENDERER;
-    int count = page == PAGE_CONTROLS ? ROW_DEFAULTS + 1 : ROWS - ROW_RENDERER;
+    int first = page == PAGE_CONTROLS ? ROW_PLAYER : ROW_RENDERER;
+    int count = page == PAGE_CONTROLS ? ROW_DEFAULTS + 3 : ROWS - ROW_RENDERER;
     do {
         row = first + (row - first + way + count) % count;
     } while (row_hidden(row) || row_off(row));
@@ -674,15 +679,21 @@ static void act(int up, int down, int left, int right, int enter, int reset, int
     } else if (back) {
         close_menu();
     } else if (page == PAGE_CONTROLS) {
-        if (left || right) {
+        if ((left || right) && row == ROW_PAD) {
+            input_pad_cycle(player, left ? -1 : 1);
+        } else if (left || right) {
             player ^= 1;
         } else if (enter && row == ROW_DEFAULTS) {
             for (a = 0; a < ACTIONS; a++) {
                 input_defaults(player, a);
             }
+        } else if (enter && row == ROW_PLAYER) {
+            player ^= 1;
+        } else if (enter && row == ROW_PAD) {
+            input_pad_cycle(player, 1);
         } else if (enter) {
             waiting = 1;
-        } else if (reset && row < ACTIONS) {
+        } else if (reset && row >= 0 && row < ACTIONS) {
             input_defaults(player, row);
         }
     } else if ((left || right || enter) && row == ROW_UNLOCK) {
