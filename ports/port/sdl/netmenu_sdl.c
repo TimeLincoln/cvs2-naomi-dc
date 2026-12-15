@@ -397,25 +397,34 @@ int netmenu_event(const SDL_Event* e) {
 static FIELD_TEXT theirs;      /* the host's: the other side's code, when its router keeps their hello out */
 static char lobby_note[40];
 
-/* the other side is in: the match as it will be, and who presses what */
+/* the other side is in: the match as it will be, and who presses what. The host moves over its rows (game, mode,
+   unlock all, start) with up and down and changes one with left, right or enter; the joining side has its ready */
+static int lobby_row;
+
 static void lobby_draw(void) {
     int y = 4, host = net_hosting();
-    text_at(0, y++, "GAME", WHITE);
-    text_at(2, y++, net_lobby_game(), YELLOW);
-    text_at(0, y++, "MODE", WHITE);
-    text_at(2, y++, net_lobby_mode(), YELLOW);
-    text_at(0, y++, "UNLOCK ALL", WHITE);
-    text_at(2, y++, net_lobby_unlock() ? "ON" : "OFF", YELLOW);
+    static const char* const names[] = { "GAME", "MODE", "UNLOCK ALL" };
+    const char* values[3];
+    int k;
+    values[0] = net_lobby_game(), values[1] = net_lobby_mode(), values[2] = net_lobby_unlock() ? "ON" : "OFF";
+    for (k = 0; k < 3; k++) {
+        int on = host && lobby_row == k;
+        text_at(0, y, on ? ">" : " ", YELLOW);
+        text_at(2, y++, names[k], WHITE);
+        text_at(4, y++, values[k], on ? YELLOW : GREY);
+    }
     y++;
     if (host) {
-        text_at(0, y++, net_lobby_peer_ready() ? "THE OTHER PLAYER IS READY" : "WAITING FOR THE OTHER PLAYER", WHITE);
-        text_at(0, 23, "G GAME   M MODE   U UNLOCK ALL", GREY);
-        text_at(0, 24, net_lobby_peer_ready() ? "ENTER/A START" : "ENTER/A START (WHEN READY)", GREY);
+        text_at(0, y, lobby_row == 3 ? ">" : " ", YELLOW);
+        text_at(2, y++, net_lobby_peer_ready() ? "START" : "START (WHEN THEY ARE READY)",
+                net_lobby_peer_ready() ? (lobby_row == 3 ? YELLOW : WHITE) : GREY);
+        text_at(0, y++, net_lobby_peer_ready() ? "THE OTHER PLAYER IS READY" : "WAITING FOR THE OTHER PLAYER", GREY);
+        text_at(0, 24, "UP/DOWN CHOOSE   LEFT/RIGHT/A CHANGE", GREY);
     } else if (net_lobby_cant()) {
         text_at(0, y++, "YOU CAN'T PLAY THE HOST'S SETTINGS", YELLOW);
         text_at(0, y++, "THE HOST CAN CHANGE THEM", GREY);
     } else {
-        text_at(0, y++, net_lobby_self_ready() ? "YOU ARE READY" : "PRESS READY WHEN YOU ARE", WHITE);
+        text_at(0, y++, net_lobby_self_ready() ? "> YOU ARE READY" : "> NOT READY", YELLOW);
         text_at(0, y++, "THE HOST STARTS THE MATCH", GREY);
         text_at(0, 24, net_lobby_self_ready() ? "ENTER/A NOT READY" : "ENTER/A READY", GREY);
     }
@@ -480,30 +489,37 @@ static void open_way(void) {
 
 /* the lobby's keys: 1 to go on, 0 to leave */
 static int lobby_event(const SDL_Event* e) {
-    int ok = 0, game = 0, mode = 0, unlock = 0;
+    int step = 0, press = 0, row = 0;     /* row: -1 up, 1 down */
     if (e->type == SDL_EVENT_KEY_DOWN && !e->key.repeat) {
         SDL_Keycode k = key_sym(e);
         if (k == SDLK_ESCAPE) {
             return 0;
         }
-        ok = k == SDLK_RETURN || k == SDLK_KP_ENTER;
-        game = k == SDLK_G, mode = k == SDLK_M, unlock = k == SDLK_U;
+        press = k == SDLK_RETURN || k == SDLK_KP_ENTER;
+        step = k == SDLK_RIGHT ? 1 : k == SDLK_LEFT ? -1 : 0;
+        row = k == SDLK_DOWN ? 1 : k == SDLK_UP ? -1 : 0;
     } else if (e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
         int b = e->gbutton.button;
         if (b == SDL_GAMEPAD_BUTTON_EAST) {
             return 0;
         }
-        ok = b == SDL_GAMEPAD_BUTTON_SOUTH, game = b == SDL_GAMEPAD_BUTTON_WEST;
-        mode = b == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, unlock = b == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER;
+        press = b == SDL_GAMEPAD_BUTTON_SOUTH;
+        step = b == SDL_GAMEPAD_BUTTON_DPAD_RIGHT ? 1 : b == SDL_GAMEPAD_BUTTON_DPAD_LEFT ? -1 : 0;
+        row = b == SDL_GAMEPAD_BUTTON_DPAD_DOWN ? 1 : b == SDL_GAMEPAD_BUTTON_DPAD_UP ? -1 : 0;
     }
-    if (ok) {
-        if (net_hosting()) {
-            net_lobby_start();
-        } else {
+    if (!net_hosting()) {
+        if (press) {
             net_lobby_ready();
         }
-    } else if (net_hosting() && (game || mode || unlock)) {
-        net_lobby_change(game ? 0 : mode ? 1 : 2);
+        return 1;
+    }
+    lobby_row = (lobby_row + row + 4) % 4;
+    if (lobby_row == 3) {
+        if (press) {
+            net_lobby_start();
+        }
+    } else if (press || step != 0) {
+        net_lobby_change(lobby_row);
     }
     return 1;
 }

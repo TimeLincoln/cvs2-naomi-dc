@@ -320,7 +320,8 @@ Only play with people you trust. Going through a relay (below) also hides your a
   A, then build the code one character at a time with up and down. A code you copied earlier is already filled in.
 - **The lobby:** once the other player is in, both of you see the game, the mode and whether unlock all is on. The
   joining player presses Enter (A on a pad) to get ready. The host presses Enter (A) to start once they are ready.
-  The host can change the game with G (X on a pad), rollback or delay-based with M (L), and unlock all with U (R).
+  The host moves down the list with up and down, changes the game, rollback or delay-based, or unlock all with left,
+  right or Enter (A on a pad), and starts from the last row.
   A change makes the joining player ready again. Escape (B) leaves. If the joining player can't play what the host
   chose (its data isn't here), the lobby says so and the host can't start until it is changed.
 - **Mode** and **Input delay:** see "Which settings?" below. The defaults suit most matches.
