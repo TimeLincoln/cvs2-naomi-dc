@@ -355,6 +355,24 @@ void surv_team_view( PLAYER_WORK *pl )
 	pl->team_cnt = k ;
 }
 
+/* the ratio run's team as it began, for its ranking entry: each member by the slot it began in, the fallen from surv_gone_type, 48 after
+   the last */
+void surv_run_team( PLAYER_WORK *pl, Sint8 *out )
+{
+	int o, s, n = 0 ;
+
+	for( o = 0 ; o < 3 ; o ++ ){
+		Sint8 type = -1 ;
+
+		for( s = 0 ; s < pl->team_cnt && s < 3 ; s ++ ){
+			if( surv_orig[s] == o && pl->team_pl_type[s] >= 0 ) type = pl->team_pl_type[s] ;
+		}
+		if( type < 0 && ( surv_lost & ( 1 << o ) ) ) type = surv_gone_type[o] ;
+		if( type >= 0 ) out[n ++] = type ;
+	}
+	while( n < 4 ) out[n ++] = 48 ;
+}
+
 /* the member in this slot has fallen: for the screens that grey them */
 int surv_fallen( PLAYER_WORK *pl, int slot )
 {
