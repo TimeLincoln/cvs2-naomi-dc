@@ -12,6 +12,7 @@
 #ifdef _WIN32
 #include <direct.h>
 #define MAKE_DIR(d) _mkdir(d)
+#define setenv(name, value, over) _putenv_s(name, value)     /* Windows has no setenv */
 #else
 #define MAKE_DIR(d) mkdir(d, 0777)
 #endif
