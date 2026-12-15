@@ -1586,6 +1586,9 @@ static uint32_t min_hash(const STATE* s) {
         }
         at += min_r[i].n;
     }
+    if (log) {
+        fflush(parts);      /* a match that stops on a desync doesn't close the file */
+    }
     return h;
 }
 
