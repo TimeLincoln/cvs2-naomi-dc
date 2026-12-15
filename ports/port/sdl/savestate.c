@@ -44,6 +44,11 @@ static int current;                 /* the slot the keys and the menu act on */
 #endif
 
 void ss_prepare(void) {
+#ifdef CVS2_NETPLAY
+    if (net_on()) {
+        return;     /* no states in netplay: rollback keeps its own, the minimal list and the undo log */
+    }
+#endif
     /* the whole state, copied: the minimal list and the undo log are for rollback, which keeps only a few frames */
     if (getenv("CVS2_STATE_MIN") == NULL) {
         setenv("CVS2_STATE_MIN", "all", 1);
