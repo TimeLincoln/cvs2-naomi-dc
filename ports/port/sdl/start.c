@@ -270,10 +270,10 @@ static const struct {
       "Exclusive full screen's pacing: a display with variable refresh (G-Sync, FreeSync) on follows\n"
       "the game's rate; without, each frame is held to a whole number of refreshes (60.02 Hz at 240 Hz, at the\n"
       "default rate only). auto (NVIDIA's driver says; with no NVIDIA driver, the game's rate as in a window), on, or\n"
-      "off for a display without" },
+      "off for a display without (F1's VRR sets it too)" },
     { "vsync", "auto", ON_PC, NEEDS_ANY,
       "Each picture shown at a refresh: auto (off only where the display is slower than the game's rate and would\n"
-      "hold it back), on, or off (no wait for the display; the picture may tear)" },
+      "hold it back), on, or off (no wait for the display; the picture may tear) (F1's VSYNC sets it too)" },
     { "renderer", "gpu", ON_PC, NEEDS_ANY,
       "What draws the picture: gpu (the graphics card; OpenGL where it has neither Vulkan nor Direct3D 12),\n"
       "gl (OpenGL) or soft (the CPU, at the arcade's 640 by 480)" },

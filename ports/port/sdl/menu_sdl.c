@@ -19,6 +19,7 @@
 #include "menu_font.h"
 #include "snd.h"
 #ifdef CVS2_NETPLAY
+#include "netplay.h"
 #include "netmenu_sdl.h"
 #include "net_play.h"
 #endif
@@ -46,9 +47,10 @@ static const char* const labels[ACTIONS] = {
     "LIGHT KICK", "MEDIUM KICK", "HEAVY KICK", "START", "COIN",
 };
 
-/* CONTROLS has the keys and ROW_DEFAULTS, SETTINGS the rest; NETPLAY is netmenu_sdl.c's */
+/* CONTROLS has the keys and ROW_DEFAULTS, DISPLAY the picture's rows and the pacing's, SETTINGS the rest; NETPLAY is
+   netmenu_sdl.c's */
 enum {
-    PAGE_CONTROLS, PAGE_SETTINGS, PAGE_VIDEO,
+    PAGE_CONTROLS, PAGE_SETTINGS, PAGE_DISPLAY,
 #ifdef CVS2_NETPLAY
     PAGE_NETPLAY,
 #endif
@@ -61,7 +63,9 @@ enum {
 /* the cheats are SETTINGS' rows: each a bit of host_cheats (s_play.c's cheat_apply) and its key in cvs2.cfg */
 enum { CHEATS = 5 };
 enum {
-    ROW_DEFAULTS = ACTIONS, ROW_SOUND, ROW_OUTPUT, ROW_MODE, ROW_VOLUME, ROW_FREEPLAY, ROW_UNLOCK, ROW_GAME,
+    ROW_DEFAULTS = ACTIONS, ROW_RENDERER, ROW_PICTURE, ROW_SPRITES, ROW_HUD, ROW_SCALE, ROW_FULL, ROW_RATE, ROW_VSYNC,
+    ROW_VRR, ROW_SCALER, ROW_SCANLINES, ROW_SCANSIZE, ROW_MASK, ROW_CURVE, ROW_HITBOXES, ROW_FRAMEDATA, ROW_INPUTS,
+    ROW_SOUND, ROW_OUTPUT, ROW_MODE, ROW_VOLUME, ROW_FREEPLAY, ROW_UNLOCK, ROW_GAME,
 #ifdef CVS2_ARCADE
     ROW_REGION,
 #endif
@@ -73,12 +77,6 @@ enum {
 #endif
     ROW_CHEAT_FIRST,
     ROW_TEST = ROW_CHEAT_FIRST + CHEATS, ROW_RESTART, ROW_DONE, ROW_EXIT, ROWS
-};
-/* the VIDEO page's rows, after the others' (ROWS itself is the gap after SETTINGS' last): the display, the retro filters
-   (post_filter.c) and the hitbox overlay */
-enum {
-    ROW_RENDERER = ROWS + 1, ROW_PICTURE, ROW_SPRITES, ROW_HUD, ROW_SCALE, ROW_FULL,
-    ROW_SCALER, ROW_SCANLINES, ROW_SCANSIZE, ROW_MASK, ROW_CURVE, ROW_HITBOXES, ROW_FRAMEDATA, ROW_INPUTS, VIDEO_ROWS
 };
 static const struct {
     const char* name;
@@ -136,7 +134,28 @@ static int arcade(void) {
     return strstr(game_title(), "Arcade") != NULL;
 }
 
+/* each tab's rows: from its first to the next tab's first */
+static int page_first(int p) {
+    return p == PAGE_CONTROLS ? 0 : p == PAGE_DISPLAY ? ROW_RENDERER : ROW_SOUND;
+}
+
+static int page_end(int p) {
+    return p == PAGE_CONTROLS ? ROW_DEFAULTS + 1 : p == PAGE_DISPLAY ? ROW_SOUND : ROWS;
+}
+
+/* the rate: netplay's own while it plays */
+static int netting(void) {
+#ifdef CVS2_NETPLAY
+    return net_on();
+#else
+    return 0;
+#endif
+}
+
 static int row_off(int a) {
+    if (a == ROW_RATE) {
+        return netting();
+    }
 #ifdef CVS2_ARCADE
     if (a == ROW_REGION) {
         return !arcade();
@@ -145,20 +164,21 @@ static int row_off(int a) {
     return (a == ROW_FREEPLAY || a == ROW_TEST) && !arcade();
 }
 
-/* SETTINGS' and VIDEO's groups: the name over each group's first row ("" for a gap alone), or NULL */
+/* DISPLAY's and SETTINGS' groups: the name over each group's first row ("" for a gap alone), or NULL */
 static const char* group(int a) {
-    return a == ROW_SOUND          ? "SOUND"
+    return a == ROW_RENDERER       ? "SCREEN"
+           : a == ROW_RATE         ? "TIMING"
+           : a == ROW_SCALER       ? "RETRO FILTERS"
+           : a == ROW_HITBOXES     ? "OVERLAY"
+           : a == ROW_SOUND        ? "SOUND"
            : a == ROW_FREEPLAY     ? "GAME"
            : a == ROW_CHEAT_FIRST  ? "CHEATS (OFF IN NETPLAY)"
            : a == ROW_TEST || a == ROW_DONE ? ""
-           : a == ROW_RENDERER     ? "DISPLAY"
-           : a == ROW_SCALER       ? "RETRO FILTERS"
-           : a == ROW_HITBOXES     ? "OVERLAY"
                                    : NULL;
 }
 
-/* the line each row is on: CONTROLS' keys, then DEFAULT CONTROLS; SETTINGS' rows in groups, each after a gap and its
-   name. A hidden row takes no line. ROWS: the gap after the last */
+/* the line each row is on: CONTROLS' keys, then DEFAULT CONTROLS; DISPLAY's and SETTINGS' rows in groups, each after a
+   gap and its name. A hidden row takes no line. ROWS: the gap after SETTINGS' last */
 static int row_line(int a) {
     int i, line = 1;
     if (a < ACTIONS) {
@@ -167,7 +187,7 @@ static int row_line(int a) {
     if (a == ROW_DEFAULTS) {
         return 7 + ACTIONS;
     }
-    for (i = a > ROWS ? ROW_RENDERER : ROW_SOUND; i <= a && i < (a > ROWS ? VIDEO_ROWS : ROWS); i++) {
+    for (i = a >= ROW_SOUND ? ROW_SOUND : ROW_RENDERER; i <= a && i < ROWS; i++) {
         line += group(i) == NULL ? 0 : group(i)[0] != 0 ? 2 : 1;
         line += i < a && !row_hidden(i);
     }
@@ -462,7 +482,7 @@ static int row_new(int a) {
 
 static int changes_waiting(void) {
     int a;
-    for (a = ROW_SOUND; a < ROWS; a++) {
+    for (a = ROW_RENDERER; a < ROWS; a++) {
         if (!row_hidden(a) && row_new(a)) {
             return 1;
         }
@@ -488,6 +508,43 @@ static void change_renderer(int dir) {
 #endif
 }
 
+/* a setting of a few words in cvs2.cfg: the one set, the first (the default) when it's none of them */
+static const char* const three[] = { "auto", "on", "off" };
+static const char* const rates[] = { "dc", "arcade", "arcade15" };
+
+static const char* word(const char* key, const char* const* words, int n) {
+    const char* v = config_get(key);
+    int i;
+    for (i = 0; i < n; i++) {
+        if (v != NULL && strcmp(v, words[i]) == 0) {
+            return words[i];
+        }
+    }
+    return words[0];
+}
+
+/* the next word (way 1) or the one before, kept in cvs2.cfg; from one not in the list, the first */
+static void turn_word(const char* key, const char* const* words, int n, int way) {
+    const char* v = config_get(key);
+    int i;
+    for (i = 0; i < n && (v == NULL || strcmp(v, words[i]) != 0); i++) {
+    }
+    config_set(key, words[v == NULL ? (n + way) % n : i == n ? 0 : (i + n + way) % n]);
+}
+
+/* the rate's name and its frames a second; a number of cvs2.cfg's own as it is */
+static const char* rate_name(void) {
+    static char text[32];
+    const char* v = config_get("rate");
+    const char* w = word("rate", rates, 3);
+    if (v != NULL && strcmp(v, w) != 0 && config_rate() != 27000000.0 / (858.0 * 525.0)) {
+        snprintf(text, sizeof text, "%.2f", config_rate());
+    } else {
+        snprintf(text, sizeof text, "%s %.2f", w, config_rate());
+    }
+    return text;
+}
+
 static const char* setting(int a, char* buf, size_t size) {
     size_t i;
     if (a == ROW_RENDERER) {
@@ -503,6 +560,17 @@ static const char* setting(int a, char* buf, size_t size) {
     } else if (a == ROW_FULL) {
         static const char* const kinds[] = { "OFF", "DESKTOP", "EXCLUSIVE" };
         snprintf(buf, size, "%s", kinds[fullscreen_kind()]);
+    } else if (a == ROW_RATE) {
+        snprintf(buf, size, "%s", rate_name());
+    } else if (a == ROW_VSYNC) {
+        /* auto: as it went */
+        snprintf(buf, size, "%s%s", word("vsync", three, 3), word("vsync", three, 3) != three[0] ? ""
+                                  : vsync_now() == 1 ? " (ON)" : vsync_now() == 0 ? " (OFF)" : "");
+    } else if (a == ROW_VRR) {
+        /* auto: as the pacing found it; only exclusive full screen's */
+        snprintf(buf, size, "%s%s%s", word("vrr", three, 3), word("vrr", three, 3) != three[0] ? ""
+                 : vrr_now() == 1 ? " (ON)" : vrr_now() == 0 ? " (OFF)" : "",
+                 fullscreen_kind() == FULL_EXCLUSIVE ? "" : "  (EXCLUSIVE ONLY)");
     } else if (a == ROW_FREEPLAY) {
         snprintf(buf, size, "%s", host_freeplay ? "ON" : "OFF");
     } else if (a == ROW_GAME) {
@@ -639,6 +707,9 @@ static const char* row_name(int a) {
     case ROW_HUD: return "HUD";
     case ROW_SCALE: return "SCALE";
     case ROW_FULL: return "FULL SCREEN";
+    case ROW_RATE: return "RATE";
+    case ROW_VSYNC: return "VSYNC";
+    case ROW_VRR: return "VRR";
     case ROW_SOUND: return "LIMIT";
     case ROW_OUTPUT: return "OUTPUT";
     case ROW_MODE: return "MODE";
@@ -713,31 +784,31 @@ void menu_draw(uint32_t* frame, int w, int h) {
     SDL_Gamepad* pad = input_pad(player);
     int i, a, n, star = 0;
     dst = frame, dst_w = w, dst_h = h;
-    n = (row_line(ROWS) > row_line(VIDEO_ROWS) ? row_line(ROWS) : row_line(VIDEO_ROWS)) + 3;     /* the last line, the help's second, after the footnote: the same on every tab */
+    n = (row_line(ROWS) > row_line(ROW_SOUND - 1) ? row_line(ROWS) : row_line(ROW_SOUND - 1)) + 3;     /* the last line, the help's second, after the footnote: the same on every tab */
     line_h = TOP + n * CH + 7 * SCALE <= h ? CH : (h - TOP - 7 * SCALE) / n;
     for (i = 0; i < w * h; i++) {
         frame[i] = 0xFF000000u | ((frame[i] >> 4) & 0x0F0F0Fu);     /* a sixteenth, so the menu reads over anything */
     }
     draw_text(0, 0, "CONTROLS", page == PAGE_CONTROLS ? WHITE : HEAD);
     draw_text(10, 0, "SETTINGS", page == PAGE_SETTINGS ? WHITE : HEAD);
-    draw_text(20, 0, "VIDEO", page == PAGE_VIDEO ? WHITE : HEAD);
+    draw_text(20, 0, "DISPLAY", page == PAGE_DISPLAY ? WHITE : HEAD);
 #ifdef CVS2_NETPLAY
-    draw_text(28, 0, "NETPLAY", page == PAGE_NETPLAY ? WHITE : HEAD);
-    draw_text(37, 0, "STATES", page == PAGE_STATES ? WHITE : HEAD);
+    draw_text(29, 0, "NETPLAY", page == PAGE_NETPLAY ? WHITE : HEAD);
+    draw_text(38, 0, "STATES", page == PAGE_STATES ? WHITE : HEAD);
     if (page == PAGE_NETPLAY) {
         netmenu_draw(frame, w, h, line_h, n);
         return;
     }
 #else
-    draw_text(28, 0, "STATES", page == PAGE_STATES ? WHITE : HEAD);
+    draw_text(29, 0, "STATES", page == PAGE_STATES ? WHITE : HEAD);
 #endif
     if (page == PAGE_STATES) {
         states_draw(n);
         return;
     }
-    if (page == PAGE_SETTINGS || page == PAGE_VIDEO) {
-        int video = page == PAGE_VIDEO, col = video ? 16 : 14;
-        for (a = video ? ROW_RENDERER : ROW_SOUND; a < (video ? VIDEO_ROWS : ROWS); a++) {
+    if (page == PAGE_SETTINGS || page == PAGE_DISPLAY) {
+        int col = page == PAGE_DISPLAY ? 16 : 14;     /* DISPLAY's names run longer */
+        for (a = page_first(page); a < page_end(page); a++) {
             uint32_t color = row_off(a) ? GREY : a == row ? YELLOW : WHITE;
             if (group(a) != NULL) {
                 draw_text(0, row_line(a) - 1, group(a), HEAD);
@@ -749,9 +820,9 @@ void menu_draw(uint32_t* frame, int w, int h) {
             draw_text(1, row_line(a), row_name(a), color);     /* under its group's name */
             if (a == ROW_TEST) {
                 draw_text(col, row_line(a), row_off(a) ? "F2  (ARCADE ONLY)" : "F2", color);
-            } else if (row_off(a)) {     /* free play and the region */
-                draw_text(col, row_line(a), "ARCADE ONLY", color);
-            } else if (a < ROW_TEST || a > ROWS) {
+            } else if (row_off(a)) {     /* free play and the region; the rate in netplay */
+                draw_text(col, row_line(a), a == ROW_RATE ? "NETPLAY'S" : "ARCADE ONLY", color);
+            } else if (a < ROW_TEST) {
                 snprintf(line, sizeof line, "< %s >%s", setting(a, one, sizeof one), row_new(a) ? "  (NEW)" : "");
                 draw_text(col, row_line(a), line, color);
             }
@@ -803,7 +874,7 @@ static void take(const BINDING* b) {
 /* the next tab (way 1) or the one before (-1), at its first row */
 static void turn_page(int way) {
     page = (page + way + PAGES) % PAGES;
-    row = page == PAGE_SETTINGS ? ROW_SOUND : page == PAGE_VIDEO ? ROW_RENDERER : 0;
+    row = page == PAGE_SETTINGS || page == PAGE_DISPLAY ? page_first(page) : 0;
 #ifdef CVS2_NETPLAY
     if (page == PAGE_NETPLAY) {
         netmenu_open();
@@ -858,10 +929,7 @@ static void states_act(int up, int down, int left, int right, int load, int save
 
 /* up or down a row on this page, round, past the rows that are hidden or off */
 static void move(int way) {
-    int first = page == PAGE_CONTROLS ? ROW_PLAYER : page == PAGE_VIDEO ? ROW_RENDERER : ROW_SOUND;
-    int count = page == PAGE_CONTROLS ? ROW_DEFAULTS + 3
-                : page == PAGE_VIDEO  ? VIDEO_ROWS - ROW_RENDERER
-                                      : ROWS - ROW_SOUND;
+    int first = page_first(page), count = page_end(page) - first;
     do {
         row = first + (row - first + way + count) % count;
     } while (row_hidden(row) || row_off(row));
@@ -901,7 +969,7 @@ static void act(int up, int down, int left, int right, int enter, int reset, int
         change_game();
     } else if ((left || right || enter) && row == ROW_UNLOCK) {
         change_unlock();
-    } else if ((left || right || enter) && row >= ROW_SCALER && row < VIDEO_ROWS) {
+    } else if ((left || right || enter) && row >= ROW_SCALER && row <= ROW_INPUTS) {
         change_video(row, left ? -1 : 1);
     } else if ((left || right || enter) && row >= ROW_CHEAT_FIRST && row < ROW_TEST) {
         change_cheat(cheats[row - ROW_CHEAT_FIRST].bit, cheats[row - ROW_CHEAT_FIRST].key);
@@ -921,6 +989,12 @@ static void act(int up, int down, int left, int right, int enter, int reset, int
         change_scale(left ? -1 : 1);
     } else if ((left || right || enter) && row == ROW_FULL) {
         fullscreen_set((fullscreen_kind() + (left ? 2 : 1)) % 3);     /* off, desktop, exclusive */
+    } else if ((left || right || enter) && row == ROW_RATE && !row_off(row)) {
+        turn_word("rate", rates, 3, left ? -1 : 1);
+        pacing_changed();
+    } else if ((left || right || enter) && (row == ROW_VSYNC || row == ROW_VRR)) {
+        turn_word(row == ROW_VSYNC ? "vsync" : "vrr", three, 3, left ? -1 : 1);
+        pacing_changed();
     } else if ((left || right || enter) && row == ROW_FREEPLAY) {
         change_freeplay();
     } else if ((left || right || enter) && row == ROW_SOUND) {

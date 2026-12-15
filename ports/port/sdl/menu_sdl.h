@@ -29,6 +29,9 @@ void fullscreen_set(int kind);              /* exclusive where it can be (not on
 #include "post_filter.h"
 void filter_load(void);                     /* the retro filters from cvs2.cfg (main_sdl.c) */
 const PF_SETTINGS* filter_get(void);        /* what they are now */
+void pacing_changed(void);                  /* cvs2.cfg's rate, vsync and vrr, at once */
+int vsync_now(void);                        /* vsync as it is: 1 on, 0 off, -1 not set */
+int vrr_now(void);                          /* the pacing's VRR: 1 on, 0 off (locked), -1 not known or not used */
 void menu_draw(uint32_t* frame, int w, int h);
 int sdl_audio_outputs(void);                /* sdl_audio.c: the outputs, listed again */
 const char* sdl_audio_output(int i);        /* each one's name */
