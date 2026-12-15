@@ -160,7 +160,8 @@ void sort_survival( PLAYER_WORK *pl_w )
 
 	if( Sys->cs_mode_flag != HOME_SURVIVAL ) return ;
 	rank = pl_w->pl_disp_rank ;
-	if( !Sys->battle_type ) up = rd = &RankingWork[6][rank] ;
+	if( surv_team ) up = rd = &RatioRankWork[rank] ;	/* the ratio run's own ranking */
+	else if( !Sys->battle_type ) up = rd = &RankingWork[6][rank] ;
 	else if( Sys->battle_type == BATTLE_SINGLE ) up = rd = &RankingWork[7][rank] ;
 	up -- ;
 	if( sv_rank_ck( pl_w, up ) && !ex_option_ck( pl_w ) ){

@@ -201,6 +201,7 @@ static void esel_work_mov02_00( PLAYER_WORK *w )
 	if( w->routine_0 == 0 ){
 		w->routine_0 ++ ;
 		type = SelectWork.freeDT ;
+		if( surv_team ) type = 2 ;	/* a ratio run's title: survival's */
 		w->obj_no = tbl[type] ;
 		w->obj = scene_head->obj[tbl[type]] ;
 		if( type == 1 || type == 0 || type == 5 ) w->pos.x = w->pos.x + -5.0f ;

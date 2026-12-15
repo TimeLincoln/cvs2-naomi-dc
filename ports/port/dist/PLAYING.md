@@ -289,6 +289,14 @@ was stuck. If it crashes, the log says where, and on Windows `cvs2-crash.dmp` is
 `log = off` writes no log and no crash dump, and leaves the old ones as they are. Saves and settings are still saved.
 For one run, set `CVS2_LOG=off` instead. Turn it back on before you report a bug.
 
+## Ratio match survival (the Dreamcast)
+
+Survival's third row, RATIO MATCH, is an endless run with a ratio team. You pick a team and its ratios as in the arcade's
+ratio match (without its clock), and fight teams of one to three fighters picked at random, with random ratios, one after
+another. A fighter who falls is out for the rest of the run (greyed on the VS and win screens), those left carry their
+vitality on, and the winner gets survival's recovery bonus. The win counter counts the matches won. The run ends when your
+last fighter falls.
+
 ## Netplay
 
 Two players can play over a LAN or the internet, each with their own player 1 controls. It uses

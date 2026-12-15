@@ -42,6 +42,10 @@ static void scene33_load( const Sint32 *ofs ) ;
 static void scene45_load( const Sint32 *ofs ) ;
 static void scene49_load( const Sint32 *ofs ) ;
 #endif
+#ifdef TARGET_DC
+extern int surv_fallen( PLAYER_WORK *pl, int slot ) ;
+static void face_grey( void *adrs, Uint32 size ) ;
+#endif
 static void scene_obj_load( Sint32 tex, const Sint32 *ofs, SCENE_HEAD **head ) ;
 static void scene_obj_set( Sint32 tex, const Sint32 *ofs, SCENE_HEAD **head ) ;
 static void scene_spr_load( Sint32 tex, const Sint32 *ofs ) ;
@@ -170,7 +174,7 @@ void pl_data_set( PLAYER_WORK *pl )
 	pa->bin_em0 = DATA_ADRS( tbl, 6 ) ;
 	pa->bin_em1 = DATA_ADRS( tbl, 7 ) ;
 #ifdef TARGET_DC
-	if( Sys->cs_mode_flag == HOME_SURVIVAL && ( Sys->cs_player_flag & pl->pl_flag ) && player_work[pl->pl_id].surv_win_cnt ) return ;
+	if( Sys->cs_mode_flag == HOME_SURVIVAL && !surv_team && ( Sys->cs_player_flag & pl->pl_flag ) && player_work[pl->pl_id].surv_win_cnt ) return ;
 #endif
 	a = ( Uint32 * )pa->bin_bin ;
 	b = ( Uint32 * )pa->bin_trs ;
@@ -727,6 +731,17 @@ static void scene6_load( const Sint32 *ofs )
 			pic_unpack( ( top + ( side * 3 + 2 ) * 0x8000 ), pl->team_order[2] + side * 3, 0, 0x8000 ) ;
 			break ;
 		}
+#ifdef TARGET_DC
+		/* a ratio run's fallen members' pictures, in grey */
+		if( surv_team ){
+			int k, at ;
+
+			for( k = 0 ; k < pl->team_cnt ; k ++ ){
+				at = pl->team_cnt == 1 ? 1 : pl->team_cnt == 2 ? k * 2 : k ;
+				if( surv_fallen( pl, pl->team_order[k] ) ) face_grey( top + ( side * 3 + at ) * 0x8000, 0x8000 ) ;
+			}
+		}
+#endif
 	}
 	scene_obj_set( 0x890, ofs, &scene_head ) ;
 }
@@ -796,6 +811,9 @@ static void scene8_load( const Sint32 *ofs )
 	j = pl->team_no ;
 	for( i = 0 ; i < pl->team_cnt ; i ++ ){
 		pic_unpack( adrs, pl->team_order[j] + side * 3, 1, 0x20000 ) ;
+#ifdef TARGET_DC
+		if( surv_team && surv_fallen( pl, pl->team_order[j] ) ) face_grey( adrs, 0x20000 ) ;	/* a ratio run's fallen member: grey */
+#endif
 		adrs += 0x20000 ;
 		j ++ ;
 		if( j >= pl->team_cnt ) j = 0 ;
@@ -1010,6 +1028,52 @@ static void pic_unpack( void *adrs, int no, int part, Uint32 size )
 	lz_unpack16( ( Sint16 * )src, adrs ) ;
 	cache_purge( adrs, size ) ;
 }
+
+#ifdef TARGET_DC
+/****************************************************************/
+/*			A picture made grey: its 16-bit texels' colours	*/
+/*			become their weighted mean, a little darker. The	*/
+/*			texels' format is read from them: the ones with		*/
+/*			their top bit set, and the top nibble all ones,		*/
+/*			are 4444; those with their top bit set 1555; any	*/
+/*			other left as it is								*/
+/****************************************************************/
+static void face_grey( void *adrs, Uint32 size )
+{
+	Uint16 *p = ( Uint16 * )adrs ;
+	Uint32 n = size / 2, i, top = 0, nib = 0 ;
+	int r, g, b, y, fmt ;
+
+	for( i = 0 ; i < n ; i ++ ){
+		if( p[i] & 0x8000 ){
+			top ++ ;
+			if( ( p[i] >> 12 ) == 15 ) nib ++ ;
+		}
+	}
+	if( top < n / 4 ) fmt = 0 ;			/* too few opaque: not these formats */
+	else if( nib * 100 >= top * 95 ) fmt = 2 ;	/* 4444 */
+	else fmt = 1 ;				/* 1555 */
+	if( !fmt ) return ;
+	for( i = 0 ; i < n ; i ++ ){
+		if( fmt == 1 ){
+			if( !( p[i] & 0x8000 ) ) continue ;
+			r = p[i] >> 10 & 31 ;
+			g = p[i] >> 5 & 31 ;
+			b = p[i] & 31 ;
+			y = ( r * 30 + g * 59 + b * 11 ) * 7 / 1000 ;
+			p[i] = 0x8000 | y << 10 | y << 5 | y ;
+		} else {
+			if( !( p[i] >> 12 ) ) continue ;
+			r = p[i] >> 8 & 15 ;
+			g = p[i] >> 4 & 15 ;
+			b = p[i] & 15 ;
+			y = ( r * 30 + g * 59 + b * 11 ) * 7 / 1000 ;
+			p[i] = ( p[i] & 0xf000 ) | y << 8 | y << 4 | y ;
+		}
+	}
+	cache_purge( adrs, size ) ;
+}
+#endif
 
 /****************************************************************/
 /*			Big face no, unpacked to adrs						*/

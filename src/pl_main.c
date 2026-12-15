@@ -243,7 +243,10 @@ static void pl_init( PLAYER_WORK *w )
 		w->damage_old = w->damage_max ;
 	}
 #ifdef TARGET_DC
-	if( Sys->cs_mode_flag == HOME_SURVIVAL ){	/* survival */
+	if( surv_team && !w->pl_enemy_flag ){	/* the ratio run: each member's own vitality, what is left */
+		w->damage_new = w->damage_old = w->damage_max * surv_hp[w->team_order[w->team_no]] / 1000 ;
+	}
+	else if( Sys->cs_mode_flag == HOME_SURVIVAL && !surv_team ){	/* survival */
 		if( w->pl_demo_bit & 16 ){
 			w->damage_new = w->keep_damage_new ;
 			w->damage_old = w->keep_damage_new ;

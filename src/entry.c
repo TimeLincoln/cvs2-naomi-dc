@@ -130,7 +130,8 @@ static void pl_wait( PLAYER_WORK *pl_w )
 		if( Sys->here_disable <= 0 ) return ;
 		if( pl_w->pl_id == 1 ) x1 = 408 ;
 		else x1 = 50 ;
-		if( Sys->cs_mode_flag == HOME_SURVIVAL ) GTrPrint( x1, Sys->pit_y, 9, "SURVIVAL MODE" ) ;
+		if( Sys->cs_mode_flag == HOME_SURVIVAL && surv_team ) ;	/* a ratio run: nothing over the team's faces */
+		else if( Sys->cs_mode_flag == HOME_SURVIVAL ) GTrPrint( x1, Sys->pit_y, 9, "SURVIVAL MODE" ) ;
 		else GTrPrint( x1, Sys->pit_y, 9, "NO CHALLENGER" ) ;
 		return ;
 	}
@@ -736,10 +737,12 @@ static void pl_entry_mv03( PLAYER_WORK *pl_w )
 				}
 			} else {
 				/* survival's ranking */
-				RankingWork[type + 6][pl_w->pl_disp_rank].name[0] = pl_w->rank.name[0] ;
-				RankingWork[type + 6][pl_w->pl_disp_rank].name[1] = pl_w->rank.name[1] ;
-				RankingWork[type + 6][pl_w->pl_disp_rank].name[2] = pl_w->rank.name[2] ;
-				RankingWork[type + 6][pl_w->pl_disp_rank].rankin = 1 ;
+				RANK_DATA *rd = surv_team ? &RatioRankWork[pl_w->pl_disp_rank] : &RankingWork[type + 6][pl_w->pl_disp_rank] ;
+
+				rd->name[0] = pl_w->rank.name[0] ;
+				rd->name[1] = pl_w->rank.name[1] ;
+				rd->name[2] = pl_w->rank.name[2] ;
+				rd->rankin = 1 ;
 			}
 #else
 			if( pl_w->pl_sc_rank < 10 ){

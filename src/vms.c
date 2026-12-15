@@ -53,6 +53,10 @@ typedef struct VMS_SYS_FILE {
 	Uint8	sum2_n;
 } VMS_SYS_FILE ;
 #define VMS_SYS_BUF	( ( VMS_SYS_FILE * )VMS_BUF )
+#ifdef HOST_PORT
+extern void host_ratio_rank_load( void *table, int size ) ;
+extern void host_ratio_rank_save( const void *table, int size ) ;
+#endif
 #define VMS_SYS_VER	30	/* the system file's version: a file of another is not read */
 #define VMS_SYS_SIZE	sizeof( VMS_SYS_FILE )
 
@@ -1661,6 +1665,9 @@ static int vms_file_unpack( int no, void *data )
 				for( i = 0 ; i < sizeof( OPTION_WORK ) ; i ++ ) *dst ++ = *src ++ ;
 				CS_Option_Work.sound_type = stereo ;
 				for( i = 0 ; i < 8 ; i ++ ) memcpy( RankingWork[i], VMS_SYS_BUF->rank[i], sizeof( RankingWork[0] ) ) ;
+#ifdef HOST_PORT
+				host_ratio_rank_load( RatioRankWork, sizeof( RatioRankWork ) ) ;
+#endif
 				for( i = 0 ; i < PL_MAX ; i ++ ) memcpy( EditColor[i], VMS_SYS_BUF->col[i], sizeof( EditColor[i] ) ) ;
 				for( i = 0 ; i < PL_MAX ; i ++ ) memcpy( PlayerName[i], VMS_SYS_BUF->col_name[i], 8 ) ;
 				for( i = 0 ; i < 6 ; i ++ ) memcpy( quick_msg[i], VMS_SYS_BUF->msg[i], sizeof( quick_msg[i] ) ) ;
@@ -1883,6 +1890,9 @@ static void vms_data_make( int no, void *data, int size )
 		dst = VMS_BUF ;
 		for( i = 0 ; i < sizeof( OPTION_WORK ) ; i ++ ) *dst ++ = *src ++ ;
 		for( i = 0 ; i < 8 ; i ++ ) memcpy( VMS_SYS_BUF->rank[i], RankingWork[i], sizeof( RankingWork[0] ) ) ;
+#ifdef HOST_PORT
+		host_ratio_rank_save( RatioRankWork, sizeof( RatioRankWork ) ) ;
+#endif
 		for( i = 0 ; i < PL_MAX ; i ++ ) memcpy( VMS_SYS_BUF->col[i], EditColor[i], sizeof( VMS_SYS_BUF->col[i] ) ) ;
 		for( i = 0 ; i < PL_MAX ; i ++ ) memcpy( VMS_SYS_BUF->col_name[i], PlayerName[i], 8 ) ;
 		for( i = 0 ; i < 6 ; i ++ ) memcpy( VMS_SYS_BUF->msg[i], quick_msg[i], sizeof( VMS_SYS_BUF->msg[i] ) ) ;

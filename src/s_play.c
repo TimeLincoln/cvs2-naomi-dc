@@ -134,6 +134,14 @@ static void pl_gauge_recover( int side ) ;
 static void training_check( void ) ;
 #endif
 void next_stage_set( PLAYER_WORK *pl ) ;
+#ifdef TARGET_DC
+extern void surv_team_compact( PLAYER_WORK *pl ) ;
+extern int surv_fallen( PLAYER_WORK *pl, int slot ) ;
+extern void surv_team_view( PLAYER_WORK *pl ) ;
+extern void load_req_player_face( int side ) ;
+extern void surv_team_fight_end( PLAYER_WORK *w, int match_won ) ;	/* dc/surv.c */
+void team_ratio_set( PLAYER_WORK *em, int n, int rnd ) ;
+#endif
 extern void HereDemoMain( void ) ;	/* sel_join.c: a side joining the fight */
 extern void CpuHereCheck( PLAYER_WORK *pl ) ;	/* win_mes.c: the bosses */
 extern void boss_select_set( Sint8 no ) ;
@@ -283,12 +291,58 @@ static void stage_init( void )
 /*			The versus screen: the fade in, the screen shown	*/
 /*			until a key, its sounds, and the fade out			*/
 /*==============================================================*/
+#ifdef TARGET_DC
+extern void win_box_disp( NLVERTEX01 *vt ) ;	/* a box from corner vt[0] to vt[1], in vt[0]'s colour */
+
+/* a box of one colour */
+static void surv_vs_box( Float x0, Float y0, Float x1, Float y1, Float z, Uint32 col )
+{
+	NLVERTEX01 vt[2] ;
+
+	vt[0].x = x0 ;
+	vt[0].y = y0 ;
+	vt[1].x = x1 ;
+	vt[1].y = y1 ;
+	vt[0].z = vt[1].z = z ;
+	vt[0].col = vt[1].col = col ;
+	win_box_disp( vt ) ;
+}
+
+/* a ratio run's versus screen: the select's ratio bar of each side, still: its members' ratios, coloured by ratio: 1 yellow,
+   2 green, 3 light blue, 4 purple */
+static void surv_vs_ratio_disp( void )
+{
+	int side, i, n, sum, share ;
+	Float x, x0, x1, w ;
+
+	for( side = 0 ; side < 2 ; side ++ ){
+		PLAYER_WORK *w_ = &player_work[side] ;
+
+		if( w_->team_cnt < 1 ) continue ;
+		for( i = 0, sum = 0 ; i < w_->team_cnt && i < 3 ; i ++ ) sum += w_->team_ratio[w_->team_order[i]] + 1 ;
+		if( sum < 1 ) continue ;
+		x0 = side ? 386.0f : 107.0f ;
+		w = 148.0f ;
+		surv_vs_box( x0 - 6.0f, 407.0f, x0 + w + 6.0f, 437.0f, 3.2f, 0xff000000 ) ;
+		x = x0 ;
+		for( i = 0 ; i < w_->team_cnt && i < 3 ; i ++ ){
+			share = w_->team_ratio[w_->team_order[i]] + 1 ;
+			x1 = x + w * share / sum ;
+			surv_vs_box( x + 1.0f, 411.0f, x1 - 1.0f, 433.0f, 3.1f, surv_fallen( w_, w_->team_order[i] ) ? 0xff606060 : share == 1 ? 0xffffff00 : share == 2 ? 0xff20ff20 : share == 3 ? 0xff00d0ff : 0xffb040ff ) ;
+			GTrPrint( ( int )( ( x + x1 ) / 2.0f - 8.0f ), 414, 9, "%d", share ) ;
+			x = x1 ;
+		}
+		GTrPrint( ( int )x0, 392, 9, "RATIO" ) ;
+	}
+}
+#endif
+
 static void start_demo( void )
 {
 	PLAYER_WORK *pl_w ;
 
 #ifdef TARGET_DC
-	if( Sys->cs_mode_flag == HOME_SURVIVAL ){
+	if( Sys->cs_mode_flag == HOME_SURVIVAL && !surv_team ){	/* a ratio team's: the arcade's versus screen */
 		SurvivalDemoMain() ;
 		return ;
 	}
@@ -297,6 +351,26 @@ static void start_demo( void )
 	switch( Sys->r_no_4 ){
 	case 0 :
 		if( LoadBusyCheck() ) return ;
+#ifdef TARGET_DC
+		/* a ratio run, after a match: the team as it goes on, its fallen shown greyed. Done here, once the win screen has no more
+		   use of the team it fought with; its faces are asked for, and waited for */
+		if( surv_team && surv_lost && Sys->entry_flag ){
+			static int asked ;
+			int i ;
+
+			if( !asked ){
+				for( i = 0 ; i < 2 ; i ++ ){
+					if( player_work[i].pl_enemy_flag ) continue ;
+					surv_team_compact( &player_work[i] ) ;
+					surv_team_view( &player_work[i] ) ;
+					load_req_player_face( 1 << i ) ;
+				}
+				asked = 1 ;
+				return ;
+			}
+			asked = 0 ;
+		}
+#endif
 		Palette_Init() ;
 		Texture_Init() ;
 		if( Sys->entry_flag == 3 ) screen_fade_set( -1, 16, SCREEN_WIPE_IN_A ) ;
@@ -353,6 +427,7 @@ static void start_demo( void )
 		break ;
 	case 1 :
 #ifdef TARGET_DC
+		if( surv_team ) surv_vs_ratio_disp() ;
 		if( Sys->cs_mode_flag == HOME_NETWORK ){
 			switch( match_IO_read() ){
 			case 1 :
@@ -391,6 +466,7 @@ static void start_demo( void )
 		break ;
 	case 2 :
 #ifdef TARGET_DC
+		if( surv_team ) surv_vs_ratio_disp() ;
 		if( Sys->cs_mode_flag == HOME_NETWORK ){
 			switch( match_IO_read() ){
 			case 1 :
@@ -515,6 +591,12 @@ static void body_load( void )
 #ifdef TARGET_DC
 	if( Sys->cs_mode_flag == HOME_TRAINING ) scene_file_set( SCENE_TRAINING ) ;
 	nfInit( 1 ) ;
+#endif
+#ifdef TARGET_DC
+	if( surv_team ){	/* the fallen are shown no more: the fight is of those still in */
+		if( !player_work[0].pl_enemy_flag ) surv_team_compact( &player_work[0] ) ;
+		if( !player_work[1].pl_enemy_flag ) surv_team_compact( &player_work[1] ) ;
+	}
 #endif
 	char_tex_top = 16 ;
 	for( i = 0 ; i < 2 ; i ++ ){
@@ -906,6 +988,9 @@ static void body_score( void )
 			}
 		}
 #endif
+#ifdef TARGET_DC
+		if( surv_team && Sys->entry_flag ) surv_team_fight_end( &player_work[Sys->win_player], 1 ) ;
+#endif
 #ifdef CVS2_REV2
 		easy_boss_sel() ;
 #endif
@@ -1136,11 +1221,12 @@ static void body_exit( void )
 			pl_w = &player_work[ctr] ;
 #ifdef TARGET_DC
 			/* survival's bonus was given as the fight ended */
-			if( Sys->cs_mode_flag != HOME_SURVIVAL ){
+			if( Sys->cs_mode_flag != HOME_SURVIVAL || surv_team ){
 				pl_w->keep_sp_gauge = pl_w->sp_gauge ;
 				if( Sys->win_player == ctr ){
 					pl_w->keep_damage_new = pl_w->damage_new ;
 					pl_w->recover_damage = recover_hp_calc() ;
+					if( surv_team ) surv_team_fight_end( pl_w, 0 ) ;
 				} else {
 					pl_w->keep_damage_new = pl_w->damage_max ;
 					pl_w->recover_damage = 0 ;
@@ -1180,7 +1266,7 @@ static void body_exit( void )
 static void clear_demo( void )
 {
 #ifdef TARGET_DC
-	if( Sys->cs_mode_flag == HOME_SURVIVAL ) SurvivalClearDemo() ;
+	if( Sys->cs_mode_flag == HOME_SURVIVAL && ( !surv_team || !Sys->entry_flag ) ) SurvivalClearDemo() ;	/* a ratio team's win: the arcade's, its loss: survival's end */
 	else win_main() ;
 #else
 	win_main() ;
@@ -1584,6 +1670,7 @@ static void game_round_next( void )
 		}
 		break ;
 	case HOME_SURVIVAL :
+		if( surv_team && !( Sys->stage_clr_flag & Sys->entry_flag ) ) break ;	/* a ratio run counts the matches won, not the fights */
 		if( Sys->entry_flag == 1 ){
 			player_work[0].surv_win_cnt ++ ;
 			if( player_work[0].surv_win_cnt > 999 ) player_work[0].surv_win_cnt = 999 ;
@@ -1619,6 +1706,11 @@ static void game_round_next( void )
 			country_file_req() ;
 			break ;
 		case HOME_SURVIVAL :
+			if( surv_team ){
+				scene_file_req( SCENE_RESULT_1 ) ;
+				scene_file_req( SCENE_RESULT_2 ) ;
+				country_file_req() ;
+			}
 			scene_file_req( SCENE_SURVIVAL ) ;
 			break ;
 		case HOME_VERSUS :
@@ -1657,7 +1749,7 @@ static void next_demo_ck( void )
 #ifdef TARGET_DC
 	/* survival ends with its ending once every fighter is beaten */
 	if( Sys->cs_mode_flag == HOME_SURVIVAL ){
-		if( Sys->stage > 46 && !Sys->battle_type && Sys->entry_flag ) Sys->next_ending = 1 ;
+		if( Sys->stage > 46 && !Sys->battle_type && !surv_team && Sys->entry_flag ) Sys->next_ending = 1 ;
 		return ;
 	}
 #endif
@@ -1762,7 +1854,8 @@ static Sint16 recover_hp_calc_s( register PLAYER_WORK *pl )
 static void stage_clr_check( PLAYER_WORK *w, PLAYER_WORK *em )
 {
 #ifdef TARGET_DC
-	if( Sys->cs_mode_flag == HOME_SURVIVAL ){
+	if( surv_team && !w->pl_enemy_flag ) surv_lost |= 1 << surv_orig[w->team_order[w->team_no]] ;	/* the ratio run: lost for good */
+	if( Sys->cs_mode_flag == HOME_SURVIVAL && !surv_team ){
 		Sys->stage_clr_flag |= em->pl_flag ;
 		Sys->entry_flag &= ~w->pl_flag ;
 		return ;
@@ -1913,12 +2006,34 @@ static void turbo_check( void )
 /*			wins: the stage, the groove, the members, their		*/
 /*			ratios and colours									*/
 /*==============================================================*/
-void next_stage_set( PLAYER_WORK *pl )
+/* a team's ratios, by its size and a random pick */
+void team_ratio_set( PLAYER_WORK *em, int n, int rnd )
 {
 	static Sint8 ratio_tbl[18] = {	/* the ratios less one, three to a team: of three members, then of two */
 		1, 0, 0,	0, 1, 0,	0, 0, 1,
 		1, 1, -1,	2, 0, -1,	0, 2, -1,
 	} ;
+	int i ;
+
+	for( i = 0 ; i < 3 ; i ++ ){
+		switch( n ){
+		case 3 :
+			em->team_ratio[i] = ratio_tbl[rnd * 3 + i] ;
+			break ;
+		case 2 :
+			em->team_ratio[i] = ratio_tbl[( rnd + 3 ) * 3 + i] ;
+			break ;
+		case 1 :
+		default :
+			if( !i ) em->team_ratio[i] = 3 ;
+			else em->team_ratio[i] = -1 ;
+			break ;
+		}
+	}
+}
+
+void next_stage_set( PLAYER_WORK *pl )
+{
 	PLAYER_WORK *em ;
 	int i, n, pl_stage, rnd ;
 
@@ -1959,20 +2074,8 @@ void next_stage_set( PLAYER_WORK *pl )
 			if( em->team_pl_type[i] != -1 ) n ++ ;
 		}
 		em->team_cnt = n ;
+		team_ratio_set( em, n, rnd ) ;
 		for( i = 0 ; i < 3 ; i ++ ){
-			switch( n ){
-			case 3 :
-				em->team_ratio[i] = ratio_tbl[rnd * 3 + i] ;
-				break ;
-			case 2 :
-				em->team_ratio[i] = ratio_tbl[( rnd + 3 ) * 3 + i] ;
-				break ;
-			case 1 :
-			default :
-				if( !i ) em->team_ratio[i] = 3 ;
-				else em->team_ratio[i] = -1 ;
-				break ;
-			}
 			if( Sys->battle_type ) em->team_ratio[i] = 1 ;
 			em->team_color[i] = Pl_color_set( em->pl_id, i ) ;
 		}
