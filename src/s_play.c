@@ -329,7 +329,7 @@ static void surv_vs_ratio_disp( void )
 		for( i = 0 ; i < w_->team_cnt && i < 3 ; i ++ ){
 			share = w_->team_ratio[w_->team_order[i]] + 1 ;
 			x1 = x + w * share / sum ;
-			surv_vs_box( x + 1.0f, 411.0f, x1 - 1.0f, 433.0f, 3.1f, surv_fallen( w_, w_->team_order[i] ) ? 0xff606060 : share == 1 ? 0xffffff00 : share == 2 ? 0xff20ff20 : share == 3 ? 0xff00d0ff : 0xffb040ff ) ;
+			surv_vs_box( x + 1.0f, 411.0f, x1 - 1.0f, 433.0f, 3.1f, surv_fallen( w_, w_->team_order[i] ) ? 0xff606060 : share == 1 ? 0xfffff809 : share == 2 ? 0xff20f809 : share == 3 ? 0xff09d2ff : 0xffb88cff ) ;
 			GTrPrint( ( int )( ( x + x1 ) / 2.0f - 8.0f ), 414, 9, "%d", share ) ;
 			x = x1 ;
 		}
