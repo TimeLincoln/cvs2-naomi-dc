@@ -185,10 +185,18 @@ static const struct {
       "Which to start when both are found: arcade or dc (asked the first time)" },
     { "version", "auto", ON_PC | ON_HELD, NEEDS_ARC,
       "The arcade disc when both are there: auto (GDL-0007A), 0007a or 0008" },
-    { "country", "auto", ON_PC | ON_HELD, NEEDS_ARC,
+    { "country", "auto", ON_PC, NEEDS_ARC,
+      "The arcade board's country: auto (GDL-0007A Japan, GDL-0008 the USA), usa, japan (Fightcade's),\n"
+      "export, korea or australia.\n"
+      "A change resets the arcade's settings once (F1's REGION sets it too)" },
+    { "country", "auto", ON_3DS, NEEDS_ARC,
       "The arcade board's country: auto (GDL-0007A Japan, GDL-0008 the USA), usa, japan (Fightcade's),\n"
       "export, korea or australia.\n"
       "A change resets the arcade's settings once" },
+    { "country", "auto", ON_MISTER, NEEDS_ARC,
+      "The arcade board's country: auto (GDL-0007A Japan, GDL-0008 the USA), usa, japan (Fightcade's),\n"
+      "export, korea or australia.\n"
+      "A change resets the arcade's settings once (the OSD's Game settings has it as Region)" },
     { "freeplay", "off", ON_PC, NEEDS_ARC,
       "The arcade's free play: on (START starts a game, no coins) or off (F1's FREE PLAY sets it too)" },
     { "freeplay", "off", ON_HELD, NEEDS_ARC, "The arcade's free play: on (START starts a game, no coins) or off" },
@@ -210,7 +218,7 @@ static const struct {
       "The sound's output: default (the system's, followed as it changes), or an output by its name, or a part of it\n"
       "only one output's name has (any case). Not found, not opened or unplugged, the default plays and the log\n"
       "lists the outputs or says why (F1's SOUND OUTPUT sets it too)" },
-    { "audio_exclusive", "on", ON_WIN, NEEDS_ANY,
+    { "audio_exclusive", "off", ON_WIN, NEEDS_ANY,
       "The sound's output to itself (WASAPI's exclusive mode), for the least delay: on, or off to share it. Other\n"
       "programs on that output are silent while the game holds it, back while it is paused or not in front. Where\n"
       "it's refused (another program holds the output exclusively, or the output can't take the game's rate beside\n"
@@ -281,6 +289,15 @@ static const struct {
     { "hud", "arcade", ON_PC, NEEDS_ANY, "The GPU's HUD: arcade, smooth or sharp" },
     { "console", "no", ON_WIN, NEEDS_ANY,
       "A console beside the game with what it reports, yes or no (started from a terminal, it writes there)" },
+    { "log", "on", ON_PC, NEEDS_ANY,
+      "The log of each run, cvs2.log, for a bug report: on or off. Off writes no log and no crash dump, and leaves the\n"
+      "old ones as they are. Saves and settings are still saved" },
+    { "log", "on", ON_3DS | ON_PSP, NEEDS_ANY,
+      "The log of each run, cvs2.log, for a bug report: on or off. Off writes no log and leaves the old one as it is.\n"
+      "Saves and settings are still saved" },
+    { "log", "on", ON_MISTER, NEEDS_ANY,
+      "The logs of each run, logs/last-run.log and logs/wrapper.log, for a bug report: on or off. Off writes no logs\n"
+      "and leaves the old ones as they are. Saves and settings are still saved" },
     /* the 3DS's */
     { "scale", "aspect", ON_3DS, NEEDS_ANY,
       "The top screen: aspect draws the game 1:1 in the middle, stretch fills it (the bottom screen's NATIVE and\n"
@@ -436,12 +453,38 @@ static void read_config(void) {
     }
 }
 
-#ifdef _WIN32
-/* for main_sdl.c's console = yes, before the data is looked for */
+/* for log = off and the PC's console = yes, before the data is looked for */
 void config_read(void) {
     read_config();
 }
-#endif
+
+/* log = off in cvs2.cfg, or CVS2_LOG=off (or 0) for a run: no log written (env.txt sets it on the 3DS and PSP) */
+int config_log_off(void) {
+    const char* e = getenv("CVS2_LOG");
+    if (e != NULL) {
+        return word_is(e, "off") || word_is(e, "0");
+    }
+    return !config_flag("log", "on", "off", 1);
+}
+
+/* the arcade board's countries, cvs2.cfg's country words */
+const char* const host_country_names[HOST_COUNTRIES] = { "auto", "usa", "japan", "export", "korea", "australia" };
+
+int host_country_parse(const char* s) {
+    int i;
+    for (i = 0; s != NULL && i < HOST_COUNTRIES; i++) {
+        if (strcmp(s, host_country_names[i]) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+/* for the menus' REGION */
+int config_country(void) {
+    int c = host_country_parse(config_get("country"));
+    return c < 0 ? HOST_COUNTRY_AUTO : c;
+}
 
 const char* config_get(const char* key) {
     int i;
@@ -1460,27 +1503,18 @@ int start_game(void) {
         v = getenv("CVS2_COUNTRY") != NULL ? getenv("CVS2_COUNTRY")
             : getenv("CVS2_FRAMES") == NULL ? config_get("country")
                                             : NULL;
-        {
-            /* in HOST_COUNTRY_ order */
-            static const char* const names[] = { "auto", "usa", "japan", "export", "korea", "australia" };
-            int i;
-            host_arcade.country = HOST_COUNTRY_AUTO;
-            for (i = 0; v != NULL && i < (int)(sizeof names / sizeof names[0]); i++) {
-                if (strcmp(v, names[i]) == 0) {
-                    break;
-                }
-            }
-            if (v != NULL && i == (int)(sizeof names / sizeof names[0])) {
-                host_log("country: %s is none of auto, usa, japan, export, korea and australia; auto", v);
-            } else if (v != NULL) {
-                host_arcade.country = i;
-            }
-#ifdef CVS2_NETPLAY
-            net_settings(NULL, NULL, &host_arcade.country);     /* the host's */
-#endif
-            host_log("country: %s", host_arcade.country == HOST_COUNTRY_AUTO ? "auto, the disc's"
-                                                                             : names[host_arcade.country]);
+        host_arcade.country = host_country_parse(v);
+        if (v != NULL && host_arcade.country < 0) {
+            host_log("country: %s is none of auto, usa, japan, export, korea and australia; auto", v);
         }
+        if (host_arcade.country < 0) {
+            host_arcade.country = HOST_COUNTRY_AUTO;
+        }
+#ifdef CVS2_NETPLAY
+        net_settings(NULL, NULL, &host_arcade.country);     /* the host's */
+#endif
+        host_log("country: %s", host_arcade.country == HOST_COUNTRY_AUTO ? "auto, the disc's"
+                                                                         : host_country_names[host_arcade.country]);
 #if !defined(__3DS__) && !defined(__PSP__)
         if (!unpack_arcade()) {
             return 0;
@@ -1518,8 +1552,28 @@ int start_game(void) {
     return 0;
 }
 
+static int next_mode = -1;      /* F1's GAME pick, until a restart or F9 takes it */
+
+int game_choice(void) {
+    return mode >= 0 && built[ARCADE] && built[DC] && found[ARCADE] && found[DC];
+}
+
+int game_next(void) {
+    return next_mode >= 0 ? next_mode : mode;
+}
+
+void game_next_set(int next) {
+    next_mode = next;
+    config_set("mode", modes[next].name);
+}
+
+int game_next_waits(void) {
+    return next_mode >= 0 && next_mode != mode;
+}
+
 int switch_game(void) {
     int other = mode == ARCADE ? DC : ARCADE;
+    next_mode = -1;
     if (!found[other]) {
         host_log("no %s data in %s to switch to", modes[other].name, path[other]);
         return 1;

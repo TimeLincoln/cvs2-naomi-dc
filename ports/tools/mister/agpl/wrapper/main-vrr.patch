@@ -1,0 +1,12 @@
+diff --git a/video.cpp b/video.cpp
+--- a/video.cpp
++++ b/video.cpp
+@@ -2119,7 +2119,7 @@ static void video_set_mode(vmode_custom_t *v, double Fpix)
+ 	}
+ 
+ 	if (Fpix) setPLL(Fpix, &v_cur);
+-	if (use_vrr)
++	if (use_vrr && vrr_min_fr && vrr_max_fr)
+ 	{
+ 		printf("Requested variable refresh rate: min=%dHz, max=%dHz\n", vrr_min_fr, vrr_max_fr);
+ 		int horz = v_fix.param.hact + v_fix.param.hbp + v_fix.param.hfp + v_fix.param.hs;

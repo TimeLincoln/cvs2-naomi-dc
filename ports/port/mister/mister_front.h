@@ -46,6 +46,12 @@ extern uint32_t mister_audio_dry, mister_audio_dropped;     /* frames it ran dry
 extern uint32_t mister_audio_make_us;       /* the last frame's sound's making, in its thread's CPU time */
 extern uint32_t mister_audio_wait_us;       /* the game's waits for it, from the start */
 
+/* what else the ARM is doing, for the log (mister_sys.c): the devices and processes at the start, a line for each
+   burst of late frames saying what took the time, and a summary at the exit */
+void mister_sys_start(void);                /* from the game's thread, once its priority is set */
+void mister_sys_late(unsigned frame, unsigned us);  /* a frame shown late */
+void mister_sys_stop(unsigned frames);
+
 /* the keyboard's and pads' controls added in (mister_input.c); 1 once the player has asked to quit */
 void mister_input_read(HOST_INPUT* in);
 int mister_input_quit(void);
@@ -66,9 +72,10 @@ void mister_pause_state(unsigned state);
 /* and its settings page: a setting asked for (1: which, one of the arcade's or MISTER_SET_*, and its value), and the
    settings as saved and whether they can change now, MISTER_SETS_* */
 enum { MISTER_SET_UNLOCK = 11, MISTER_SET_VOLUME = 12, MISTER_SET_CROP = 13, MISTER_SET_DEFAULTS = 14,
-       MISTER_SET_RESTART = 15, MISTER_SET_TEST = 16 };
+       MISTER_SET_RESTART = 15, MISTER_SET_TEST = 16, MISTER_SET_REGION = 17, MISTER_SET_VALUES = 24 };
 enum { MISTER_SETS_SHOWN = 1, MISTER_SETS_NET = 2, MISTER_SETS_SCRIPT = 4, MISTER_SETS_TEST = 8, MISTER_SETS_WAITING = 16,
-       MISTER_SETS_DC = 32, MISTER_SETS_VOLUME = 64, MISTER_SETS_UNLOCK = 128, MISTER_SETS_TESTMENU = 256 };
+       MISTER_SETS_DC = 32, MISTER_SETS_VOLUME = 64, MISTER_SETS_UNLOCK = 128, MISTER_SETS_TESTMENU = 256,
+       MISTER_SETS_REGION = 512 };
 int mister_setting_asked(int* which, int* value);
 void mister_settings_state(unsigned state, const int8_t* values, int count);
 /* the exit status of a run that was netplay's: the wrapper starts the game again as it was */

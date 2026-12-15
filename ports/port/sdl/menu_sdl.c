@@ -1,7 +1,7 @@
 /*
  * menu_sdl.c  The F1 menu over the paused game, on tabs: CONTROLS (each player's keys and buttons), SETTINGS (the
  * picture's settings, full screen, the sound's limiter, output, mode and volume, the arcade's free play, unlock all,
- * the Dreamcast's language, the arcade disc (in a build with the US disc's game), the test menu, a restart and exit)
+ * the arcade's region, the Dreamcast's language, the arcade disc (in a build with the US disc's game), the test menu, a restart and exit)
  * and NETPLAY (netmenu_sdl.c)
  */
 
@@ -56,7 +56,10 @@ enum {
 /* the cheats are SETTINGS' rows: each a bit of host_cheats (s_play.c's cheat_apply) and its key in cvs2.cfg */
 enum { CHEATS = 5 };
 enum {
-    ROW_DEFAULTS = ACTIONS, ROW_SOUND, ROW_OUTPUT, ROW_MODE, ROW_VOLUME, ROW_FREEPLAY, ROW_UNLOCK,
+    ROW_DEFAULTS = ACTIONS, ROW_SOUND, ROW_OUTPUT, ROW_MODE, ROW_VOLUME, ROW_FREEPLAY, ROW_UNLOCK, ROW_GAME,
+#ifdef CVS2_ARCADE
+    ROW_REGION,
+#endif
 #ifdef CVS2_DC
     ROW_LANGUAGE,
 #endif
@@ -116,9 +119,10 @@ static void change_scale(int way) {
 /* a row left out: the sound's mode but on Windows; the Dreamcast's language with no English patch there */
 static int row_hidden(int a) {
 #ifdef CVS2_DC
-    return (a == ROW_MODE && sdl_audio_mode() < 0) || (a == ROW_LANGUAGE && !host_english_found);
+    return (a == ROW_MODE && sdl_audio_mode() < 0) || (a == ROW_LANGUAGE && !host_english_found) ||
+           (a == ROW_GAME && !game_choice());
 #else
-    return a == ROW_MODE && sdl_audio_mode() < 0;
+    return (a == ROW_MODE && sdl_audio_mode() < 0) || (a == ROW_GAME && !game_choice());
 #endif
 }
 
@@ -128,6 +132,11 @@ static int arcade(void) {
 }
 
 static int row_off(int a) {
+#ifdef CVS2_ARCADE
+    if (a == ROW_REGION) {
+        return !arcade();
+    }
+#endif
     return (a == ROW_FREEPLAY || a == ROW_TEST) && !arcade();
 }
 
@@ -258,6 +267,11 @@ static void change_freeplay(void) {
     config_set("freeplay", host_freeplay ? "on" : "off");
 }
 
+/* the version for the next restart (start.c's game_next), kept as cvs2.cfg's mode: the arcade or the Dreamcast */
+static void change_game(void) {
+    game_next_set(game_next() == 0 ? 1 : 0);
+}
+
 static void change_unlock(void) {
     host_unlock = !host_unlock;
     config_set("unlock", host_unlock ? "all" : "off");
@@ -332,8 +346,8 @@ static void change_output(int way) {
     sdl_audio_use(output());
 }
 
-/* the sound's mode (sdl_audio.c), at once, kept in cvs2.cfg as audio_exclusive: exclusive (on, the default) or
-   shared */
+/* the sound's mode (sdl_audio.c), at once, kept in cvs2.cfg as audio_exclusive: exclusive (on) or shared (off,
+   the default) */
 static void change_mode(void) {
     config_set("audio_exclusive", sdl_audio_mode() == AUDIO_SHARED ? "on" : "off");
     sdl_audio_mode_changed();
@@ -364,6 +378,18 @@ static int disc_waiting(void) {
 }
 #endif
 
+#ifdef CVS2_ARCADE
+/* the arcade board's country, cvs2.cfg's country, from the arcade's next start */
+static void change_region(int way) {
+    config_set("country", host_country_names[(config_country() + way + HOST_COUNTRIES) % HOST_COUNTRIES]);
+}
+
+/* the arcade playing, and the setting another country for its next start */
+static int region_waiting(void) {
+    return arcade() && config_country() != host_arcade.country;
+}
+#endif
+
 #ifdef CVS2_DC
 /* the Dreamcast's language, cvs2.cfg's language, from its next start: ja, or en with Derek Pascarella's English patch
    (port/dc/dc_eng.c: installed then from a .dcp beside the disc or the program) */
@@ -384,6 +410,14 @@ static int language_waiting(void) {
 
 /* a row whose change waits for a restart: its "*", and "(NEW)" while the change waits */
 static int row_star(int a) {
+    if (a == ROW_GAME) {
+        return 1;
+    }
+#ifdef CVS2_ARCADE
+    if (a == ROW_REGION) {
+        return 1;
+    }
+#endif
 #ifdef CVS2_DC
     if (a == ROW_LANGUAGE) {
         return 1;
@@ -399,6 +433,14 @@ static int row_star(int a) {
 }
 
 static int row_new(int a) {
+    if (a == ROW_GAME) {
+        return game_next_waits();
+    }
+#ifdef CVS2_ARCADE
+    if (a == ROW_REGION) {
+        return region_waiting();
+    }
+#endif
 #ifdef CVS2_DC
     if (a == ROW_LANGUAGE) {
         return language_waiting();
@@ -458,6 +500,8 @@ static const char* setting(int a, char* buf, size_t size) {
         snprintf(buf, size, "%s", kinds[fullscreen_kind()]);
     } else if (a == ROW_FREEPLAY) {
         snprintf(buf, size, "%s", host_freeplay ? "ON" : "OFF");
+    } else if (a == ROW_GAME) {
+        snprintf(buf, size, "%s", game_next() == 0 ? "ARCADE" : "DREAMCAST");
     } else if (a == ROW_UNLOCK) {
         snprintf(buf, size, "%s", host_unlock ? "ON" : "OFF");
     } else if (a == ROW_SCALER) {
@@ -494,6 +538,13 @@ static const char* setting(int a, char* buf, size_t size) {
         snprintf(buf, size, "%s", modes[sdl_audio_mode()]);
     } else if (a == ROW_VOLUME) {
         snprintf(buf, size, "%d%s", snd_volume(), snd_volume() == 0 ? "  (OFF)" : "");
+#ifdef CVS2_ARCADE
+    } else if (a == ROW_REGION && config_country() == HOST_COUNTRY_AUTO && arcade()) {
+        /* auto: the disc's, GDL-0008 the USA's, GDL-0007A Japan's */
+        snprintf(buf, size, "auto (%s)", naomi_rom_version() == NAOMI_0008 ? "usa" : "japan");
+    } else if (a == ROW_REGION) {
+        snprintf(buf, size, "%s", host_country_names[config_country()]);
+#endif
 #ifdef CVS2_DC
     } else if (a == ROW_LANGUAGE) {
         snprintf(buf, size, "%s", english_set() ? "ENGLISH" : "JAPANESE");
@@ -585,6 +636,10 @@ static const char* row_name(int a) {
     case ROW_VOLUME: return "VOLUME";
     case ROW_FREEPLAY: return "FREE PLAY";
     case ROW_UNLOCK: return "UNLOCK ALL";
+    case ROW_GAME: return "VERSION*";
+#ifdef CVS2_ARCADE
+    case ROW_REGION: return "REGION*";
+#endif
 #ifdef CVS2_DC
     case ROW_LANGUAGE: return "DC LANGUAGE*";
 #endif
@@ -632,7 +687,7 @@ void menu_draw(uint32_t* frame, int w, int h) {
             draw_text(1, row_line(a), row_name(a), color);     /* under its group's name */
             if (a == ROW_TEST) {
                 draw_text(col, row_line(a), row_off(a) ? "F2  (ARCADE ONLY)" : "F2", color);
-            } else if (a == ROW_FREEPLAY && row_off(a)) {
+            } else if (row_off(a)) {     /* free play and the region */
                 draw_text(col, row_line(a), "ARCADE ONLY", color);
             } else if (a < ROW_TEST || a > ROWS) {
                 snprintf(line, sizeof line, "< %s >%s", setting(a, one, sizeof one), row_new(a) ? "  (NEW)" : "");
@@ -750,6 +805,8 @@ static void act(int up, int down, int left, int right, int enter, int reset, int
         } else if (reset && row < ACTIONS) {
             input_defaults(player, row);
         }
+    } else if ((left || right || enter) && row == ROW_GAME && !row_off(row)) {
+        change_game();
     } else if ((left || right || enter) && row == ROW_UNLOCK) {
         change_unlock();
     } else if ((left || right || enter) && row >= ROW_SCALER && row < VIDEO_ROWS) {
@@ -786,6 +843,10 @@ static void act(int up, int down, int left, int right, int enter, int reset, int
         } else {
             change_volume(left ? -1 : 1);
         }
+#ifdef CVS2_ARCADE
+    } else if ((left || right || enter) && row == ROW_REGION && !row_off(row)) {
+        change_region(left ? -1 : 1);
+#endif
 #ifdef CVS2_DC
     } else if ((left || right || enter) && row == ROW_LANGUAGE) {
         change_language();

@@ -11,6 +11,7 @@
 #include <malloc.h>
 
 #include <pspkernel.h>
+#include <pspdisplay.h>
 
 #include "naomi_host.h"
 #include "front_art.h"
@@ -88,22 +89,25 @@ int psp_art_font(void) {
 }
 
 /* the options' panel in both colour buffers: the ground in an orange frame, its text on a dark panel over it, the
-   first line its title, the chosen one's '>' a red diamond */
+   first line its title, the chosen one's '>' a red diamond. Made in memory and copied to the screen whole: made in
+   place, each redraw's frame, ground and shade were seen one after the other, a flicker */
 typedef struct {
-    uint8_t* buf[2];
+    uint8_t* buf;
     int bits16, stride;
+    int x0, y0, w, h;   /* the screen's part buf holds */
 } SCREEN;
 
 static void screen_plot(void* to, int x, int y, uint32_t rgb, int alpha) {
     SCREEN* s = to;
-    int b;
-    if (x < 0 || x >= SCR_W || y < 0 || y >= SCR_H) {
+    if (x < s->x0 || x >= s->x0 + s->w || y < s->y0 || y >= s->y0 + s->h) {
         return;
     }
-    for (b = 0; b < 2; b++) {
+    x -= s->x0;
+    y -= s->y0;
+    {
         uint32_t c = rgb;
         if (s->bits16) {
-            volatile uint16_t* p = (volatile uint16_t*)s->buf[b] + y * s->stride + x;
+            volatile uint16_t* p = (volatile uint16_t*)s->buf + y * s->stride + x;
             if (alpha < 255) {
                 uint32_t was = *p, r = (was & 31) * 255 / 31, g = (was >> 5 & 63) * 255 / 63, bl = (was >> 11) * 255 / 31;
                 r += ((int)(rgb >> 16 & 255) - (int)r) * alpha / 255;
@@ -113,7 +117,7 @@ static void screen_plot(void* to, int x, int y, uint32_t rgb, int alpha) {
             }
             *p = (uint16_t)((c >> 19 & 31) | (c >> 10 & 63) << 5 | (c >> 3 & 31) << 11);
         } else {
-            volatile uint32_t* p = (volatile uint32_t*)s->buf[b] + y * s->stride + x;
+            volatile uint32_t* p = (volatile uint32_t*)s->buf + y * s->stride + x;
             if (alpha < 255) {
                 uint32_t was = *p, out = 0;
                 int k;
@@ -128,9 +132,33 @@ static void screen_plot(void* to, int x, int y, uint32_t rgb, int alpha) {
     }
 }
 
+static void panel_draw(SCREEN* s, int x, int y, int w, int h, const char* const* lines, int n, int chosen);
+
 void psp_art_panel(uint8_t* buf0, uint8_t* buf1, int bits16, int stride, int x, int y, int w, int h,
                    const char* const* lines, int n, int chosen) {
-    SCREEN s = { { buf0, buf1 }, bits16, stride };
+    int px = bits16 ? 2 : 4, j;
+    uint8_t* mem = x >= 0 && y >= 0 && x + w <= SCR_W && y + h <= SCR_H ? malloc((size_t)(w * h * px)) : NULL;
+    if (mem == NULL) {
+        /* no room: made in place after all, a buffer at a time */
+        SCREEN s0 = { buf0, bits16, stride, 0, 0, SCR_W, SCR_H }, s1 = { buf1, bits16, stride, 0, 0, SCR_W, SCR_H };
+        panel_draw(&s0, x, y, w, h, lines, n, chosen);
+        panel_draw(&s1, x, y, w, h, lines, n, chosen);
+        return;
+    }
+    {
+        SCREEN s = { mem, bits16, w, x, y, w, h };
+        panel_draw(&s, x, y, w, h, lines, n, chosen);
+    }
+    sceDisplayWaitVblankStart();    /* copied ahead of the screen's scan, so never part drawn */
+    for (j = 0; j < h; j++) {
+        memcpy(buf0 + ((y + j) * stride + x) * px, mem + j * w * px, (size_t)(w * px));
+        memcpy(buf1 + ((y + j) * stride + x) * px, mem + j * w * px, (size_t)(w * px));
+    }
+    free(mem);
+}
+
+static void panel_draw(SCREEN* sp, int x, int y, int w, int h, const char* const* lines, int n, int chosen) {
+    SCREEN s = *sp;
     int i;
     front_box(screen_plot, &s, x, y, w, h, FRONT_ORANGE, FRONT_ORANGE, 2);
     front_background(screen_plot, &s, x + 2, y + 2, w - 4, h - 4, x + 2, y + 2);

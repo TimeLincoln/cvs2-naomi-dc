@@ -16,6 +16,7 @@
 #define CVS2_JOY_SHM_MAGIC   0x3243564Du   /* "CVS2" */
 #define CVS2_JOY_SHM_VERSION 1
 #define CVS2_JOY_PLAYERS     2
+#define CVS2_SET_VALUES      24
 
 typedef struct {
 	uint32_t magic;
@@ -37,7 +38,7 @@ typedef struct {
 	uint32_t set_asked;              // a setting asked for: a serial << 16, CVS2_SET_* << 8, the value
 	uint32_t set_taken;              // the serial of the last one the game took
 	uint32_t set_state;              // the game's CVS2_SETS_* bits
-	int8_t   set_value[16];          // each CVS2_SET_* as saved
+	int8_t   set_value[CVS2_SET_VALUES]; // each CVS2_SET_* as saved
 } MisterJoyShm;
 
 enum { CVS2_NET_OFF, CVS2_NET_CONNECTING, CVS2_NET_PLAYING, CVS2_NET_OVER };
@@ -48,13 +49,13 @@ enum { CVS2_NET_OFF, CVS2_NET_CONNECTING, CVS2_NET_PLAYING, CVS2_NET_OVER };
 // the pause: running, paused, or not now (netplay, a replay, the test program)
 enum { CVS2_PAUSE_RUNNING, CVS2_PAUSE_PAUSED, CVS2_PAUSE_NET, CVS2_PAUSE_SCRIPT, CVS2_PAUSE_TEST };
 // the settings page: unlock= (1: all), volume= (0 to 100), crop= (-1: none), then three acts, the defaults, a
-// restart and the test menu opened
+// restart and the test menu opened, then country= (0 auto, 1 usa, 2 japan, 3 export, 4 korea, 5 australia)
 #define CVS2_SETS 11                 // the arcade's settings, set_value[0] on (the game's test_settings.h, TS_*)
 // each as the test menu keeps it (JOIN 1: off; BATTLE -1 until the test menu's password opens it)
 enum { CVS2_SET_DIFFICULTY, CVS2_SET_DAMAGE, CVS2_SET_TIMER, CVS2_SET_SPEED, CVS2_SET_CONTINUE, CVS2_SET_JOIN,
 	CVS2_SET_EVENT, CVS2_SET_SOUND, CVS2_SET_DEMO, CVS2_SET_FREEPLAY, CVS2_SET_BATTLE };
 enum { CVS2_SET_UNLOCK = 11, CVS2_SET_VOLUME = 12, CVS2_SET_CROP = 13, CVS2_SET_DEFAULTS = 14, CVS2_SET_RESTART = 15,
-	CVS2_SET_TEST = 16 };
+	CVS2_SET_TEST = 16, CVS2_SET_REGION = 17 };
 #define CVS2_SETS_SHOWN   1          // set_value holds the arcade's settings
 #define CVS2_SETS_NET     2          // not now: netplay (both sides play the host's)
 #define CVS2_SETS_SCRIPT  4          // not now: a replay or a test runs
@@ -64,5 +65,6 @@ enum { CVS2_SET_UNLOCK = 11, CVS2_SET_VOLUME = 12, CVS2_SET_CROP = 13, CVS2_SET_
 #define CVS2_SETS_VOLUME  64         // set_value has the volume
 #define CVS2_SETS_UNLOCK  128        // set_value has unlock and the game takes it (an older game doesn't)
 #define CVS2_SETS_TESTMENU 256       // the game opens its test menu when asked
+#define CVS2_SETS_REGION  512        // set_value has the region (the arcade's)
 
 #endif

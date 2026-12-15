@@ -28,6 +28,8 @@ and the game reads them as they are:
 
 If the game finds both versions, it asks which one to play. Pick with left and right (or the mouse), then press A or
 Enter. B or Escape quits. It remembers your answer as `mode` in `cvs2.cfg`; take that line out to be asked again.
+F1's SETTINGS tab has a VERSION row to change it later (the arcade or the Dreamcast): it takes the next restart, which
+switches to that version and keeps it as `mode`. F9 still switches at once, for this run only.
 
 If something's missing, the game tells you what and where. Put it there and press A or Enter. It all happens in the
 game's own window, so it works with a controller in Steam's Game Mode.
@@ -42,11 +44,11 @@ game's own window, so it works with a controller in Steam's Game Mode.
 | start           | 1               | 2               |
 
 - 5: coin. 9: service.
-- F1: the menu, on three tabs. On a pad, hold the right shoulder and press Back, or click both sticks (L3 and R3). Tab, or a shoulder button on a pad,
-  changes the tab. Shift+Tab goes back. Escape (B on a pad) closes the menu.
+- F1: the menu, on three tabs. On a pad, hold the right shoulder and press Back, or click both sticks (L3 and R3).
+  Tab, or a shoulder button on a pad, changes the tab. Shift+Tab goes back. Escape (B on a pad) closes the menu.
   - CONTROLS: press Enter on a control and then the key or button you want. Delete puts it back to its default.
     DEFAULT CONTROLS puts back all of one player's.
-  - SETTINGS: the picture, the sound, free play, UNLOCK ALL, the test menu and a restart. A setting marked `*` takes
+  - SETTINGS: the picture, the sound, free play, UNLOCK ALL, REGION, the test menu and a restart. A setting marked `*` takes
     effect from the next start. Change one and it shows (NEW), and RESTART THE GAME becomes RESTART TO TAKE THE
     CHANGES.
   - NETPLAY: host or join a game, and its mode and input delay (see [Netplay](#netplay)).
@@ -172,7 +174,7 @@ If you have both arcade discs, F1's ARCADE DISC picks one, from the next start:
 ### Country (`country`, the arcade)
 
 The country the arcade board is set to. It changes the text and a few rules, like the fighters' Japanese names or
-the US warning screen. It takes effect from the next start.
+the US warning screen. It takes effect from the next start. F1's REGION sets it too.
 
 - `auto` (default): follows the disc. GDL-0007A plays as Japan, GDL-0008 as the USA.
 - `japan` or `usa`: that country, for both discs.
@@ -278,6 +280,9 @@ was stuck. If it crashes, the log says where, and on Windows `cvs2-crash.dmp` is
 
 `console = yes` (Windows) also opens a console window showing the log as it's written. Off by default.
 
+`log = off` writes no log and no crash dump, and leaves the old ones as they are. Saves and settings are still saved.
+For one run, set `CVS2_LOG=off` instead. Turn it back on before you report a bug.
+
 ## Netplay
 
 Two players can play over a LAN or the internet, each with their own player 1 controls. It uses
@@ -375,8 +380,8 @@ mix clips.
   mix exactly.
 - `audio_device` (or F1's OUTPUT): plays on another output. Give its name, or any part of the name that only
   that output has. If it's missing or unplugged, the default output plays and the log lists the names.
-- `audio_exclusive` (Windows, or F1's MODE): `on` (default) takes the output for the game alone, for less
-  delay. `off` shares it.
+- `audio_exclusive` (Windows, or F1's MODE): `off` (default) shares the output with other programs. `on`
+  takes it for the game alone, for less delay.
 - `volume` (or F1's VOLUME): from 0 (off) to 100 (the default). In exclusive mode some sound cards ignore
   Windows' volume, so turn the game down here.
 - To start with no sound at all, set `CVS2_SOUND=0` before running the game.

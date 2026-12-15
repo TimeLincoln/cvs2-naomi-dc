@@ -59,7 +59,7 @@ USA. In `games/cvs2/cvs2.cfg`:
 
 - `version = 0008`: "CVS2 Arcade" plays the US disc when you have both
 - `country = usa` or `japan`: use this country for both discs (Fightcade's board is Japan's). Changing it resets
-  the arcade's settings once.
+  the arcade's settings once. It's also **Region** on the Game settings page below.
 
 ## Controls
 
@@ -99,6 +99,9 @@ The game's own settings are in its options menu or the arcade's test program. Ev
 To change one, remove the `#` at the start of its line and set the value. New versions add new settings to the end
 and leave your lines alone.
 
+`log = off` writes no logs (`logs/last-run.log` and `logs/wrapper.log`) and leaves the old ones as they are. Saves and
+settings are still saved. Turn it back on before you report a bug.
+
 - `sound_limit = off`: let the sound clip where loud voices meet the music, like the arcade board's own mix (it's on
   by default)
 - `unlock = all`: open every hidden fighter, from the next start. On the arcade that's Evil Ryu, Orochi Iori, Shin
@@ -124,7 +127,8 @@ The game adds these lines at the end of the OSD's page:
   - Page 1, the game rules: difficulty, damage, timer speed and game speed, then free play, continue, join-in and
     event. The battle type is there too once the test program's password has opened it.
   - Page 2: sound, demo sound and **Volume** (0 to 100, `volume` in `cvs2.cfg`), then **Unlock all** (`unlock`,
-    above), **Crop** (above), **Test menu** (opens the arcade's test program) and **Default settings**.
+    above), **Crop** (above), **Region** (the board's country, above), **Test menu** (opens the arcade's test
+    program) and **Default settings**.
 
   To change page, pick the line above the footnote, or press left or right on Back. Free play and the volume change
   straight away. Unlock all opens the fighters from the next game. The settings marked `*` take effect when the
@@ -200,6 +204,18 @@ While the game runs, the Pinedra driver speeds the ARM up to 1000 MHz and puts i
 what keeps the arcade version at full speed; at the MiSTer's usual 800 MHz a fight runs a bit slow. If your board
 doesn't like 1000 MHz (the game hangs or the MiSTer stops answering), set `PND_CPU_MHZ=800` in
 `games/cvs2/env.txt`.
+
+## Lurches and dropped frames
+
+The game needs nearly all of one of the ARM's two cores. Anything else that takes time on it makes the game drop
+frames, from small hitches to big lurches. Known causes:
+
+- Danik's Hybrid Ports
+- older versions of Zaparoo and of Pinedra; update them
+- certain Bluetooth pads, keyboards and adapters. A wired pad, or the pad's own USB dongle, avoids it
+
+If you still see lurches, please post `games/cvs2/logs/last-run.log` in a GitHub issue. It lists your devices and
+the programs running, and for each lurch, what took the time.
 
 ## Quitting
 

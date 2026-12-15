@@ -99,6 +99,13 @@ static int power_callback(int count, int flags, void* common) {
     if (flags & PSP_POWER_CB_RESUME_COMPLETE) {
         resumed_at = sceKernelGetSystemTimeLow() | 1u;
         stick_away = 0;
+        psp_video_hold(0);
+    } else if (!test_run && !(flags & PSP_POWER_CB_RESUMING)) {
+        if (flags & (PSP_POWER_CB_SUSPENDING | PSP_POWER_CB_STANDBY)) {
+            psp_video_hold(2);
+        } else if (flags & PSP_POWER_CB_POWER_SWITCH) {
+            psp_video_hold(1);
+        }
     }
     if ((flags & said) != (last & said)) {
         snprintf(text, sizeof text, "power: %08X%s%s%s%s%s%s at frame %u", (unsigned)flags,
@@ -1302,9 +1309,11 @@ int main(int argc, char** argv) {
     char* args[3] = { argc > 0 ? argv[0] : "cvs2", NULL, NULL };
 
     exit_callbacks();
-    psp_log_open(LOG);
+    read_env();         /* unlogged: env.txt's CVS2_LOG, else cvs2.cfg's log, says whether there is a log */
+    config_read();
+    psp_log_open(config_log_off() ? NULL : LOG);
     host_log("Capcom vs. SNK 2, PSP: %s", getcwd(cwd, sizeof cwd) != NULL ? cwd : "?");
-    read_env();
+    read_env();         /* again, into the log */
     test_run = getenv("CVS2_FRAMES") != NULL || getenv("CVS2_SHOT") != NULL;
     set_defaults();
     psp_paced = !test_run || (getenv("CVS2_PACE") != NULL && atoi(getenv("CVS2_PACE")) != 0);
@@ -1400,6 +1409,13 @@ int main(int argc, char** argv) {
             if (th >= 0) {
                 sceKernelStartThread(th, 0, NULL);
             }
+        }
+        /* CVS2_DROP_AT=frame (tests): the disc image's and the log's handles ended there, as a sleep ends them */
+        if (getenv("CVS2_DROP_AT") != NULL && presented == (unsigned)atoi(getenv("CVS2_DROP_AT"))) {
+            host_log("test: the disc image's and the log's handles ended at frame %u, as a sleep ends them", presented);
+            dc_image_drop();
+            psp_log_drop();
+            unsetenv("CVS2_DROP_AT");
         }
         if (options_req) {
             options_req = 0;

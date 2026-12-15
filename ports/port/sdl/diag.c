@@ -271,7 +271,9 @@ void diag_start(void) {
 #ifdef _WIN32
     DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &game_thread,
                     THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, 0);
-    snprintf(dump_path, sizeof dump_path, "%s", host_save_path("cvs2-crash.dmp"));
+    if (!config_log_off()) {    /* log = off: no crash dump either */
+        snprintf(dump_path, sizeof dump_path, "%s", host_save_path("cvs2-crash.dmp"));
+    }
     SetUnhandledExceptionFilter(on_crash);
     signal(SIGABRT, on_abort);
 #endif

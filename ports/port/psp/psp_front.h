@@ -33,6 +33,7 @@ int psp_video_init(int bits16);                             /* the buffers at 16
 int psp_video_bits16(void);
 void psp_video_show(const uint32_t* frame, int stretch);
 void psp_video_flip(void);                                  /* the drawn screen shown */
+void psp_video_hold(int how);   /* the last picture kept on the screen: 1 the power switch, 2 suspending, 0 woken */
 void psp_video_wait_back(void);                             /* until the last flip is on the screen */
 void psp_video_wait_past(unsigned v);                       /* until the vblank count is past v */
 void psp_video_latch(int on);                               /* flips shown from the next vblank (the kicker's) */
@@ -110,10 +111,11 @@ void psp_audio_idle(void);      /* before switch_game: waits until the sound's s
 void psp_audio_exit(void);
 
 /* the log, crumbs and watchdog (psp_log.c) */
-void psp_log_open(const char* name);
+void psp_log_open(const char* name);                        /* NULL: no log (log = off) */
 void psp_log_sync(int on);
 void psp_log_now(const char* text);                         /* written and closed at once, the held lines first */
 void psp_log_flush(void);                                   /* the held lines written now, the log still held */
+void psp_log_drop(void);                                    /* CVS2_DROP_AT (tests): its handle ended, as a sleep does */
 void psp_log_hold(int on);                                   /* lines kept in memory until it is turned off or the log closed */
 void psp_log_report(void);                                  /* a crash's or a hang's lines held, with room kept for them */
 void psp_log_rescuer_start(void);

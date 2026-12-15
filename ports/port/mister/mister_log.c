@@ -2,7 +2,7 @@
  * mister_log.c  The log's lines queued in memory and written to stderr (the run's log) by a thread of their own. The
  * MiSTer mounts its SD card sync, so each write waits for the card: a few lines took the game's thread 90 ms.
  * Others' writes to stderr (the Pinedra driver's lines from its swap, as PND_STATS's: 15 ms each) come through a pipe
- * the same thread empties.
+ * the same thread empties, each line stamped as the log's own and marked "stderr:".
  */
 
 #define _GNU_SOURCE     /* pthread_setname_np */
@@ -58,14 +58,45 @@ static void put(const char* p, size_t n) {
     put_at += n;
 }
 
-/* what the pipe holds now, into the ring */
+static char partial[1024];          /* a line from the pipe not ended yet */
+static size_t partial_n;
+
+/* a whole line from the pipe into the ring, stamped as the log's own and marked "stderr:" (lock held) */
+static void put_piped(const char* p, size_t n) {
+    char stamp[64];
+    int k = host_log_stamp(stamp, sizeof stamp);
+    if (k > 0 && (size_t)k < sizeof stamp) {
+        put(stamp, (size_t)k);
+    }
+    put("stderr: ", 8);
+    put(p, n);
+    put("\n", 1);
+}
+
+/* what the pipe holds now, into the ring, a line at a time */
 static void drain(void) {
     char buf[4096];
     ssize_t k;
     pthread_mutex_lock(&piping);
     while ((k = read(pipe_in, buf, sizeof buf)) > 0) {
+        const char *p = buf, *end = buf + k;
         pthread_mutex_lock(&lock);
-        put(buf, (size_t)k);
+        while (p < end) {
+            const char* nl = memchr(p, '\n', (size_t)(end - p));
+            size_t n = (size_t)((nl != NULL ? nl : end) - p);
+            if (nl == NULL || partial_n != 0) {
+                size_t room = sizeof partial - partial_n;
+                memcpy(partial + partial_n, p, n < room ? n : room);
+                partial_n += n < room ? n : room;
+                if (nl != NULL || partial_n == sizeof partial) {
+                    put_piped(partial, partial_n);
+                    partial_n = 0;
+                }
+            } else {
+                put_piped(p, n);
+            }
+            p += n + (nl != NULL);
+        }
         pthread_mutex_unlock(&lock);
     }
     pthread_mutex_unlock(&piping);
@@ -112,6 +143,12 @@ void mister_log_flush(void) {
     if (pipe_in >= 0) {
         fflush(stderr);
         drain();
+        pthread_mutex_lock(&lock);
+        if (partial_n != 0) {
+            put_piped(partial, partial_n);
+            partial_n = 0;
+        }
+        pthread_mutex_unlock(&lock);
     }
     write_out();
     if (pipe_in >= 0) {

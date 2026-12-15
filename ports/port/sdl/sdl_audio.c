@@ -2,7 +2,7 @@
  * sdl_audio.c  The PC's sound out: each frame's samples queued to the device, a few frames ahead, stretched by up to
  * 0.5% to hold it there against the drift between the frames' clock and the device's. SDL3's plays on cvs2.cfg's
  * audio_device, an output by its name, or the system's default; on Windows in WASAPI's exclusive mode
- * (wasapi_win32.c) unless audio_exclusive = off, shared where that's refused or fails, or while the window isn't in
+ * (wasapi_win32.c) if audio_exclusive = on, shared where that's refused or fails, or while the window isn't in
  * front or the game is paused.
  */
 
@@ -215,10 +215,10 @@ static void on_played(const float* s, int frames) {
     devwav_write(s, frames, dev_freq);
 }
 
-/* audio_exclusive: on unless off */
+/* audio_exclusive: off unless on */
 static int exclusive_wanted(void) {
     const char* v = config_get("audio_exclusive");
-    return v == NULL || SDL_strcasecmp(v, "off") != 0;
+    return v != NULL && SDL_strcasecmp(v, "on") == 0;
 }
 
 /* in exclusive mode: 1, else the reason it wasn't, logged */

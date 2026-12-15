@@ -28,6 +28,20 @@ static int nheld, holding, held_over;
 #define HELD_RESERVE (12 << 10)     /* the room kept for a crash's or a hang's report */
 static int reserve_open;
 
+/* the held-open file's handle ended (a sleep ends every open file's): closed, and the file opened for each write
+   from here */
+static void held_fd_lost(void) {
+    sceIoClose(log_fd);
+    log_fd = -1;
+}
+
+/* CVS2_DROP_AT (tests): the held-open file's handle ended under it, as a sleep ends it */
+void psp_log_drop(void) {
+    if (log_fd >= 0) {
+        sceIoClose(log_fd);
+    }
+}
+
 /* the bytes written, or the kernel's error */
 int psp_log_write(const char* s, int n) {
     SceUID fd;
@@ -46,8 +60,11 @@ int psp_log_write(const char* s, int n) {
         sceKernelCpuResumeIntr(k);
         return n;
     }
+    if (log_fd >= 0 && (r = sceIoWrite(log_fd, s, n)) >= 0) {
+        return r;
+    }
     if (log_fd >= 0) {
-        return sceIoWrite(log_fd, s, n);
+        held_fd_lost();
     }
     fd = sceIoOpen(log_path, PSP_O_WRONLY | PSP_O_CREAT | PSP_O_APPEND, 0777);
     if (fd < 0) {
@@ -82,12 +99,13 @@ static int stderr_write(void* cookie, const char* buf, int n) {
 void psp_log_open(const char* name) {
     char cwd[200];
     SceUID fd;
-    if (getcwd(cwd, sizeof cwd) != NULL) {
+    /* name NULL (log = off): no path, so nothing is written and the old log is left as it is */
+    if (name != NULL && getcwd(cwd, sizeof cwd) != NULL) {
         snprintf(log_path, sizeof log_path, "%s/%s", cwd, name);
-    } else {
+    } else if (name != NULL) {
         snprintf(log_path, sizeof log_path, "%s", name);
     }
-    fd = sceIoOpen(log_path, PSP_O_WRONLY | PSP_O_CREAT | PSP_O_TRUNC, 0777);
+    fd = log_path[0] != 0 ? sceIoOpen(log_path, PSP_O_WRONLY | PSP_O_CREAT | PSP_O_TRUNC, 0777) : -1;
     if (fd >= 0) {
         sceIoClose(fd);
     }
@@ -143,10 +161,16 @@ void psp_log_flush(void) {
     if (n == 0) {
         return;
     }
-    fd = log_fd >= 0 ? log_fd : sceIoOpen(log_path, PSP_O_WRONLY | PSP_O_CREAT | PSP_O_APPEND, 0777);
-    r = fd >= 0 ? sceIoWrite(fd, out, n) : fd;
-    if (fd >= 0 && fd != log_fd) {
-        sceIoClose(fd);
+    r = log_fd >= 0 ? sceIoWrite(log_fd, out, n) : -1;
+    if (r < 0) {
+        if (log_fd >= 0) {
+            held_fd_lost();
+        }
+        fd = sceIoOpen(log_path, PSP_O_WRONLY | PSP_O_CREAT | PSP_O_APPEND, 0777);
+        r = fd >= 0 ? sceIoWrite(fd, out, n) : fd;
+        if (fd >= 0) {
+            sceIoClose(fd);
+        }
     }
     r = r < 0 ? 0 : r;
     if (r < n) {
@@ -193,6 +217,16 @@ static int report_write(const char* who) {
         }
     }
     r = nheld > 0 ? sceIoWrite(fd, held, nheld) : 0;
+    if (r < 0) {
+        /* the held-open file's handle ended in a sleep: the file opened again */
+        sceIoClose(fd);
+        fd = sceIoOpen(log_path, PSP_O_WRONLY | PSP_O_CREAT | PSP_O_APPEND, 0777);
+        pspDebugScreenPrintf("%s: open again %08X\n", who, (unsigned)fd);
+        if (fd < 0) {
+            return fd;
+        }
+        r = sceIoWrite(fd, held, nheld);
+    }
     if (r >= 0 && held_over != 0) {
         sceIoWrite(fd, note, snprintf(note, sizeof note, "(%d lines left out: the held log was full)\n", held_over));
     }
