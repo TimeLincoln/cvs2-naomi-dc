@@ -28,6 +28,8 @@ and the game reads them as they are:
 
 If the game finds both versions, it asks which one to play. Pick with left and right (or the mouse), then press A or
 Enter. B or Escape quits. It remembers your answer as `mode` in `cvs2.cfg`; take that line out to be asked again.
+F1's SETTINGS tab has a VERSION row to change it later (the arcade or the Dreamcast): it takes the next restart, which
+switches to that version and keeps it as `mode`. F9 still switches at once, for this run only.
 
 If something's missing, the game tells you what and where. Put it there and press A or Enter. It all happens in the
 game's own window, so it works with a controller in Steam's Game Mode.

@@ -333,6 +333,10 @@ extern FILE* host_log_file;     /* set, host_log writes a copy there too */
 void config_set(const char* key, const char* value); /* and saves cvs2.cfg */
 int start_game(void);
 int switch_game(void);              /* to the other one, when its data was found */
+int game_choice(void);              /* 1 when both versions are built and found: F1's GAME row can pick */
+int game_next(void);                /* the version F1 has picked for the next restart (0 arcade, 1 Dreamcast); the running one if none */
+void game_next_set(int next);       /* picks it, and keeps it as cvs2.cfg's mode */
+int game_next_waits(void);          /* 1 when the pick is not the running version: a restart switches */
 const char* game_title(void);
 const char* game_path(void);              /* where the running version's data is */
 int game_discs(void);                     /* the arcade discs found, as naomi_rom_discs; 0 in a build without them */

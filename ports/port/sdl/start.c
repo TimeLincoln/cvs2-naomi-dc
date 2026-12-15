@@ -1515,8 +1515,28 @@ int start_game(void) {
     return 0;
 }
 
+static int next_mode = -1;      /* F1's GAME pick, until a restart or F9 takes it */
+
+int game_choice(void) {
+    return mode >= 0 && built[ARCADE] && built[DC] && found[ARCADE] && found[DC];
+}
+
+int game_next(void) {
+    return next_mode >= 0 ? next_mode : mode;
+}
+
+void game_next_set(int next) {
+    next_mode = next;
+    config_set("mode", modes[next].name);
+}
+
+int game_next_waits(void) {
+    return next_mode >= 0 && next_mode != mode;
+}
+
 int switch_game(void) {
     int other = mode == ARCADE ? DC : ARCADE;
+    next_mode = -1;
     if (!found[other]) {
         host_log("no %s data in %s to switch to", modes[other].name, path[other]);
         return 1;

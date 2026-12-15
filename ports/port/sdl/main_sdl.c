@@ -2125,7 +2125,7 @@ int main(int argc, char** argv) {
         }
         input_kept = 0;
         if (switch_req || restart_req) {
-            int switching = switch_req;
+            int switching = switch_req || game_next_waits();   /* F1's GAME pick takes a restart to the other version */
             switch_req = restart_req = 0;
             gpu_restart(1);
             sdl_save_flush();

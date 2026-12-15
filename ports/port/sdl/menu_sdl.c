@@ -54,7 +54,7 @@ enum {
 };
 enum {
     ROW_DEFAULTS = ACTIONS, ROW_RENDERER, ROW_PICTURE, ROW_SPRITES, ROW_HUD, ROW_SCALE, ROW_FULL, ROW_SOUND, ROW_OUTPUT,
-    ROW_MODE, ROW_VOLUME, ROW_FREEPLAY, ROW_UNLOCK,
+    ROW_MODE, ROW_VOLUME, ROW_FREEPLAY, ROW_UNLOCK, ROW_GAME,
 #ifdef CVS2_ARCADE
     ROW_REGION,
 #endif
@@ -99,9 +99,10 @@ static void change_scale(int way) {
 /* a row left out: the sound's mode but on Windows; the Dreamcast's language with no English patch there */
 static int row_hidden(int a) {
 #ifdef CVS2_DC
-    return (a == ROW_MODE && sdl_audio_mode() < 0) || (a == ROW_LANGUAGE && !host_english_found);
+    return (a == ROW_MODE && sdl_audio_mode() < 0) || (a == ROW_LANGUAGE && !host_english_found) ||
+           (a == ROW_GAME && !game_choice());
 #else
-    return a == ROW_MODE && sdl_audio_mode() < 0;
+    return (a == ROW_MODE && sdl_audio_mode() < 0) || (a == ROW_GAME && !game_choice());
 #endif
 }
 
@@ -243,6 +244,11 @@ static void change_freeplay(void) {
     config_set("freeplay", host_freeplay ? "on" : "off");
 }
 
+/* the version for the next restart (start.c's game_next), kept as cvs2.cfg's mode: the arcade or the Dreamcast */
+static void change_game(void) {
+    game_next_set(game_next() == 0 ? 1 : 0);
+}
+
 static void change_unlock(void) {
     host_unlock = !host_unlock;
     config_set("unlock", host_unlock ? "all" : "off");
@@ -337,6 +343,9 @@ static int language_waiting(void) {
 
 /* a row whose change waits for a restart: its "*", and "(NEW)" while the change waits */
 static int row_star(int a) {
+    if (a == ROW_GAME) {
+        return 1;
+    }
 #ifdef CVS2_ARCADE
     if (a == ROW_REGION) {
         return 1;
@@ -357,6 +366,9 @@ static int row_star(int a) {
 }
 
 static int row_new(int a) {
+    if (a == ROW_GAME) {
+        return game_next_waits();
+    }
 #ifdef CVS2_ARCADE
     if (a == ROW_REGION) {
         return region_waiting();
@@ -421,6 +433,8 @@ static const char* setting(int a, char* buf, size_t size) {
         snprintf(buf, size, "%s", kinds[fullscreen_kind()]);
     } else if (a == ROW_FREEPLAY) {
         snprintf(buf, size, "%s", host_freeplay ? "ON" : "OFF");
+    } else if (a == ROW_GAME) {
+        snprintf(buf, size, "%s", game_next() == 0 ? "ARCADE" : "DREAMCAST");
     } else if (a == ROW_UNLOCK) {
         snprintf(buf, size, "%s", host_unlock ? "ON" : "OFF");
     } else if (a == ROW_SOUND) {
@@ -521,6 +535,7 @@ static const char* row_name(int a) {
     case ROW_VOLUME: return "VOLUME";
     case ROW_FREEPLAY: return "FREE PLAY";
     case ROW_UNLOCK: return "UNLOCK ALL";
+    case ROW_GAME: return "VERSION*";
 #ifdef CVS2_ARCADE
     case ROW_REGION: return "REGION*";
 #endif
@@ -685,6 +700,8 @@ static void act(int up, int down, int left, int right, int enter, int reset, int
         } else if (reset && row < ACTIONS) {
             input_defaults(player, row);
         }
+    } else if ((left || right || enter) && row == ROW_GAME && !row_off(row)) {
+        change_game();
     } else if ((left || right || enter) && row == ROW_UNLOCK) {
         change_unlock();
     } else if (enter && row == ROW_TEST) {
