@@ -26,6 +26,9 @@ void scale_set(int mode);
 enum { FULL_OFF, FULL_DESKTOP, FULL_EXCLUSIVE };
 int fullscreen_kind(void);                  /* FULL_OFF, _DESKTOP or _EXCLUSIVE */
 void fullscreen_set(int kind);              /* exclusive where it can be (not on Wayland), else the desktop's */
+void pacing_changed(void);                  /* cvs2.cfg's rate, vsync and vrr, at once */
+int vsync_now(void);                        /* vsync as it is: 1 on, 0 off, -1 not set */
+int vrr_now(void);                          /* the pacing's VRR: 1 on, 0 off (locked), -1 not known or not used */
 void menu_draw(uint32_t* frame, int w, int h);
 int sdl_audio_outputs(void);                /* sdl_audio.c: the outputs, listed again */
 const char* sdl_audio_output(int i);        /* each one's name */

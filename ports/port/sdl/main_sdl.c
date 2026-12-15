@@ -635,6 +635,38 @@ static void watch_vsync(void) {
 }
 #endif
 
+/* the menu's RATE, VSYNC and VRR, at once: cvs2.cfg's rate (not netplay's, nor a test run's), then vsync and the
+   pacing judged again */
+void pacing_changed(void) {
+    if (frame_rate > 0 && !netting()) {
+        frame_rate = config_rate();
+        snd_set_rate(frame_rate);
+    }
+#ifdef CVS2_SDL3
+    if (renderer != NULL) {
+        vsync_trial = VSYNC_TRUSTED;
+        vsync_on = -1;
+        set_vsync();
+    }
+#endif
+}
+
+int vsync_now(void) {
+#ifdef CVS2_SDL3
+    return vsync_on;
+#else
+    return 1;
+#endif
+}
+
+int vrr_now(void) {
+#ifdef CVS2_SDL3
+    return sync_mode == SYNC_VRR ? 1 : sync_mode == SYNC_LOCKED ? 0 : -1;
+#else
+    return -1;
+#endif
+}
+
 static int scaling = 1; /* 0 fit (4:3), 1 integer (the default: every texel of the game evenly sized), 2 stretch */
 static void set_scaling(void);
 

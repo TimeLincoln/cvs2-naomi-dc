@@ -42,13 +42,15 @@ game's own window, so it works with a controller in Steam's Game Mode.
 | start           | 1               | 2               |
 
 - 5: coin. 9: service.
-- F1: the menu, on three tabs. On a pad, hold the right shoulder and press Back, or click both sticks (L3 and R3).
+- F1: the menu, on four tabs. On a pad, hold the right shoulder and press Back, or click both sticks (L3 and R3).
   Tab, or a shoulder button on a pad, changes the tab. Shift+Tab goes back. Escape (B on a pad) closes the menu.
   - CONTROLS: press Enter on a control and then the key or button you want. Delete puts it back to its default.
     DEFAULT CONTROLS puts back all of one player's.
-  - SETTINGS: the picture, the sound, free play, UNLOCK ALL, REGION, the test menu and a restart. A setting marked `*` takes
+  - SETTINGS: the sound, free play, UNLOCK ALL, REGION, the test menu and a restart. A setting marked `*` takes
     effect from the next start. Change one and it shows (NEW), and RESTART THE GAME becomes RESTART TO TAKE THE
     CHANGES.
+  - DISPLAY: the renderer, the picture, the scale and full screen, and the game's speed (RATE), VSYNC and VRR. These
+    work right away.
   - NETPLAY: host or join a game, and its mode and input delay (see [Netplay](#netplay)).
 - F2: the arcade's test button. It opens the arcade's own test menu (its settings, book-keeping and board tests),
   using player 1's controls. Pick EXIT to go back to the game.
@@ -143,10 +145,11 @@ The timer, gauges, text and menus:
     Alt+Tab gives the desktop its mode back. On Wayland you get `desktop` instead.
 - `fullscreen_kind`: which full screen F11 and Alt+Enter use. The game keeps the last one you picked here.
 - `refresh = 60`: makes exclusive full screen use 60 Hz. `auto` is the default.
-- `vrr`: variable refresh (G-Sync, FreeSync) in exclusive full screen. `auto` (default) asks NVIDIA's driver. With
-  another card, set `on` if your display has it turned on, or `off` if it doesn't.
-- `vsync`: `auto` (default), `on`, or `off` to stop waiting for the display. With it off the picture may tear.
-- `rate`: how fast the game runs. The sound follows it.
+- `vrr` (or F1's VRR): variable refresh (G-Sync, FreeSync) in exclusive full screen. `auto` (default) asks NVIDIA's
+  driver. With another card, set `on` if your display has it turned on, or `off` if it doesn't.
+- `vsync` (or F1's VSYNC): `auto` (default), `on`, or `off` to stop waiting for the display. With it off the picture
+  may tear.
+- `rate` (or F1's RATE): how fast the game runs. The sound follows it. Not changeable during netplay.
   - `dc` (default): the Dreamcast's speed.
   - `arcade`: the arcade board's speed, a touch slower.
   - `arcade15`: the board on a 15 kHz arcade monitor, slower again.
