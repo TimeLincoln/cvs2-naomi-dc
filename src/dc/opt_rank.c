@@ -53,7 +53,7 @@ void history_option_move( void )
 		Sys->cnt_0 = 20 ;
 		Sys->cnt_3 = 0 ;
 		Sys->cnt_1 = Sys->cnt_1 % 3 ;
-		Sys->cnt_4 &= 1 ;
+		Sys->cnt_4 = Sys->cnt_4 % 3 ;
 		op_free = op_free % 3 ;
 		history_op_set00() ;
 		screen_fade_set( -1, Sys->cnt_0, SCREEN_FADE_IN ) ;
@@ -123,7 +123,7 @@ void history_option_move( void )
 							Sys->cnt_4 ++ ;
 							opt_rank_lr = 2 ;
 						}
-						Sys->cnt_4 &= 1 ;
+						Sys->cnt_4 = ( Sys->cnt_4 + 3 ) % 3 ;
 						break ;
 					case 1:
 						cs_snd_cur2( 0 ) ;
@@ -372,8 +372,9 @@ static void his_model_004_sub( PLAYER_WORK *w )
 		w->obj = scene_head->obj[w->rate_x + op_free] ;
 		break ;
 	case 2:
-		w->obj_no = w->rate_x + Sys->cnt_4 ;
-		w->obj = scene_head->obj[Sys->cnt_4 + w->rate_x] ;
+		/* a third choice, the ratio match's: the first rows' RATIO MATCH label (model 13) */
+		w->obj_no = Sys->cnt_4 == 2 ? 13 : w->rate_x + Sys->cnt_4 ;
+		w->obj = scene_head->obj[w->obj_no] ;
 		break ;
 	}
 }
@@ -715,7 +716,7 @@ static void history_op_set02( void )
 		w->jmp_addr = his_mode_move ;
 		w->draw_type = OBJ_POS ;
 		w->in_screen = 0 ;
-		w->rate_x = 23 - Sys->cnt_4 ;
+		w->rate_x = Sys->cnt_4 == 2 ? 23 : 23 - Sys->cnt_4 ;	/* the ratio table: the plain title, its subtitle below */
 		w->obj_no = w->rate_x ;
 		w->obj = scene_head->obj[+( Sint16 )w->rate_x] ;	/* kept apart from the else's */
 		MENU_WK( w )->type = 0 ;
@@ -725,6 +726,22 @@ static void history_op_set02( void )
 		w->timer0 = 0 ;
 		w->timer1 = 0 ;
 		MENU_WK( w )->item = 0 ;
+		if( Sys->cnt_4 == 2 ){	/* the subtitle the other tables show (RATIO MATCH, model 19) */
+			if( ( w = Pull_work( NULL, 3, 0 ) ) == NULL ) return ;
+			w->jmp_addr = his_mode_move ;
+			w->draw_type = OBJ_POS ;
+			w->in_screen = 0 ;
+			w->rate_x = 19 ;
+			w->obj_no = w->rate_x ;
+			w->obj = scene_head->obj[( Sint16 )w->rate_x] ;
+			MENU_WK( w )->type = 0 ;
+			w->pos = op_p3_tbl[0] ;
+			w->rot = op_p3_tbl[1] ;
+			w->col = op_argb_tbl[0] ;
+			w->timer0 = 0 ;
+			w->timer1 = 0 ;
+			MENU_WK( w )->item = 0 ;
+		}
 	} else {
 		if( ( w = Pull_work( NULL, 3, 0 ) ) == NULL ) return ;
 		w->jmp_addr = his_mode_move ;

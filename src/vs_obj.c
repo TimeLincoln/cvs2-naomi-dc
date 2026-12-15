@@ -13,7 +13,8 @@
 
 /* a fight of one on each side: on the Dreamcast, always in survival, training and the replays */
 #ifdef TARGET_DC
-#define VS_SINGLE	( Sys->cs_mode_flag == HOME_SURVIVAL || Sys->cs_mode_flag == HOME_TRAINING || Sys->cs_mode_flag == HOME_REPLAY \
+extern int surv_fallen( PLAYER_WORK *pl, int slot ) ;	/* a ratio run's fallen member (surv.c) */
+#define VS_SINGLE	( ( Sys->cs_mode_flag == HOME_SURVIVAL && !surv_team ) || Sys->cs_mode_flag == HOME_TRAINING || Sys->cs_mode_flag == HOME_REPLAY \
 			|| ( Sys->cs_mode_flag == HOME_ARCADE && Sys->battle_type == BATTLE_SINGLE ) || ( Sys->cs_mode_flag == HOME_VERSUS && Sys->battle_type == BATTLE_SINGLE ) )
 #else
 #define VS_SINGLE	( Sys->battle_type == BATTLE_SINGLE )
@@ -851,6 +852,12 @@ static void dm03_id0d_init( PLAYER_WORK *w )
 	w->obj_no = w->type0 * 3 + w->type + 23 ;
 	w->obj = scene_head->obj[( Sint32 )( w->type0 * 3 + w->type + 23 )] ;
 	w->in_screen = 0 ;
+#ifdef TARGET_DC
+	if( surv_fallen( &player_work[w->type0], w->type ) ){	/* a ratio run's fallen member: greyed */
+		w->draw_type |= OBJ_FADE ;
+		w->col.r = w->col.g = w->col.b = 0.35f ;
+	}
+#endif
 	switch( w->type ){
 	case 0:
 		w->in_screen = 1 ;

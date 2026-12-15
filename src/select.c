@@ -7,6 +7,13 @@
 #include "player.h"
 #include "select.h"
 
+/* a ratio run's select has no time limit (as survival's) */
+#ifdef TARGET_DC
+#define SEL_NO_TIME	surv_team
+#else
+#define SEL_NO_TIME	0
+#endif
+
 extern Sint8 dbg_flag_ck( int a, int b ) ;
 extern void ex_sound_load( void ) ;
 extern void scene_file_set( int no ) ;	/* a scene's files read, then its data set */
@@ -345,7 +352,7 @@ static void gr_sel_main( void )
 {
 	int i ;
 
-	if( Sys->cnt_3 > 0 ) Sys->cnt_3 -- ;
+	if( Sys->cnt_3 > 0 && !SEL_NO_TIME ) Sys->cnt_3 -- ;
 	switch( SelectWork.end_sel_pl ){
 	case 0:
 	case 1:
@@ -603,7 +610,7 @@ static void pl_sel_main( void )
 {
 	int i ;
 
-	if( Sys->cnt_3 > 0 ) Sys->cnt_3 -- ;
+	if( Sys->cnt_3 > 0 && !SEL_NO_TIME ) Sys->cnt_3 -- ;
 	switch( SelectWork.end_sel_pl ){
 	case 0:
 	case 1:

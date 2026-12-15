@@ -809,7 +809,7 @@ if(CVS2_DC OR PSP)
     # what the Dreamcast adds to the board and the libraries: the disc, Shinobi and the music's player
     add_library(cvs2_dc OBJECT ${PORT}/dc/dc_board.c ${PORT}/dc/dc_gd.c ${PORT}/dc/dc_shinobi.c ${PORT}/dc/dc_adx.c
                 ${PORT}/dc/dc_eng.c ${PORT}/dc/dc_vcdiff.c
-                ${PORT}/dc/dc_vmu.c)
+                ${PORT}/dc/dc_vmu.c ${PORT}/dc/dc_ratio.c)
     target_include_directories(cvs2_dc PRIVATE ${PORT}/include ${GAME}/include ${PORT}/snd)
     target_compile_options(cvs2_dc PRIVATE -O2 -std=gnu17 -fwrapv -fno-strict-aliasing -fsigned-char -Wall ${HOST_ABI} ${HOST_FLOAT}
                            ${MTRACE_PORT})

@@ -18,6 +18,8 @@ extern void *memset( void *s, int c, unsigned long n ) ;
 void SurvivalDemoMain( void ) ;
 void SurvivalClearDemo( void ) ;
 void suv_stage_set( PLAYER_WORK *pl ) ;
+void surv_team_fight_end( PLAYER_WORK *w, int match_won ) ;
+extern void team_ratio_set( PLAYER_WORK *em, int n, int rnd ) ;
 static void Dc13_model_set( void ) ;
 static void Dc13_result_set( void ) ;
 void dc13_mv( PLAYER_WORK *w ) ;
@@ -61,6 +63,11 @@ Sint8 surv_enemy_tbl[4 * 48] = {
 	44, 19, 14, 23, 15, 25, 13, 22, 8, 43, 9, 37, 10, 31, 45, 46,
 } ;
 
+Uint8 surv_lost ;
+Sint8 surv_orig[3] = { 0, 1, 2 } ;
+static Sint8 surv_gone_type[3], surv_gone_color[3], surv_gone_ratio[3] ;	/* each fallen member, by the slot it began in */
+Sint16 surv_hp[3] ;
+Sint8 surv_team ;	/* survival's ratio endless: your team, ratios and all, against a new random team each match */
 Sint8 surv_list[10] ;	/* the ten's fighters, in turn */
 Sint8 surv_old[10] ;	/* the ten before */
 Sint8 unk_8C26526C[10] ;
@@ -243,12 +250,159 @@ void SurvivalClearDemo( void )
 
 /* the next fighter for pl's opponent: from the ratio match's order, or from a ten picked at random,
    with the stage */
+/* a ratio run begins: nobody lost, everyone's vitality full */
+void surv_team_start( void )
+{
+	surv_lost = 0 ;
+	surv_orig[0] = 0 ;
+	surv_orig[1] = 1 ;
+	surv_orig[2] = 2 ;
+	surv_hp[0] = surv_hp[1] = surv_hp[2] = 1000 ;
+}
+
+/* a fight of the ratio run ended: w, the person's side, keeps what is left of its member's vitality, and, in a match won, each member
+   still in gets the bonus */
+void surv_team_fight_end( PLAYER_WORK *w, int match_won )
+{
+	int i, now, slot, add ;
+
+	if( w->pl_enemy_flag ) return ;
+	slot = w->team_order[w->team_no] ;
+	if( slot < 0 || slot > 2 ) return ;
+	now = w->damage_new * 1000 / w->damage_max ;
+	add = match_won ? w->recover_damage * 1000 / w->damage_max : 0 ;
+	surv_hp[slot] = now ;
+	for( i = 0 ; i < 3 ; i ++ ){
+		if( w->team_pl_type[i] < 0 || ( surv_lost & ( 1 << surv_orig[i] ) ) ) continue ;
+		surv_hp[i] += add ;
+		if( surv_hp[i] > 1000 ) surv_hp[i] = 1000 ;
+	}
+}
+
+/* the ratio run's next match: the person's members still in, in their order, and a random team of one to three against them */
+/* a random number for the ratio team: the game's byte one is too weak where the select calls it, with nothing yet to move it */
+#ifdef HOST_PORT
+extern unsigned long long host_clock_us( void ) ;
+#endif
+static Uint32 surv_rand( void )
+{
+	static Uint32 n ;
+
+	n += Rnd() + Sys->game_timer ;
+#ifdef HOST_PORT
+	n += ( Uint32 )( host_clock_us() >> 4 ) ;
+#endif
+	n = n * 1103515245u + 12345u ;
+	return n >> 16 ;
+}
+
+/* a ratio run's team before its next match: without those fallen. Not at the match's end: the win screen still counts the
+   team that fought */
+void surv_team_compact( PLAYER_WORK *pl )
+{
+	int i, k, s, cur, now ;
+	Sint8 type[3], color[3], ratio[3], orig[3] ;
+	Sint16 hp[3] ;
+
+	if( !surv_lost ) return ;
+	cur = pl->team_order[pl->team_no] ;
+	now = 0 ;
+	for( i = 0, k = 0 ; i < pl->team_cnt && i < 3 ; i ++ ){
+		s = pl->team_order[i] ;
+		if( s < 0 ) continue ;
+		if( surv_lost & ( 1 << surv_orig[s] ) ){
+			surv_gone_type[surv_orig[s]] = pl->team_pl_type[s] ;
+			surv_gone_color[surv_orig[s]] = pl->team_color[s] ;
+			surv_gone_ratio[surv_orig[s]] = pl->team_ratio[s] ;
+			continue ;
+		}
+		if( s == cur ) now = k ;
+		type[k] = pl->team_pl_type[s] ;
+		color[k] = pl->team_color[s] ;
+		ratio[k] = pl->team_ratio[s] ;
+		hp[k] = surv_hp[s] ;
+		orig[k] = surv_orig[s] ;
+		k ++ ;
+	}
+	/* the others read the team by its slots: the members still in take the first */
+	for( i = 0 ; i < 3 ; i ++ ){
+		pl->team_pl_type[i] = i < k ? type[i] : -1 ;
+		pl->team_color[i] = i < k ? color[i] : -1 ;
+		pl->team_ratio[i] = i < k ? ratio[i] : 0 ;
+		pl->team_order[i] = i < k ? i : -1 ;
+		surv_hp[i] = i < k ? hp[i] : 1000 ;
+		surv_orig[i] = i < k ? orig[i] : i ;
+	}
+	pl->team_cnt = k ;
+	pl->team_no = now ;	/* the one who fought, where they are now */
+}
+
+/* the team as the versus screen shows it: those still in, then the fallen, who are greyed. Their way ends in surv_team_compact */
+void surv_team_view( PLAYER_WORK *pl )
+{
+	int o, k = pl->team_cnt ;
+
+	for( o = 0 ; o < 3 && k < 3 ; o ++ ){
+		if( !( surv_lost & ( 1 << o ) ) ) continue ;
+		pl->team_pl_type[k] = surv_gone_type[o] ;
+		pl->team_color[k] = surv_gone_color[o] ;
+		pl->team_ratio[k] = surv_gone_ratio[o] ;
+		pl->team_order[k] = k ;
+		surv_orig[k] = o ;
+		surv_hp[k] = 0 ;
+		k ++ ;
+	}
+	pl->team_cnt = k ;
+}
+
+/* the member in this slot has fallen: for the screens that grey them */
+int surv_fallen( PLAYER_WORK *pl, int slot )
+{
+	return surv_team && !pl->pl_enemy_flag && slot >= 0 && slot < 3 && ( surv_lost & ( 1 << surv_orig[slot] ) ) ;
+}
+
+static void surv_team_next( PLAYER_WORK *pl )
+{
+	PLAYER_WORK *em = pl->vs_player ;
+	int i, j, n, old, chr, flag ;
+
+	n = 1 + surv_rand() % 3 ;
+	for( i = 0 ; i < n ; i ++ ){
+		do {
+			chr = surv_chr_tbl[surv_rand() % 40] ;
+			flag = 0 ;
+			for( j = 0 ; j < i ; j ++ ){
+				if( em->team_pl_type[j] == chr ) flag = 1 ;
+			}
+		} while( flag ) ;
+		em->team_pl_type[i] = chr ;
+		em->team_order[i] = i ;
+	}
+	for( ; i < 3 ; i ++ ){
+		em->team_pl_type[i] = -1 ;
+		em->team_order[i] = -1 ;
+	}
+	em->team_cnt = n ;
+	em->groove = surv_rand() % 6 ;
+	em->snk_groove = player_face_type_check( em->pl_id, em->groove ) ;
+	team_ratio_set( em, n, surv_rand() % 3 ) ;
+	for( i = 0 ; i < 3 ; i ++ ) em->team_color[i] = i < n ? Pl_color_set( em->pl_id, i ) : -1 ;
+	old = stage_type ;
+	do {
+		stage_type = surv_rand() % 7 ;
+	} while( stage_type == old ) ;
+}
+
 void suv_stage_set( PLAYER_WORK *pl )
 {
 	PLAYER_WORK *em ;
 	int old, chr ;
 	int i, j, flag ;
 
+	if( surv_team ){
+		surv_team_next( pl ) ;
+		return ;
+	}
 	em = pl->vs_player ;
 	if( Sys->battle_type == BATTLE_RATIO ){
 		old = stage_type ;

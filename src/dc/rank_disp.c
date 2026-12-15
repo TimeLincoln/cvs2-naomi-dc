@@ -37,6 +37,12 @@ static void hr_boss_check( PLAYER_WORK *w ) ;
 /* the grooves' letters */
 static char *groove_str[8] = { "  C", "  A", "  P", "  S", "  N", "  K", "EX1", "EX2" } ;
 
+/* the ranking shown: the page's (6 and 7 survival's, 8 the ratio match's) */
+static RANK_DATA *hr_tbl( void )
+{
+	return Sys->cnt_7 == 8 ? RatioRankWork : RankingWork[Sys->cnt_7] ;
+}
+
 /* the ranking of the groove chosen on its page, from its top */
 void his_rank_init( void )
 {
@@ -44,7 +50,7 @@ void his_rank_init( void )
 
 	if( Sys->cnt_2 == 0 ) kind = Sys->cnt_1 ;
 	else if( Sys->cnt_2 == 1 ) kind = op_free + 3 ;
-	else if( Sys->cnt_2 == 2 ) kind = Sys->cnt_4 + 6 ;
+	else if( Sys->cnt_2 == 2 ) kind = Sys->cnt_4 + 6 ;	/* 8: the ratio match's */
 	Sys->cnt_6 = 0 ;
 	Sys->cnt_7 = kind ;
 	Sys->cnt_5 = 0 ;
@@ -52,10 +58,10 @@ void his_rank_init( void )
 
 void his_rank_move( void )
 {
-	static void ( *disp_tbl[8] )( void ) = {
+	static void ( *disp_tbl[9] )( void ) = {
 		hr_put00, hr_put00, hr_put00,
 		hr_put01, hr_put01, hr_put01,
-		hr_put02, hr_put02,
+		hr_put02, hr_put02, hr_put02,
 	} ;
 
 	if( !Sys->cnt_5 && !Sys->cnt_2 ){
@@ -136,7 +142,7 @@ static void hr_put02( void )
 		hr_put_rank( 28, y + 20, top + i ) ;
 		hr_put_name( 104, y + 3, top + i ) ;
 		hr_put_gp01( 416, y + 9, top + i ) ;
-		if( Sys->cnt_7 == 7 ) hr_put_wins( 228, y + 11, top + i ) ;
+		if( Sys->cnt_7 >= 7 ) hr_put_wins( 228, y + 11, top + i ) ;
 		else hr_put_wins( 252, y + 11, top + i ) ;
 		hr_put_time( 416, y + 33, top + i ) ;
 		hr_put_plname02( 104, y + 38, top + i ) ;
@@ -165,7 +171,7 @@ static void hr_put_name( int x, int y, int line )
 	RANK_DATA *rd ;
 	int i ;
 
-	rd = RankingWork[Sys->cnt_7] ;
+	rd = hr_tbl() ;
 	rd = rd + line ;
 	for( i = 0 ; i < 3 ; i ++ ){
 		GTrPrint( x + i * 32, y, 14, "%s", letter_tbl[rd->name[i]] ) ;
@@ -179,7 +185,7 @@ static void hr_put_groove( int x, int y, register int line )
 	RANK_DATA *rd ;
 	char buf[16] ;
 
-	rd = &RankingWork[Sys->cnt_7][line] ;
+	rd = &hr_tbl()[line] ;
 	strcpy( buf, groove_str[rd->groove] ) ;
 	GTrPrint( x, y, col_tbl[rd->groove], buf ) ;
 	strcpy( buf, "-GROOVE" ) ;
@@ -194,7 +200,7 @@ static void hr_put_gp00( int x, int y, int line )
 	char buf[16], str[16] ;
 	int i ;
 
-	rd = RankingWork[Sys->cnt_7] ;
+	rd = hr_tbl() ;
 	whole = rd[line].score / 1000 ;
 	frac = rd[line].score % 1000 ;
 	sprintf( buf, "%4d", whole ) ;
@@ -215,7 +221,7 @@ static void hr_put_gp01( int x, int y, int line )
 	Sint16 whole, frac ;
 	char str[16], buf[16] ;
 
-	rd = RankingWork[Sys->cnt_7] ;
+	rd = hr_tbl() ;
 	v = rd[line].score ;
 	if( v < 0 ) v = -v ;
 	whole = v / 1000 ;
@@ -239,8 +245,8 @@ static void hr_put_wins( int x, int y, int line )
 	int v, i, wx ;
 	char buf[16] ;
 
-	rd = RankingWork[Sys->cnt_7] ;
-	if( Sys->cnt_7 == 6 || Sys->cnt_7 == 7 ){
+	rd = hr_tbl() ;
+	if( Sys->cnt_7 >= 6 ){
 		v = rd[line].sv_wins ;
 		if( v >= 999 ) v = 999 ;
 	}else{
@@ -254,7 +260,7 @@ static void hr_put_wins( int x, int y, int line )
 			GTrPrint( x + i * 22 - 40, y, 13, "%c", buf[i] ) ;
 		}
 	}else{
-		if( Sys->cnt_7 == 7 ){
+		if( Sys->cnt_7 >= 7 ){
 			sprintf( buf, "%3d", v ) ;
 			wx = x + 24 ;
 		}else{
@@ -277,7 +283,7 @@ static void hr_put_time( int x, int y, int line )
 	Sint32 t, min, sec, cs ;
 	char buf[16], str[16] ;
 
-	rd = RankingWork[Sys->cnt_7] ;
+	rd = hr_tbl() ;
 	t = rd[line].play_time ;
 	min = t / 3600 ;
 	sec = ( t - min * 3600 ) / 60 ;
@@ -305,7 +311,7 @@ static void hr_put_plname00( int x, int y, int line )
 	Sint16 n ;
 	char buf[24] ;
 
-	rd = RankingWork[Sys->cnt_7] ;
+	rd = hr_tbl() ;
 	rd = rd + line ;
 	for( n = 0 ; n < 4 ; n ++ ){
 		if( rd->pl_type[n] == 48 ) break ;
@@ -338,7 +344,7 @@ static void hr_put_plname02( int x, int y, int line )
 	register RANK_DATA *rd ;
 	char buf[24] ;
 
-	rd = RankingWork[Sys->cnt_7] ;
+	rd = hr_tbl() ;
 	rd += line ;
 	no2code( pl_name_code[rd->pl_type[0]], buf ) ;
 	GTrPrint( x, y, 8, buf ) ;
@@ -403,7 +409,7 @@ static void hr_work_mov01( PLAYER_WORK *w )
 	int i ;
 	int n ;
 
-	rd = RankingWork[Sys->cnt_7] ;
+	rd = hr_tbl() ;
 	i = Sys->cnt_6 ;
 	rd += i + w->rate_gx ;
 	n = rd->ending & 0x80 ;
@@ -476,7 +482,7 @@ static void hr_boss_check( PLAYER_WORK *w )
 	int i ;
 	Sint16 n ;
 
-	rd = RankingWork[Sys->cnt_7] ;
+	rd = hr_tbl() ;
 	i = Sys->cnt_6 ;
 	rd += i + w->rate_gx ;
 	n = rd->ending & 0x7f ;

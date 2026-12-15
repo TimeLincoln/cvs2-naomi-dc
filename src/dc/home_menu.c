@@ -63,6 +63,12 @@ static void lozenge_reset( PLAYER_WORK *w ) ;
 static void lozenge_sub( PLAYER_WORK *w ) ;
 void cs_menu_002( PLAYER_WORK *w ) ;
 
+/* the third survival choice's label is the arcade's ratio match label, moved to the others' right edge */
+#define SURV_RATIO_DX	-4.0f
+#define SURV_ALL_DY		5.3f	/* the labels' heights are in their models: each moved to its row */
+#define SURV_INF_DY		8.1f
+#define SURV_RATIO_DY	-25.9f
+
 static Sint16 lever ;
 static Sint8 cursor ;		/* the mode the cursor is on */
 static Sint8 modemax ;		/* the modes on the menu */
@@ -187,6 +193,7 @@ void cs_main_menu01( void )
 	Sys->cnt_3 = 0 ;
 	Sys->cnt_4 = 0 ;
 	Sys->cs_mode_flag = HOME_ARCADE ;
+	surv_team = 0 ;
 	Sys->start_char[0] = -1 ;
 	Sys->start_char[1] = -1 ;
 	rp_from_end = 0 ;
@@ -375,7 +382,7 @@ void cs_main_menu31( void )
 				CpSnd_cm_sd_Req( 0x90, 8 ) ;
 				if( key & KEY_UP ) Sys->battle_type -- ;
 				if( key & KEY_DOWN ) Sys->battle_type ++ ;
-				Sys->battle_type &= 1 ;
+				Sys->battle_type = ( Sys->battle_type + 3 ) % 3 ;	/* all, endless, and endless with a ratio team */
 				flag = 1 ;
 			}
 			break ;
@@ -461,6 +468,7 @@ void cs_main_menu05( void )
 		Sys->cnt_7 = 0 ;
 		Sys->player_flag = Sys->cs_player_flag ;
 		memset( &SystemWork.stage, 0, 0x100 ) ;
+		surv_team = 0 ;
 		switch( Sys->cs_mode_flag ){
 		case HOME_ARCADE:
 			if( Sys->battle_type == 1 ) Sys->battle_type = 2 ;
@@ -468,6 +476,11 @@ void cs_main_menu05( void )
 			GameEntrance( Sys->cs_player_flag ) ;
 			break ;
 		case HOME_SURVIVAL:
+			if( Sys->battle_type == 2 ){	/* the ratio team's: the arcade's ratio match rules, with endless's fighters */
+				surv_team = 1 ;
+				surv_team_start() ;
+				Sys->battle_type = 0 ;
+			}
 			Sys->here_disable = 1 ;
 			Sys->continue_on = 0 ;
 			GameEntrance( Sys->cs_player_flag ) ;
@@ -1012,7 +1025,7 @@ void cs_menu_006( PLAYER_WORK *w )
 			w->routine_0 ++ ;
 			w->in_screen = 0 ;
 		} else {
-			w->pos.x = pl->pos.x ;
+			w->pos.x = pl->pos.x + ( w->type == 1 ? SURV_RATIO_DX : 0.0f ) ;
 			if( Sys->battle_type == w->type0 ) w->col = op_argb_tbl[0] ;
 			else w->col.r = w->col.g = w->col.b = 0.6f ;
 		}
@@ -1133,14 +1146,15 @@ void menu_model_set01( void )
 	static VEC3 home_sub_pos3[3] = {
 		{ 150.0f, 13.0f, -74.985f }, { 150.0f, -13.0f, -74.985f }, { 150.0f, 0.0f, -74.985f },
 	} ;
-	static VEC3 home_sub_pos2[2] = {
-		{ 150.0f, 8.0f, -74.985f }, { 150.0f, -8.0f, -74.985f },
+	/* survival's three choices, top to bottom (the arcade's rows) */
+	static VEC3 home_sub_pos3s[3] = {
+		{ 150.0f, 13.0f, -74.985f }, { 150.0f, 0.0f, -74.985f }, { 150.0f, -13.0f, -74.985f },
 	} ;
 	PLAYER_WORK *w, *nw ;
 	int i, max, model ;
 
 	if( Sys->cs_mode_flag == HOME_SURVIVAL ){
-		max = 2 ;
+		max = 3 ;
 		model = 11 ;
 	} else {
 		max = 3 ;
@@ -1156,7 +1170,7 @@ void menu_model_set01( void )
 		w->obj = scene_head->obj[( Sint16 )w->rate_x] ;
 		w->id = 5 ;
 		if( Sys->cs_mode_flag == HOME_SURVIVAL ){
-			w->pos = home_sub_pos2[i] ;
+			w->pos = home_sub_pos3s[i] ;
 			w->type0 = i ;
 		} else {
 			w->pos = home_sub_pos3[i] ;
@@ -1169,17 +1183,22 @@ void menu_model_set01( void )
 		if( ( nw = Pull_work( NULL, 3, 0 ) ) == NULL ) return ;
 		nw->jmp_addr = cs_menu_move ;
 		nw->in_screen = 0 ;
-		nw->rate_x = model + i ;
+		nw->rate_x = Sys->cs_mode_flag == HOME_SURVIVAL && i == 2 ? 8 : model + i ;	/* the third is the arcade's ratio match label */
 		nw->obj_no = nw->rate_x ;
 		nw->obj = scene_head->obj[( Sint16 )nw->rate_x] ;
 		nw->id = 6 ;
 		if( Sys->cs_mode_flag == HOME_SURVIVAL ) nw->type0 = i ;
 		else nw->type0 = home_sub_type[i] ;
 		nw->pos = op_p3_tbl[0] ;
+		if( Sys->cs_mode_flag == HOME_SURVIVAL && i < 2 ) nw->pos.y = i ? SURV_INF_DY : SURV_ALL_DY ;
 		nw->rot = op_p3_tbl[1] ;
 		nw->col = op_argb_tbl[0] ;
 		nw->scale = op_p3_tbl[1] ;
 		nw->draw_type = OBJ_POS ;
 		nw->master_add = w ;
+		if( i == 2 && Sys->cs_mode_flag == HOME_SURVIVAL ){
+			nw->type = 1 ;
+			nw->pos.y = SURV_RATIO_DY ;
+		}
 	}
 }

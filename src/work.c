@@ -154,6 +154,7 @@ REPLAY_HEAD rp_file[10] ;
 Uint16 EditColor[PL_MAX][16] ;
 Sint8 PlayerName[PL_MAX][8] ;
 RANK_DATA RankingWork[8][11] ;
+RANK_DATA RatioRankWork[11] ;	/* ratio match survival's ranking, kept apart from the card's (ports/port/dc/dc_ratio.c) */
 #ifdef TARGET_DC
 char quick_msg[6][16] ;
 Uint32 chr_open_bit[2] ;

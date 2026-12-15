@@ -92,7 +92,7 @@ int EasySelectMainMove( void )
 		SelectWork.pl_r_no[0] = SelectWork.pl_r_no[1] = 0 ;
 		Sys->use_player[0] &= 0xffffffff ;	/* the characters masked to the first 48, a word at a time */
 		Sys->use_player[1] &= 0xffff ;
-		SelectWork.freeDT = sel_type_tbl[Sys->cs_mode_flag] ;
+		SelectWork.freeDT = surv_team ? sel_type_tbl[HOME_ARCADE] : sel_type_tbl[Sys->cs_mode_flag] ;	/* a ratio run: survival's quick select, with the arcade's ratio match steps */
 		return 0 ;
 	case 1 :
 		esel_sub_main() ;
@@ -150,13 +150,13 @@ static void esel_wait( void )
 	}
 	if( Sys->back_load_flag ){
 		load_init() ;
-		if( Sys->cs_mode_flag == HOME_SURVIVAL ) scene_file_req( SCENE_SURVIVAL ) ;
+		if( Sys->cs_mode_flag == HOME_SURVIVAL && !surv_team ) scene_file_req( SCENE_SURVIVAL ) ;
 		else scene_file_req( SCENE_VS ) ;
 		scene_file_req( SCENE_EFFECT ) ;
 		scene_file_req( SCENE_FIGHT_1 ) ;
 		scene_file_req( SCENE_FIGHT_2 ) ;
 		load_req_player_face( 3 ) ;
-		if( !Sys->cs_mode_flag ) scene_file_req( SCENE_STAGE ) ;
+		if( !Sys->cs_mode_flag || surv_team ) scene_file_req( SCENE_STAGE ) ;
 	}
 	if( Sys->cs_mode_flag == HOME_NETWORK ) com_load_set( 0 ) ;
 	Work_move( 5 ) ;

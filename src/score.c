@@ -610,7 +610,7 @@ static void pit02_mv08( PLAYER_WORK *ew )
 
 	pl_w = ew->ef_w ;
 #ifdef TARGET_DC
-	if( !Sys->battle_type && Sys->cs_mode_flag != HOME_SURVIVAL ){
+	if( !Sys->battle_type && ( Sys->cs_mode_flag != HOME_SURVIVAL || surv_team ) ){	/* a ratio run shows its ratios */
 #else
 	if( !Sys->battle_type ){
 #endif

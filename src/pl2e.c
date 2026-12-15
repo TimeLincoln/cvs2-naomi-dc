@@ -177,7 +177,7 @@ static void pl2e_win2( PLAYER_WORK *w )
 	flag = Sys->final_round_flag ;
 	if( flag == 0 ){
 #ifdef TARGET_DC
-		if( Sys->cs_mode_flag != HOME_SURVIVAL ){
+		if( Sys->cs_mode_flag != HOME_SURVIVAL || surv_team ){
 			if( Sys->battle_type == BATTLE_SINGLE ){
 				if( w->round_win_cnt == Sys->round_mode ) flag = 1 ;
 			}

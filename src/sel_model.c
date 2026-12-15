@@ -1535,6 +1535,12 @@ static void sel_item03( PLAYER_WORK *w )
 /*==============================================================*/
 static void sel_item04( PLAYER_WORK *w )
 {
+#ifdef TARGET_DC
+	if( surv_team ){	/* a ratio run's select has no time limit: no clock */
+		w->in_screen = 0 ;
+		return ;
+	}
+#endif
 	switch( w->routine_0 ){
 	case 0:
 		if( SelectWork.sel_timer < 130 ) return ;

@@ -261,6 +261,13 @@ typedef struct SYSTEM_WORK {
 #define HOME_COLOR_EDIT	6	/* the colours' edit */
 #define HOME_REPLAY		7
 #define HOME_OPTION		8
+#ifdef TARGET_DC
+extern Sint8 surv_team ;	/* survival's ratio endless (dc/surv.c): 1 from the mode menu's third survival choice to the run's end; the rules are the arcade's ratio match's (battle_type 0) */
+extern Uint8 surv_lost ;	/* the fallen, by the slot each began the run in */
+extern Sint8 surv_orig[3] ;	/* the slot each member of the team now began the run in */	/* the ratio team's members lost, a bit for each (by its place in team_pl_type) */
+extern Sint16 surv_hp[3] ;	/* and what is left of each one's vitality, in thousandths */
+void surv_team_start( void ) ;
+#endif
 
 /* Sys->game_status: what the machine is doing */
 #define PLAY_INIT	32	/* the power on */
