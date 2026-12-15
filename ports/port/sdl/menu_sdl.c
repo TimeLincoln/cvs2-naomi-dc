@@ -33,6 +33,7 @@ enum { SCALE = 2, CW = 6 * SCALE, CH = 16, LEFT = 32, TOP = 16 };     /* 29 line
 
 static uint32_t* dst;
 static int dst_w, dst_h, line_h = CH;
+static int scroll, scroll_page = -1;      /* a tab taller than the screen: the lines scrolled off its top */
 
 static void draw_text(int col, int line, const char* s, uint32_t color) {
     int x = LEFT + col * CW;
@@ -782,10 +783,14 @@ static void states_draw(int n) {
 void menu_draw(uint32_t* frame, int w, int h) {
     char line[200], one[60];
     SDL_Gamepad* pad = input_pad(player);
-    int i, a, n, star = 0;
+    int i, a, n, foot, star = 0;
     dst = frame, dst_w = w, dst_h = h;
     n = (row_line(ROWS) > row_line(ROW_SOUND - 1) ? row_line(ROWS) : row_line(ROW_SOUND - 1)) + 3;     /* the last line, the help's second, after the footnote: the same on every tab */
+    /* a tab taller than the screen (below 22 lines, CONTROLS' own, the lines shrink instead) scrolls */
+    i = (h - TOP - 7 * SCALE) / CH;
+    n = n < (i > 22 ? i : 22) ? n : (i > 22 ? i : 22);
     line_h = TOP + n * CH + 7 * SCALE <= h ? CH : (h - TOP - 7 * SCALE) / n;
+    foot = n;
     for (i = 0; i < w * h; i++) {
         frame[i] = 0xFF000000u | ((frame[i] >> 4) & 0x0F0F0Fu);     /* a sixteenth, so the menu reads over anything */
     }
@@ -808,24 +813,47 @@ void menu_draw(uint32_t* frame, int w, int h) {
     }
     if (page == PAGE_SETTINGS || page == PAGE_DISPLAY) {
         int col = page == PAGE_DISPLAY ? 16 : 14;     /* DISPLAY's names run longer */
+        int shown_last = foot - 3;                    /* the last line rows can be on: the star's is under it */
+        int last = row_line(page_end(page) - 1), most = last - shown_last, mid = row_line(row);
+        int first_need = mid - (group(row) != NULL ? 1 : 0);
+        /* the rows from line 2 on scroll by 'scroll' lines, so that the chosen row (and its group's name) show */
+        if (scroll_page != page) {
+            scroll = 0;
+            scroll_page = page;
+        }
+        scroll = first_need < 2 + scroll ? first_need - 2 : scroll;
+        scroll = mid > shown_last + scroll ? mid - shown_last : scroll;
+        scroll = scroll > most ? most : scroll;
+        scroll = scroll < 0 ? 0 : scroll;
         for (a = page_first(page); a < page_end(page); a++) {
             uint32_t color = row_off(a) ? GREY : a == row ? YELLOW : WHITE;
-            if (group(a) != NULL) {
-                draw_text(0, row_line(a) - 1, group(a), HEAD);
+            int ln = row_line(a) - scroll;
+            if (group(a) != NULL && ln - 1 >= 2 && ln <= shown_last) {
+                draw_text(0, ln - 1, group(a), HEAD);
             }
             if (row_hidden(a)) {
                 continue;
             }
             star |= row_star(a);
-            draw_text(1, row_line(a), row_name(a), color);     /* under its group's name */
+            if (ln < 2 || ln > shown_last) {
+                continue;
+            }
+            draw_text(1, ln, row_name(a), color);     /* under its group's name */
             if (a == ROW_TEST) {
-                draw_text(col, row_line(a), row_off(a) ? "F2  (ARCADE ONLY)" : "F2", color);
+                draw_text(col, ln, row_off(a) ? "F2  (ARCADE ONLY)" : "F2", color);
             } else if (row_off(a)) {     /* free play and the region; the rate in netplay */
-                draw_text(col, row_line(a), a == ROW_RATE ? "NETPLAY'S" : "ARCADE ONLY", color);
+                draw_text(col, ln, a == ROW_RATE ? "NETPLAY'S" : "ARCADE ONLY", color);
             } else if (a < ROW_TEST) {
                 snprintf(line, sizeof line, "< %s >%s", setting(a, one, sizeof one), row_new(a) ? "  (NEW)" : "");
-                draw_text(col, row_line(a), line, color);
+                draw_text(col, ln, line, color);
             }
+        }
+        /* more above or below: an angle at the right edge of the first and the last line */
+        if (scroll > 0) {
+            draw_text((dst_w - LEFT - LEFT / 2) / CW - 1, 2, "^", WHITE);
+        }
+        if (scroll < most) {
+            draw_text((dst_w - LEFT - LEFT / 2) / CW - 1, shown_last, "~", WHITE);
         }
         if (star) {
             draw_text(0, n - 2, "* NEEDS A RESTART", GREY);
@@ -855,7 +883,7 @@ void menu_draw(uint32_t* frame, int w, int h) {
         draw_text(13, row_line(a), n > 0 ? line : "-", color);
     }
     draw_text(0, row_line(ROW_DEFAULTS), "DEFAULT CONTROLS", row == ROW_DEFAULTS ? YELLOW : WHITE);
-    n = row_line(ROWS) + 3;
+    n = foot;
     draw_text(0, n - 1, "UP/DOWN CHOOSE  LEFT/RIGHT PLAYER OR CONTROLLER  TAB/LB/RB PAGE", GREY);
     draw_text(0, n, "ENTER/A SET   DEL/X DEFAULT   ESC/B DONE", GREY);
 }
