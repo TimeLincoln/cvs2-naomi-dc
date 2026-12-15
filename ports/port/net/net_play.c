@@ -150,7 +150,7 @@ static int self_ready;      /* the joining side: ready */
 static int peer_ready;      /* the host: the joining side's last ready said so */
 static int peer_cant;       /* the host: it can't use the settings; the joining side: it can't */
 static int peer_window;     /* the host: the most the joining side can roll back (0: delay-based only) */
-static int started;         /* the host: start pressed (or no lobby) */
+static int lobby_go;         /* the host: start pressed (or no lobby) */
 static int lobby_rev, peer_rev;    /* the settings' number (its low bit): the host's, and the joining side's last seen, which it gives back
                                with its ready so that a ready of an earlier set doesn't count */
 static int window_cfg;      /* the host: the prediction window cfg asks (for rollback again after delay-based) */
@@ -894,7 +894,7 @@ static void send_go(void) {
     int k = header(g, M_GO);
     memcpy(g + k, token, TOKEN_SIZE), k += TOKEN_SIZE;
     k += put_image(g + k);
-    g[k++] = (unsigned char)(shared.delay | (lobby_rev & 1) << 6 | (started && (peer_ready || !lobby_on) && !peer_cant ? 0x80 : 0));
+    g[k++] = (unsigned char)(shared.delay | (lobby_rev & 1) << 6 | (lobby_go && (peer_ready || !lobby_on) && !peer_cant ? 0x80 : 0));
     g[k++] = shared.game;
     g[k++] = shared.window;
     g[k++] = (unsigned char)(shared.unlock | shared.freeplay << 1);
@@ -1282,7 +1282,7 @@ int net_start(const NET_FRONT* f) {
     /* test runs (CVS2_FRAMES) have no one to press the keys: CVS2_NET_LOBBY=1 brings the lobby back for them */
     lobby_on = f->lobby != 0 && (getenv("CVS2_NET_LOBBY") != NULL ? atoi(getenv("CVS2_NET_LOBBY")) != 0
                                                                    : getenv("CVS2_FRAMES") == NULL);
-    self_ready = peer_ready = peer_cant = started = lobby_rev = peer_rev = 0;
+    self_ready = peer_ready = peer_cant = lobby_go = lobby_rev = peer_rev = 0;
     peer_seen = 0;
     start = now_ms();
     if (role == OFF && !cfg_off && config_get("net_host") != NULL) {
@@ -1463,8 +1463,8 @@ int net_start(const NET_FRONT* f) {
     if (front->title != NULL) {
         front->title(title);
     }
-    started = role == HOST && !lobby_on;     /* a front without a lobby starts as the other side is in */
-    while (role == HOST ? !(ready && started) : !go) {
+    lobby_go = role == HOST && !lobby_on;     /* a front without a lobby starts as the other side is in */
+    while (role == HOST ? !(ready && lobby_go) : !go) {
         double t = now_ms();
         int n, i;
         GekkoNetResult** r = shim_receive(&n);
@@ -1537,7 +1537,7 @@ int net_start(const NET_FRONT* f) {
             } else if (t - lobby_at > 1000) {
                 if (role == JOIN && !self_ready) {
                     net_lobby_ready();
-                } else if (role == HOST && peer_ready && !started) {
+                } else if (role == HOST && peer_ready && !lobby_go) {
                     net_lobby_start();
                 }
             }
@@ -1546,7 +1546,7 @@ int net_start(const NET_FRONT* f) {
             tell_front("Netplay: the host left.");
             return 0;
         }
-        if (role == HOST && ready && !started && !relayed && t - peer_seen > 5000) {
+        if (role == HOST && ready && !lobby_go && !relayed && t - peer_seen > 5000) {
             /* the joining side went quiet: its place is free again */
             host_log("netplay: the other player left the lobby");
             ready = peer_ready = peer_cant = have_token = 0;
@@ -1629,7 +1629,7 @@ int net_lobby_start(void) {
     if (role != HOST || !ready || !peer_ready || peer_cant) {
         return 0;
     }
-    started = 1;
+    lobby_go = 1;
     send_go();      /* the joining side's next ready would bring it, but it needn't wait */
     return 1;
 }
