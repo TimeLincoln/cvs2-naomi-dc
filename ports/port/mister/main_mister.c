@@ -1102,6 +1102,7 @@ static void frames_mark(void) {
         run.frames++;
         if (us > 1.5e6 / mister_rate() && presented > 60) {     /* not the start's first second */
             run.late++, run.minute_late++;
+            mister_sys_late(presented, us);
             if (us > run.worst_us) {
                 run.worst_us = us, run.worst_at = presented;
             }
@@ -1404,6 +1405,7 @@ int main(int argc, char** argv) {
         return pick_why() != PICK_QUIT ? 10 + pick_why() : 1;
     }
     game_priority();
+    mister_sys_start();
     hunting = hunt_init(!test_run);
 #ifdef CVS2_OSC
     osc_init();
@@ -1588,6 +1590,7 @@ int main(int argc, char** argv) {
 #endif
     mister_watch_stop();
     frames_report();
+    mister_sys_stop(presented);
     mister_save_flush();
     mister_prof_stop();
 #ifdef CVS2_OSC

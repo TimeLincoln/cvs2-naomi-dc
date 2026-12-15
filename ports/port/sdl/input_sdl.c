@@ -199,6 +199,16 @@ void input_set(int pl, int action, const BINDING* b) {
     bindings[pl][action][i] = *b;
 }
 
+/* a pad as the log's devices lines give it: its name, ids and connection (wireless: Bluetooth or a dongle) */
+static void pad_log(const char* what, SDL_Gamepad* pad, int player) {
+    SDL_JoystickConnectionState c = SDL_GetGamepadConnectionState(pad);
+    const char* name = SDL_GetGamepadName(pad);
+    host_log("devices: pad %s name=\"%s\" vid=%04x pid=%04x connection=%s player=%d", what, name != NULL ? name : "?",
+             SDL_GetGamepadVendor(pad), SDL_GetGamepadProduct(pad),
+             c == SDL_JOYSTICK_CONNECTION_WIRED ? "wired" : c == SDL_JOYSTICK_CONNECTION_WIRELESS ? "wireless" : "unknown",
+             player);
+}
+
 void input_event(const SDL_Event* e) {
     int i;
     if (e->type == SDL_EVENT_GAMEPAD_ADDED) {
@@ -214,12 +224,14 @@ void input_event(const SDL_Event* e) {
             pads[i] = pad_open_added(e);
             if (pads[i] != NULL) {
                 host_log("player %d: %s", i + 1, SDL_GetGamepadName(pads[i]));
+                pad_log("added", pads[i], i + 1);
             }
         }
     } else if (e->type == SDL_EVENT_GAMEPAD_REMOVED) {
         for (i = 0; i < 2; i++) {
             if (pads[i] != NULL && SDL_GetGamepadID(pads[i]) == e->gdevice.which) {
                 host_log("player %d: controller gone", i + 1);
+                pad_log("removed", pads[i], i + 1);
                 SDL_CloseGamepad(pads[i]);
                 pads[i] = NULL;
             }

@@ -9,6 +9,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <time.h>
+
 #ifdef _WIN32
 #include <windows.h>
 #elif defined(__linux__)
@@ -17,6 +19,12 @@
 #ifndef MAP_FIXED_NOREPLACE
 #define MAP_FIXED_NOREPLACE 0x100000    /* an older kernel takes it as a hint, checked below */
 #endif
+#endif
+#ifdef __PSP__
+#include <pspthreadman.h>
+#endif
+#ifdef __3DS__
+#include <3ds.h>
 #endif
 
 #include "naomi_host.h"
@@ -68,17 +76,37 @@ int mister_log_line(const char* fmt, va_list ap);   /* port/mister/mister_log.c:
 void (*host_crumb)(const char* what);
 FILE* host_log_file;    /* a copy of the log, written as it goes (the PC's cvs2.log) */
 
-void host_log(const char* fmt, ...) {
+/* a steady clock in microseconds, for the log's times */
+uint64_t host_clock_us(void) {
+#if defined(__PSP__)
+    return (uint64_t)sceKernelGetSystemTimeWide();
+#elif defined(__3DS__)
+    return svcGetSystemTick() / (SYSCLOCK_ARM11 / 1000000);
+#elif defined(_WIN32)
+    static LARGE_INTEGER hz;
+    LARGE_INTEGER now;
+    if (hz.QuadPart == 0) {
+        QueryPerformanceFrequency(&hz);
+    }
+    QueryPerformanceCounter(&now);
+    return (uint64_t)(now.QuadPart / hz.QuadPart) * 1000000u + (uint64_t)(now.QuadPart % hz.QuadPart) * 1000000u / (uint64_t)hz.QuadPart;
+#else
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (uint64_t)t.tv_sec * 1000000u + (uint64_t)t.tv_nsec / 1000u;
+#endif
+}
+
+/* one line to the platform's log, as it is */
+static void log_out(const char* fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
     if (host_log_file != NULL) {
-        /* one write a line, so that two threads' lines don't run into each other */
-        char line[2048];
         va_list copy;
         va_copy(copy, ap);
-        vsnprintf(line, sizeof line, fmt, copy);
+        vfprintf(host_log_file, fmt, copy);
         va_end(copy);
-        fprintf(host_log_file, "%s\n", line);
+        fputc('\n', host_log_file);
         fflush(host_log_file);
     }
 #ifdef __3DS__
@@ -102,6 +130,73 @@ void host_log(const char* fmt, ...) {
     va_end(ap);
     fputc('\n', stderr);
     fflush(stderr);
+}
+
+static uint64_t log_t0;             /* the clock at the log's first line */
+static int log_day0 = -1;           /* the time of day then, in seconds; -1 with no wall clock */
+static char log_date[32];           /* and the date */
+
+/* the start of each line: the time of day, the seconds since the log started, the frame and a tab, as
+   "08:39:17.123    12.345 f1234   \t" ("--:--:--.---" with no clock, "f-" before the first frame). No floating
+   point: a thread's first float printed takes blocks of the heap, which on the 3DS left holes mid-game */
+int host_log_stamp(char* out, size_t size) {
+    uint64_t now = host_clock_us(), t;
+    char frame[16];
+    if (log_t0 == 0) {
+        time_t w = time(NULL);
+        struct tm* tm = w != (time_t)-1 ? localtime(&w) : NULL;
+        if (tm != NULL && tm->tm_year + 1900 >= 2020 &&
+            strftime(log_date, sizeof log_date, "%Y-%m-%d %H:%M:%S", tm) != 0) {
+            log_day0 = tm->tm_hour * 3600 + tm->tm_min * 60 + tm->tm_sec;
+        } else {
+            strcpy(log_date, "(no date)");
+        }
+        log_t0 = now != 0 ? now : 1;
+    }
+    t = now - log_t0;
+    if (frames != 0) {
+        snprintf(frame, sizeof frame, "%u", frames);
+    } else {
+        strcpy(frame, "-");
+    }
+    if (log_day0 < 0) {
+        return snprintf(out, size, "--:--:--.--- %5u.%03u f%-7s\t", (unsigned)(t / 1000000u),
+            (unsigned)(t / 1000u % 1000u), frame);
+    } else {
+        unsigned day = (unsigned)(((uint64_t)log_day0 + t / 1000000u) % 86400u);
+        return snprintf(out, size, "%02u:%02u:%02u.%03u %5u.%03u f%-7s\t", day / 3600, day / 60 % 60, day % 60,
+            (unsigned)(t / 1000u % 1000u), (unsigned)(t / 1000000u), (unsigned)(t / 1000u % 1000u), frame);
+    }
+}
+
+/* the line stamped (host_log_stamp), and each line of a message with several; the log's first line says when it
+   started */
+void host_log(const char* fmt, ...) {
+    static int started;
+    char msg[2048], stamp[64];
+    const char* p = msg;
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(msg, sizeof msg, fmt, ap);
+    va_end(ap);
+    host_log_stamp(stamp, sizeof stamp);
+    if (!started) {
+        started = 1;
+        log_out("%slog: started %s; each line starts with the time of day (local), the seconds since this line, "
+            "the game's frame and a tab", stamp, log_date);
+    }
+    for (;;) {
+        const char* end = strchr(p, '\n');
+        if (end == NULL) {
+            log_out("%s%s", stamp, p);
+            break;
+        }
+        log_out("%s%.*s", stamp, (int)(end - p), p);
+        p = end + 1;
+        if (*p == '\0') {
+            break;
+        }
+    }
 }
 
 /* a float returned to a caller expecting an int stays on the x87 stack, which then fills */

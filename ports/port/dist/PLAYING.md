@@ -324,8 +324,8 @@ mix clips.
   mix exactly.
 - `audio_device` (or F1's OUTPUT): plays on another output. Give its name, or any part of the name that only
   that output has. If it's missing or unplugged, the default output plays and the log lists the names.
-- `audio_exclusive` (Windows, or F1's MODE): `on` (default) takes the output for the game alone, for less
-  delay. `off` shares it.
+- `audio_exclusive` (Windows, or F1's MODE): `off` (default) shares the output with other programs. `on`
+  takes it for the game alone, for less delay.
 - `volume` (or F1's VOLUME): from 0 (off) to 100 (the default). In exclusive mode some sound cards ignore
   Windows' volume, so turn the game down here.
 - To start with no sound at all, set `CVS2_SOUND=0` before running the game.

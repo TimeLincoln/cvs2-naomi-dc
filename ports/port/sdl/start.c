@@ -218,7 +218,7 @@ static const struct {
       "The sound's output: default (the system's, followed as it changes), or an output by its name, or a part of it\n"
       "only one output's name has (any case). Not found, not opened or unplugged, the default plays and the log\n"
       "lists the outputs or says why (F1's SOUND OUTPUT sets it too)" },
-    { "audio_exclusive", "on", ON_WIN, NEEDS_ANY,
+    { "audio_exclusive", "off", ON_WIN, NEEDS_ANY,
       "The sound's output to itself (WASAPI's exclusive mode), for the least delay: on, or off to share it. Other\n"
       "programs on that output are silent while the game holds it, back while it is paused or not in front. Where\n"
       "it's refused (another program holds the output exclusively, or the output can't take the game's rate beside\n"

@@ -168,7 +168,9 @@ extern int host_stubs_quiet;    /* the MiSTer: the stubs' first calls not logged
 unsigned host_frame(void);
 uint64_t host_time_us(void);        /* the board's timer at this frame's start: the frames' lengths so far */
 extern uint32_t host_fills;         /* counts the port's writes into the game's memory: ROM and disc reads */
-void host_log(const char* fmt, ...);
+void host_log(const char* fmt, ...);    /* a line of the run's log, stamped as host_log_stamp says */
+int host_log_stamp(char* out, size_t size);     /* a log line's start: time of day, seconds since, frame */
+uint64_t host_clock_us(void);       /* a steady clock, in microseconds */
 /* how far the start has got, for a front end that keeps it (the PSP's crumbs); NULL elsewhere */
 extern void (*host_crumb)(const char* what);
 #define HOST_CRUMB(what) do { if (host_crumb != NULL) host_crumb(what); } while (0)

@@ -46,6 +46,12 @@ extern uint32_t mister_audio_dry, mister_audio_dropped;     /* frames it ran dry
 extern uint32_t mister_audio_make_us;       /* the last frame's sound's making, in its thread's CPU time */
 extern uint32_t mister_audio_wait_us;       /* the game's waits for it, from the start */
 
+/* what else the ARM is doing, for the log (mister_sys.c): the devices and processes at the start, a line for each
+   burst of late frames saying what took the time, and a summary at the exit */
+void mister_sys_start(void);                /* from the game's thread, once its priority is set */
+void mister_sys_late(unsigned frame, unsigned us);  /* a frame shown late */
+void mister_sys_stop(unsigned frames);
+
 /* the keyboard's and pads' controls added in (mister_input.c); 1 once the player has asked to quit */
 void mister_input_read(HOST_INPUT* in);
 int mister_input_quit(void);

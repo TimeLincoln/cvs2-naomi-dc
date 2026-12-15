@@ -205,6 +205,18 @@ what keeps the arcade version at full speed; at the MiSTer's usual 800 MHz a fig
 doesn't like 1000 MHz (the game hangs or the MiSTer stops answering), set `PND_CPU_MHZ=800` in
 `games/cvs2/env.txt`.
 
+## Lurches and dropped frames
+
+The game needs nearly all of one of the ARM's two cores. Anything else that takes time on it makes the game drop
+frames, from small hitches to big lurches. Known causes:
+
+- Danik's Hybrid Ports
+- older versions of Zaparoo and of Pinedra; update them
+- certain Bluetooth pads, keyboards and adapters. A wired pad, or the pad's own USB dongle, avoids it
+
+If you still see lurches, please post `games/cvs2/logs/last-run.log` in a GitHub issue. It lists your devices and
+the programs running, and for each lurch, what took the time.
+
 ## Quitting
 
 Hold Start and Coin for two seconds: the game ends and the MiSTer's menu comes back. Or choose Core in the OSD's

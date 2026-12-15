@@ -273,8 +273,8 @@ static void change_output(int way) {
     sdl_audio_use(output());
 }
 
-/* the sound's mode (sdl_audio.c), at once, kept in cvs2.cfg as audio_exclusive: exclusive (on, the default) or
-   shared */
+/* the sound's mode (sdl_audio.c), at once, kept in cvs2.cfg as audio_exclusive: exclusive (on) or shared (off,
+   the default) */
 static void change_mode(void) {
     config_set("audio_exclusive", sdl_audio_mode() == AUDIO_SHARED ? "on" : "off");
     sdl_audio_mode_changed();
