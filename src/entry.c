@@ -239,6 +239,13 @@ static void pl_move02( PLAYER_WORK *pl_w )
 	if( !Sys->event_flag ){
 		for( i = 0 ; i < 4 ; i ++ ) pl_w->rank.pl_type[i] = 48 ;
 		for( i = 0 ; i < pl_w->team_cnt ; i ++ ) pl_w->rank.pl_type[i] = pl_w->team_pl_type[i] ;
+#ifdef TARGET_DC
+		{
+			extern void surv_run_team( PLAYER_WORK *pl, Sint8 *out ) ;
+
+			if( surv_team && !pl_w->pl_enemy_flag ) surv_run_team( pl_w, pl_w->rank.pl_type ) ;	/* the ratio run's whole team */
+		}
+#endif
 		pl_w->rank.score = pl_w->gp_point ;
 		pl_w->rank.wins = pl_w->win_cnt ;
 		pl_w->rank.groove = pl_w->groove ;

@@ -26,6 +26,7 @@ static void hr_put_wins( int x, int y, int line ) ;
 static void hr_put_time( int x, int y, int line ) ;
 static void hr_put_plname00( int x, int y, int line ) ;
 static void hr_put_plname02( int x, int y, int line ) ;
+static void hr_put_ticker( int x, int y, int line ) ;
 static void hr_work_set( void ) ;
 static void hr_work_move( PLAYER_WORK *w ) ;
 static void hr_work_mov00( PLAYER_WORK *w ) ;
@@ -145,7 +146,8 @@ static void hr_put02( void )
 		if( Sys->cnt_7 >= 7 ) hr_put_wins( 228, y + 11, top + i ) ;
 		else hr_put_wins( 252, y + 11, top + i ) ;
 		hr_put_time( 416, y + 33, top + i ) ;
-		hr_put_plname02( 104, y + 38, top + i ) ;
+		if( Sys->cnt_7 == 8 ) hr_put_ticker( 104, y + 38, top + i ) ;
+		else hr_put_plname02( 104, y + 38, top + i ) ;
 		y += 65 ;
 	}
 }
@@ -348,6 +350,35 @@ static void hr_put_plname02( int x, int y, int line )
 	rd += line ;
 	no2code( pl_name_code[rd->pl_type[0]], buf ) ;
 	GTrPrint( x, y, 8, buf ) ;
+}
+
+/* the ratio table's team: every member's name, going by like a ticker in the room the one name has (ten letters, a step each tenth of a second or so) */
+static void hr_put_ticker( int x, int y, int line )
+{
+	enum { ROOM = 10 } ;
+	RANK_DATA *rd ;
+	char buf[24], text[96], win[ROOM + 1] ;
+	int n, len, off, i ;
+
+	rd = hr_tbl() ;
+	rd += line ;
+	text[0] = 0 ;
+	for( n = 0 ; n < 3 && rd->pl_type[n] != 48 ; n ++ ){
+		no2code( pl_name_code[rd->pl_type[n]], buf ) ;
+		if( n ) strcat( text, "/" ) ;
+		strcat( text, buf ) ;
+	}
+	len = strlen( text ) ;
+	if( len <= ROOM ){	/* it fits: kept still */
+		GTrPrint( x, y, 8, "%s", text ) ;
+		return ;
+	}
+	strcat( text, "/" ) ;	/* the name after the last, the first again, with the same mark between */
+	len += 1 ;
+	off = ( tmr_micro_get() / 140000 ) % len ;
+	for( i = 0 ; i < ROOM ; i ++ ) win[i] = text[( off + i ) % len] ;
+	win[ROOM] = 0 ;
+	GTrPrint( x, y, 8, "%s", win ) ;
 }
 
 /* four marks for each of the five places */

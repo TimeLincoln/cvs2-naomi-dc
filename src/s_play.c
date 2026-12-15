@@ -136,6 +136,7 @@ extern int surv_fallen( PLAYER_WORK *pl, int slot ) ;
 extern void surv_team_view( PLAYER_WORK *pl ) ;
 extern void load_req_player_face( int side ) ;
 extern void surv_team_fight_end( PLAYER_WORK *w, int match_won ) ;	/* dc/surv.c */
+extern int surv_fallen( PLAYER_WORK *pl, int slot ) ;	/* dc/surv.c */
 void team_ratio_set( PLAYER_WORK *em, int n, int rnd ) ;
 #endif
 extern void HereDemoMain( void ) ;	/* sel_join.c: a side joining the fight */
@@ -2105,6 +2106,15 @@ static void oder_sel_sub( PLAYER_WORK *w )
 			ORDER_WK( w )->cnt = 0 ;
 			ORDER_WK( w )->num = w->team_cnt ;
 #ifdef TARGET_DC
+			if( surv_team && !w->pl_enemy_flag ){	/* a ratio run: those still in only; the fallen, last, keep their places */
+				int s ;
+
+				for( s = ORDER_WK( w )->num = 0 ; s < w->team_cnt && s < 3 ; s ++ ){
+					if( !surv_fallen( w, s ) ) ORDER_WK( w )->num ++ ;
+				}
+			}
+#endif
+#ifdef TARGET_DC
 			{
 				int mode = Sys->cs_mode_flag ;
 
@@ -2113,7 +2123,7 @@ static void oder_sel_sub( PLAYER_WORK *w )
 					goto order_end ;
 				}
 			}
-			if( !( Sys->entry_flag & ( 1 << w->pl_id ) ) || w->team_cnt == 1 || ( Sys->cs_mode_flag == HOME_VERSUS && w->pl_enemy_flag ) ){
+			if( !( Sys->entry_flag & ( 1 << w->pl_id ) ) || w->team_cnt == 1 || ( surv_team && ORDER_WK( w )->num <= 1 ) || ( Sys->cs_mode_flag == HOME_VERSUS && w->pl_enemy_flag ) ){
 #elif defined( CVS2_REV2 )
 			if( Sys->battle_type == BATTLE_SINGLE ){
 				if( Sys->back_load_flag ) load_req_player( w, w->team_pl_type[0], 0 ) ;
@@ -2213,6 +2223,9 @@ static Sint8 oder_shot_ck( PLAYER_WORK *w )
 	if( ( w->sys_sw_buff->new & ( KEY_LP | KEY_LK ) ) == ( KEY_LP | KEY_LK ) ) no = 0 ;
 	else if( ( w->sys_sw_buff->new & ( KEY_MP | KEY_MK ) ) == ( KEY_MP | KEY_MK ) ) no = 1 ;
 	else if( ( w->sys_sw_buff->new & ( KEY_HP | KEY_HK ) ) == ( KEY_HP | KEY_HK ) && w->team_cnt == 3 ) no = 2 ;
+#ifdef TARGET_DC
+	if( no >= 0 && surv_fallen( w, no ) ) return -1 ;	/* a fallen member of a ratio run can't be put back in */
+#endif
 	return no ;
 }
 
