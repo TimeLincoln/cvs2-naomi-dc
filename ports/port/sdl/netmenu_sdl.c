@@ -397,10 +397,39 @@ int netmenu_event(const SDL_Event* e) {
 static FIELD_TEXT theirs;      /* the host's: the other side's code, when its router keeps their hello out */
 static char lobby_note[40];
 
+/* the other side is in: the match as it will be, and who presses what */
+static void lobby_draw(void) {
+    int y = 4, host = net_hosting();
+    text_at(0, y++, "GAME", WHITE);
+    text_at(2, y++, net_lobby_game(), YELLOW);
+    text_at(0, y++, "MODE", WHITE);
+    text_at(2, y++, net_lobby_mode(), YELLOW);
+    text_at(0, y++, "UNLOCK ALL", WHITE);
+    text_at(2, y++, net_lobby_unlock() ? "ON" : "OFF", YELLOW);
+    y++;
+    if (host) {
+        text_at(0, y++, net_lobby_peer_ready() ? "THE OTHER PLAYER IS READY" : "WAITING FOR THE OTHER PLAYER", WHITE);
+        text_at(0, 23, "G GAME   M MODE   U UNLOCK ALL", GREY);
+        text_at(0, 24, net_lobby_peer_ready() ? "ENTER/A START" : "ENTER/A START (WHEN READY)", GREY);
+    } else if (net_lobby_cant()) {
+        text_at(0, y++, "YOU CAN'T PLAY THE HOST'S SETTINGS", YELLOW);
+        text_at(0, y++, "THE HOST CAN CHANGE THEM", GREY);
+    } else {
+        text_at(0, y++, net_lobby_self_ready() ? "YOU ARE READY" : "PRESS READY WHEN YOU ARE", WHITE);
+        text_at(0, y++, "THE HOST STARTS THE MATCH", GREY);
+        text_at(0, 24, net_lobby_self_ready() ? "ENTER/A NOT READY" : "ENTER/A READY", GREY);
+    }
+    text_at(0, 25, "ESC/B LEAVE", GREY);
+}
+
 void netmenu_lobby_draw(uint32_t* frame, int w, int h) {
     int y = 4;
     begin(frame, w, h);
     text_at(0, 2, net_doing(), WHITE);
+    if (net_lobby_joined()) {
+        lobby_draw();
+        return;
+    }
     if (net_hosting()) {
         text_at(0, y++, "YOUR CODE", WHITE);
         if (net_code()[0] != 0) {
@@ -449,8 +478,41 @@ static void open_way(void) {
     snprintf(lobby_note, sizeof lobby_note, "%s", net_open_way(theirs.text) ? "LETTING THEM IN" : "NOT A CODE");
 }
 
+/* the lobby's keys: 1 to go on, 0 to leave */
+static int lobby_event(const SDL_Event* e) {
+    int ok = 0, game = 0, mode = 0, unlock = 0;
+    if (e->type == SDL_EVENT_KEY_DOWN && !e->key.repeat) {
+        SDL_Keycode k = key_sym(e);
+        if (k == SDLK_ESCAPE) {
+            return 0;
+        }
+        ok = k == SDLK_RETURN || k == SDLK_KP_ENTER;
+        game = k == SDLK_G, mode = k == SDLK_M, unlock = k == SDLK_U;
+    } else if (e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
+        int b = e->gbutton.button;
+        if (b == SDL_GAMEPAD_BUTTON_EAST) {
+            return 0;
+        }
+        ok = b == SDL_GAMEPAD_BUTTON_SOUTH, game = b == SDL_GAMEPAD_BUTTON_WEST;
+        mode = b == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, unlock = b == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER;
+    }
+    if (ok) {
+        if (net_hosting()) {
+            net_lobby_start();
+        } else {
+            net_lobby_ready();
+        }
+    } else if (net_hosting() && (game || mode || unlock)) {
+        net_lobby_change(game ? 0 : mode ? 1 : 2);
+    }
+    return 1;
+}
+
 int netmenu_lobby_event(const SDL_Event* e) {
     int theirs_too = net_hosting() && !net_relayed();
+    if (net_lobby_joined()) {
+        return lobby_event(e);
+    }
     if (e->type == SDL_EVENT_KEY_DOWN && !e->key.repeat) {
         SDL_Keycode k = key_sym(e);
         if (k == SDLK_ESCAPE) {

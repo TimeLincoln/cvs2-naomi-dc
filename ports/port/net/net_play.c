@@ -73,7 +73,7 @@
 #include "game_id.h"
 
 #define INPUT_SIZE 4
-#define PROTO 12
+#define PROTO 13
 #define LATE_MOST 512
 #define HELLO_FIELDS 35       /* then a tag (the room code's key's), and the joining side's public key */
 #define HELLO_BODY 75
@@ -82,8 +82,8 @@
 #define WELCOME_MAC 87
 #define READY_SIZE 108
 #define READY_MAC 92
-#define GO_SIZE 38
-#define GO_MAC 22
+#define GO_SIZE 42
+#define GO_MAC 26      /* the delay (bit 7: start), game, window, unlock and free play, and country come before it */
 #define REFUSE_SIZE 14        /* the code and the hello's nonce */
 #define TOKEN_SIZE 8
 #define SEAL_SIZE 32          /* a packet after the start: the token, its number, then the bytes and their MAC */
@@ -142,6 +142,19 @@ static int limited;         /* GekkoNet's limited saving, as both sides agreed *
 static int want_limited;    /* this side's wish */
 static int lockstep;        /* no rollback: each frame waits for the other side's input (a prediction window of 0) */
 static double ping_ms = -1;
+/* the lobby: the two sides connected and waiting for the match to start. The joiner's ready flag rides on each ready it
+   repeats (bit 7 of its delay byte; bit 6: it can't use the host's settings), and the host's settings and start on each
+   go it answers with (bit 7 of its delay byte: start) */
+static int lobby_on;        /* this side's front lets the player ready or start; else it is ready and starts at once */
+static int self_ready;      /* the joining side: ready */
+static int peer_ready;      /* the host: the joining side's last ready said so */
+static int peer_cant;       /* the host: it can't use the settings; the joining side: it can't */
+static int peer_window;     /* the host: the most the joining side can roll back (0: delay-based only) */
+static int started;         /* the host: start pressed (or no lobby) */
+static int lobby_rev, peer_rev;    /* the settings' number (its low bit): the host's, and the joining side's last seen, which it gives back
+                               with its ready so that a ready of an earlier set doesn't count */
+static int window_cfg;      /* the host: the prediction window cfg asks (for rollback again after delay-based) */
+static double peer_seen;    /* the host: when the joining side's last ready came; the joining side: the last go */
 static int finding;         /* joining "lan": the first host on this network that answers */
 static int other_version;   /* a game or a player on this network runs another version (which, never said) */
 static unsigned short lan_port = LAN_PORT;
@@ -875,12 +888,25 @@ static int hello_key(const char* from, const unsigned char* p, int n, uint64_t* 
 
 /* the host: a ready with the cookie its hello got. The first takes the second player's place; another from it asks
    for the go again (the first was lost). */
-static void got_ready(const char* from, const unsigned char* p, int n) {
+/* the host's answer to a ready: the settings, and the start when it has been pressed and the joining side is ready */
+static void send_go(void) {
     unsigned char g[GO_SIZE];
+    int k = header(g, M_GO);
+    memcpy(g + k, token, TOKEN_SIZE), k += TOKEN_SIZE;
+    k += put_image(g + k);
+    g[k++] = (unsigned char)(shared.delay | (lobby_rev & 1) << 6 | (started && (peer_ready || !lobby_on) && !peer_cant ? 0x80 : 0));
+    g[k++] = shared.game;
+    g[k++] = shared.window;
+    g[k++] = (unsigned char)(shared.unlock | shared.freeplay << 1);
+    g[k++] = shared.country;
+    mac_put(g, k, keys.mac_hj);
+    send_to(peer, g, GO_SIZE);
+}
+
+static void got_ready(const char* from, const unsigned char* p, int n) {
     TERMS t;
     uint64_t code;
-    int k;
-    if (n != READY_SIZE || p[5] != PROTO || get64(p + 6) != build || get64(p + 75) != cookie(from, p) || p[83] > 10) {
+    if (n != READY_SIZE || p[5] != PROTO || get64(p + 6) != build || get64(p + 75) != cookie(from, p) || (p[83] & 0x1f) > 10) {
         return;
     }
     if (ready && strcmp(peer, from) != 0) {
@@ -898,7 +924,8 @@ static void got_ready(const char* from, const unsigned char* p, int n) {
         }
         keys = kk;
         shared.limited = t.limited, shared.window = t.window, shared.rate = t.rate, shared.auto_delay = t.auto_delay;
-        shared.delay = p[83] > t.delay ? p[83] : t.delay;   /* the joining side's, from the ping */
+        shared.delay = (p[83] & 0x1f) > t.delay ? (p[83] & 0x1f) : t.delay;   /* the joining side's, from the ping */
+        peer_window = p[22] ? 0 : p[16];
         if (rate_slack() && shared.delay < 10) {
             shared.delay++;
         }
@@ -912,12 +939,43 @@ static void got_ready(const char* from, const unsigned char* p, int n) {
             relay_lock(peer);
         }
     }
-    k = header(g, M_GO);
-    memcpy(g + k, token, TOKEN_SIZE), k += TOKEN_SIZE;
-    k += put_image(g + k);
-    g[k++] = shared.delay;
-    mac_put(g, k, keys.mac_hj);
-    send_to(peer, g, GO_SIZE);
+    peer_ready = (p[83] & 0x80) != 0 && ((p[83] >> 5) & 1) == (lobby_rev & 1);     /* of the settings now, not an earlier set */
+    peer_cant = (p[83] & 0x40) != 0;
+    peer_seen = now_ms();
+    send_go();
+}
+
+/* the joining side: the host's settings from a go, each checked. A change takes the ready back (the player says again);
+   one this side can't use (a game whose data isn't here, a window beyond its own) is said in its next ready */
+static void lobby_take(const unsigned char* p) {
+    int game = p[22], win = p[23], flags = p[24], country = p[25];
+    int changed = 0;
+    if (game >= GAMES || win > 16 || flags > 3 || country > HOST_COUNTRY_AUSTRALIA) {
+        return;
+    }
+    peer_cant = 0;
+    if (game != shared.game) {
+        if (game_take(game)) {
+            shared.game = (uint8_t)game;
+            changed = 1;
+        } else {
+            peer_cant = 1;
+        }
+    }
+    if (win > window) {
+        peer_cant = 1;
+    } else if (win != shared.window) {
+        shared.window = (uint8_t)win;
+        changed = 1;
+    }
+    if (flags != (shared.unlock | shared.freeplay << 1) || country != shared.country) {
+        shared.unlock = (uint8_t)(flags & 1), shared.freeplay = (uint8_t)(flags >> 1);
+        shared.country = (uint8_t)country;
+        changed = 1;
+    }
+    if (changed) {
+        self_ready = 0;
+    }
 }
 
 /* a handshake packet, on either side; GekkoNet's are passed on */
@@ -991,9 +1049,19 @@ static void handle(const GekkoNetResult* r) {
     } else if (p[4] == M_WELCOME && !welcomed && refused[0] == 0) {
         got_welcome(p, n);
     } else if (p[4] == M_GO && ready && !go && n == GO_SIZE && memcmp(p + 5, token, TOKEN_SIZE) == 0 &&
-               mac_ok(p, GO_MAC, keys.mac_hj) && p[21] <= 10 && p[21] >= shared.delay && got_image(p + 13)) {
-        shared.delay = p[21];
-        go = 1;
+               mac_ok(p, GO_MAC, keys.mac_hj) && (p[21] & 0x3f) <= 10 && (p[21] & 0x3f) >= shared.delay &&
+               got_image(p + 13)) {
+        peer_seen = now_ms();
+        peer_rev = (p[21] >> 6) & 1;
+        lobby_take(p);
+        if (p[21] & 0x80) {
+            if (peer_cant) {
+                snprintf(refused, sizeof refused, "The host's settings can't be used here.");
+            } else {
+                shared.delay = p[21] & 0x3f;
+                go = 1;
+            }
+        }
     }
 }
 
@@ -1211,6 +1279,11 @@ int net_start(const NET_FRONT* f) {
     uint16_t code_port;
     const char* e;
     front = f;
+    /* test runs (CVS2_FRAMES) have no one to press the keys: CVS2_NET_LOBBY=1 brings the lobby back for them */
+    lobby_on = f->lobby != 0 && (getenv("CVS2_NET_LOBBY") != NULL ? atoi(getenv("CVS2_NET_LOBBY")) != 0
+                                                                   : getenv("CVS2_FRAMES") == NULL);
+    self_ready = peer_ready = peer_cant = started = lobby_rev = peer_rev = 0;
+    peer_seen = 0;
     start = now_ms();
     if (role == OFF && !cfg_off && config_get("net_host") != NULL) {
         role = HOST;
@@ -1244,6 +1317,7 @@ int net_start(const NET_FRONT* f) {
     delay_auto = e == NULL || strcmp(e, "auto") == 0 || delay_lean != 0;
     delay = delay_auto ? 1 : number(e, 0, 10, 1);
     window = number(config_get("net_prediction"), 0, 16, 8);
+    window_cfg = window;
     own_port = (unsigned short)number(config_get("net_port"), 0, 65535, 0);
     delay_most = number(getenv("CVS2_NET_DELAY_MOST") ? getenv("CVS2_NET_DELAY_MOST") : config_get("net_delay_most"),
                         1, 10, front->screen_hz >= 120 ? 3 : 2);
@@ -1389,7 +1463,8 @@ int net_start(const NET_FRONT* f) {
     if (front->title != NULL) {
         front->title(title);
     }
-    while (role == HOST ? !ready : !go) {
+    started = role == HOST && !lobby_on;     /* a front without a lobby starts as the other side is in */
+    while (role == HOST ? !(ready && started) : !go) {
         double t = now_ms();
         int n, i;
         GekkoNetResult** r = shim_receive(&n);
@@ -1451,13 +1526,39 @@ int net_start(const NET_FRONT* f) {
         if (role == JOIN && welcomed && !ready) {
             ready = 1;
             last = 0;
+            peer_seen = t;
+            self_ready = !lobby_on;     /* a front without a lobby is ready at once */
+        }
+        if (lobby_on && getenv("CVS2_NET_LOBBY_AUTO") != NULL && ready) {
+            /* test runs: the keys pressed, after a second in the lobby */
+            static double lobby_at;
+            if (lobby_at == 0) {
+                lobby_at = t;
+            } else if (t - lobby_at > 1000) {
+                if (role == JOIN && !self_ready) {
+                    net_lobby_ready();
+                } else if (role == HOST && peer_ready && !started) {
+                    net_lobby_start();
+                }
+            }
+        }
+        if (role == JOIN && ready && !go && t - peer_seen > 8000) {
+            tell_front("Netplay: the host left.");
+            return 0;
+        }
+        if (role == HOST && ready && !started && !relayed && t - peer_seen > 5000) {
+            /* the joining side went quiet: its place is free again */
+            host_log("netplay: the other player left the lobby");
+            ready = peer_ready = peer_cant = have_token = 0;
+            peer[0] = 0;
+            memset(&keys, 0, sizeof keys);
         }
         if (role == JOIN && (!welcomed || ready) && t - last > 250) {
             unsigned char p[HELLO_SIZE > READY_SIZE ? HELLO_SIZE : READY_SIZE];
             hello_make(p, ready ? M_READY : M_HELLO, ready ? welcome_time : (uint32_t)t + time_base);
             if (ready) {
                 memcpy(p + 75, token, TOKEN_SIZE);
-                p[83] = (unsigned char)ping_delay();
+                p[83] = (unsigned char)(ping_delay() | peer_rev << 5 | (self_ready ? 0x80 : 0) | (peer_cant ? 0x40 : 0));
                 put_image(p + 84);
                 mac_put(p, READY_MAC, keys.mac_jh);
             }
@@ -1495,6 +1596,91 @@ int net_start(const NET_FRONT* f) {
              !lockstep ? "rollback" : asked_lockstep ? "no rollback" : "no rollback (the other player's choice)");
     if (front->title != NULL) {
         front->title(title);
+    }
+    return 1;
+}
+
+/* ---- the lobby ---- */
+
+int net_lobby_joined(void) {
+    return role == HOST ? ready : welcomed;
+}
+
+int net_lobby_self_ready(void) {
+    return self_ready;
+}
+
+int net_lobby_peer_ready(void) {
+    return peer_ready;
+}
+
+int net_lobby_cant(void) {
+    return peer_cant;
+}
+
+int net_lobby_ready(void) {
+    if (role == JOIN && welcomed && !peer_cant) {
+        self_ready = !self_ready;
+    }
+    return self_ready;
+}
+
+int net_lobby_start(void) {
+    if (role != HOST || !ready || !peer_ready || peer_cant) {
+        return 0;
+    }
+    started = 1;
+    send_go();      /* the joining side's next ready would bring it, but it needn't wait */
+    return 1;
+}
+
+const char* net_lobby_game(void) {
+    return game_name(shared.game);
+}
+
+const char* net_lobby_mode(void) {
+    return shared.window == 0 ? "DELAY-BASED" : "ROLLBACK";
+}
+
+int net_lobby_unlock(void) {
+    return shared.unlock;
+}
+
+int net_lobby_change(int what) {
+    int i, old_game = shared.game, old_window = shared.window, old_unlock = shared.unlock;
+    if (role != HOST) {
+        return 0;
+    }
+    if (what == 0) {
+        for (i = 1; i < GAMES; i++) {
+            int g = (shared.game + i) % GAMES;
+            if (game_take(g)) {
+                shared.game = (uint8_t)g;
+                shared.country = (uint8_t)own_country();
+                break;
+            }
+        }
+        if (shared.game == old_game) {
+            game_take(old_game);
+        }
+    } else if (what == 1) {
+        if (shared.window != 0) {
+            shared.window = 0;
+        } else if (!front->lockstep && window_cfg > 0 && (!ready || peer_window > 0)) {
+            shared.window = (uint8_t)(ready && peer_window < window_cfg ? peer_window : window_cfg);
+        }
+        window = shared.window;
+        lockstep = window == 0;
+    } else if (what == 2) {
+        shared.unlock = !shared.unlock;
+    }
+    if (shared.game == old_game && shared.window == old_window && shared.unlock == old_unlock) {
+        return 0;
+    }
+    lobby_rev++;
+    peer_ready = 0;
+    if (ready) {
+        send_go();
     }
     return 1;
 }

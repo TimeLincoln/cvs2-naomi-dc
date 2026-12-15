@@ -119,7 +119,7 @@ static void front_tell(const char* text) {
     net_said(text, back_to_game);
 }
 
-static NET_FRONT front = { now, wait_ms, waiting, title, front_tell, hunt_keep, hunt_again, 1, 0, 0, net_set_rate };
+static NET_FRONT front = { now, wait_ms, waiting, title, front_tell, hunt_keep, hunt_again, 1, 0, 0, net_set_rate, 1 };
 
 int net_connect(SDL_Window* window, int back) {
     win = window;

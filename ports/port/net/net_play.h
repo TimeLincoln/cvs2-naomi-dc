@@ -21,6 +21,9 @@ typedef struct {
                                                sides play delay-based */
     double rate;                            /* the frames a second this side can't change (its display's); 0: any */
     void (*set_rate)(double hz);            /* the rate both sides agreed (the slower side's); or NULL */
+    int lobby;                              /* 1: after the other side joins, this side shows a lobby: the joining side
+                                               presses ready, the host presses start (net_lobby_*); 0: no lobby, both
+                                               go at once */
     double screen_hz;                       /* its screen's refreshes a second, 0 unknown: from 120, the picture
                                                comes sooner, so auto's most delay is 3, not 2 */
 } NET_FRONT;
@@ -57,6 +60,17 @@ int net_open_way(const char* code);     /* the host, while waiting: the other si
 int net_lockstep(void);                 /* 1: delay-based */
 int net_delay(void);
 int net_delay_auto(void);                /* 1: rollback's delay picked from the ping */
+/* the lobby, while connecting (NET_FRONT.lobby): who is there and what the match will be */
+int net_lobby_joined(void);             /* the other side is in */
+int net_lobby_self_ready(void);         /* the joining side: ready */
+int net_lobby_peer_ready(void);         /* the host: the joining side is ready */
+int net_lobby_cant(void);               /* the joining side can't use the host's settings (its data isn't here...) */
+int net_lobby_ready(void);              /* the joining side: ready on or off; the new state */
+int net_lobby_start(void);              /* the host: start, once the other side is ready; 1 when it did */
+const char* net_lobby_game(void);       /* the game as the host has it, as text */
+const char* net_lobby_mode(void);       /* ROLLBACK or DELAY-BASED */
+int net_lobby_unlock(void);             /* the host's unlock all */
+int net_lobby_change(int what);         /* the host: 0 the game, 1 rollback or delay-based, 2 unlock all; 1 if it changed */
 void net_report(void);
 void net_close(void);                   /* the session over (net_report's counts logged if they weren't), or one that
                                            never started: all let go for another net_start, the game to be started

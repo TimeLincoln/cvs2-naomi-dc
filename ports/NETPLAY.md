@@ -18,7 +18,14 @@ Here's what happens:
    make up its code.
 2. The joining side reads the address from the code and says hello, proving it has the key.
 3. The host checks the key and answers. It doesn't keep anything about the joiner until they answer back, so fake
-   hellos can't tie it up. Then the match starts.
+   hellos can't tie it up. Then both sides are in the lobby (a front end with none starts the match at once).
+   The joining side keeps repeating its ready, which carries its ready flag, the number of the host's settings it
+   has seen, and whether it can use them. The host answers each with a go: the settings, and a start flag. It is
+   set only after the host pressed start and the joining side's ready was of the current settings, and it is
+   covered by the go's MAC like the rest. A change by the host (game, rollback or delay-based, unlock all) raises
+   the settings' number and takes the joining side's ready back. Settings the joining side can't use (its data
+   isn't here, a window beyond its own) are said in its next ready, and the host can't start. A joining side quiet
+   for 5 s frees the host's place; a host quiet for 8 s ends the joining side's wait. Then the match starts.
 4. Both sides now share keys nobody else has, and everything they send is encrypted. Both restart the game from the
    same defaults and play the host's version (the arcade disc or the Dreamcast).
 
@@ -169,6 +176,8 @@ Switches, set in the environment:
 - `CVS2_NET_DELAY_MOST=N`: like `net_delay_most`.
 - `CVS2_NET_TEST_DELAYS=d,d,...`: rollback takes these delays at the round set-ups, one each, instead of auto's.
 - `CVS2_NET_SUMS=N`: compares the checksum every N frames instead of 16 (set it the same on both sides).
+- `CVS2_NET_LOBBY=0|1`: the lobby off or on. Test runs (`CVS2_FRAMES`) have none unless it is 1.
+- `CVS2_NET_LOBBY_AUTO=1`: the lobby's keys pressed a second after both are in (ready, then start).
 - `CVS2_NET_SAVE_ALL=1`: saves every frame, not just the ones a rollback might go back to.
 - `CVS2_NET_LIMITED=0`: saves every frame played on a guess, like `net_saving = full`.
 - `CVS2_NET_PREDICTION=N`: how many frames rollback can guess ahead, like `net_prediction`.
