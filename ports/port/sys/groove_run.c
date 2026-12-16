@@ -335,10 +335,10 @@ void gr_card_face(const GR_CARD* c, char* title, char* value, char* line1, char*
     };
     static const char* const fam1[GR_FAMILIES] = {
         "YOUR HITS DEAL", "BIGGER VITALITY", "YOU TAKE LESS", "HITS FILL THE", "BIGGER GUARD", "YOUR CHIP DAMAGE", "CHIP DAMAGE YOU",
-        "COMBO HITS FROM", "HEALING AFTER",
+        "COMBO HITS", "HEALING AFTER",
     };
     static const char* const fam2[GR_FAMILIES] = {
-        "MORE DAMAGE", "MAXIMUM", "DAMAGE", "GAUGE FASTER", "MAXIMUM", "IS LARGER", "TAKE IS LESS", "THE 2ND DEAL MORE", "A ROUND IS LARGER",
+        "MORE DAMAGE", "MAXIMUM", "DAMAGE", "GAUGE FASTER", "MAXIMUM", "IS LARGER", "TAKE IS LESS", "DEAL MORE DAMAGE", "A ROUND IS LARGER",
     };
     static const char* const ability[GR_ABILITIES] = {
         "BLOCKING", "JUST DEFEND", "CHAIN COMBO", "AIR CHAIN", "SUPER CANCEL", "CANCEL ANY MOVE", "DASH", "RUN", "ROLL",
