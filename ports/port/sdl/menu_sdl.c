@@ -34,6 +34,7 @@ static uint32_t* dst;
 static int dst_w, dst_h, line_h = CH;
 static int scroll, scroll_page = -1;      /* a tab taller than the screen: the lines scrolled off its top */
 
+static int testing;         /* CONTROLS' BUTTON TEST is up */
 static int nudge(int line);
 
 static void draw_text(int col, int line, const char* s, uint32_t color) {
@@ -65,7 +66,7 @@ enum {
 /* the cheats are SETTINGS' rows: each a bit of host_cheats (s_play.c's cheat_apply) and its key in cvs2.cfg */
 enum { CHEATS = 5 };
 enum {
-    ROW_DEFAULTS = ACTIONS, ROW_RENDERER, ROW_PICTURE, ROW_SPRITES, ROW_HUD, ROW_SCALE, ROW_FULL, ROW_RATE, ROW_VSYNC,
+    ROW_BUTTONS = ACTIONS, ROW_DEFAULTS, ROW_RENDERER, ROW_PICTURE, ROW_SPRITES, ROW_HUD, ROW_SCALE, ROW_FULL, ROW_RATE, ROW_VSYNC,
     ROW_VRR, ROW_EARLY, ROW_SCALER, ROW_SCANLINES, ROW_SCANSIZE, ROW_MASK, ROW_CURVE, ROW_HITBOXES, ROW_FRAMEDATA,
     ROW_INPUTS, ROW_SOUND, ROW_OUTPUT, ROW_MODE, ROW_VOLUME, ROW_FREEPLAY, ROW_UNLOCK, ROW_GAME,
 #ifdef CVS2_ARCADE
@@ -202,8 +203,11 @@ static int row_line(int a) {
     if (a < ACTIONS) {
         return 7 + a;
     }
-    if (a == ROW_DEFAULTS) {
+    if (a == ROW_BUTTONS) {
         return 8 + ACTIONS;
+    }
+    if (a == ROW_DEFAULTS) {
+        return 9 + ACTIONS;
     }
     for (i = a >= ROW_SOUND ? ROW_SOUND : ROW_RENDERER; i <= a && i < ROWS; i++) {
         line += group(i) == NULL ? 0 : group(i)[0] != 0 ? 2 : 1;
@@ -807,7 +811,7 @@ static int tab_left[PAGES], tab_right[PAGES];     /* where each tab was drawn, f
 static int news_left = -1, news_right;            /* the news of a release, at the right of line 1, when drawn */
 
 static int nudge(int line) {
-    return page == PAGE_CONTROLS && line >= 3 && line <= ACTIONS + 10 ? GAP : 0;
+    return page == PAGE_CONTROLS && line >= 3 && line <= ACTIONS + 11 ? GAP : 0;
 }
 
 static int line_y(int line) {
@@ -1201,6 +1205,10 @@ static void draw_controls(int n) {
             draw_text(1, l, "DEFAULT CONTROLS", a == row && !news_on ? LOOK_PICK : LOOK_LABEL);
             continue;
         }
+        if (a == ROW_BUTTONS) {
+            draw_text(1, l, "BUTTON TEST", a == row && !news_on ? LOOK_PICK : LOOK_LABEL);
+            continue;
+        }
         draw_text(1, l, labels[a], a == row && !news_on ? LOOK_VALUE : LOOK_LABEL);
         if (waiting && a == row) {
             int holding = held >= 0 && SDL_GetTicks() - held_at >= HOLD_MS;
@@ -1226,16 +1234,92 @@ static void draw_controls(int n) {
     look_hint(dst, dst_w, dst_h, LEFT, line_y(n), "ENTER/A SET FROM HERE   DEL/X DEFAULT   ESC/B DONE", SCALE);
 }
 
+/* ---- BUTTON TEST: a stick with its eight ways and the buttons, lit by what the player holds; START and COIN (select)
+   together close it, and so does Escape ---- */
+
+static int action_held(int a) {
+    int i;
+    for (i = 0; i < MAX_BINDINGS && bindings[player][a][i].type != BIND_NONE; i++) {
+        if (input_held(player, &bindings[player][a][i])) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void disc_fill(int cx, int cy, int r, uint32_t rgb) {
+    int y, x;
+    for (y = -r; y <= r; y++) {
+        for (x = 0; (x + 1) * (x + 1) + y * y <= r * r; x++) {
+        }
+        look_fill(dst, dst_w, dst_h, cx - x, cy + y, cx + x, cy + y, rgb, 255);
+    }
+}
+
+/* an arrow head pointing away from cx, cy, its tip `far` out */
+static void arrow_fill(int cx, int cy, float dx, float dy, int far, uint32_t rgb) {
+    float tx = cx + dx * far, ty = cy + dy * far;
+    int x, y;
+    for (y = (int)ty - 30; y <= (int)ty + 30; y++) {
+        for (x = (int)tx - 30; x <= (int)tx + 30; x++) {
+            float back = (tx - x) * dx + (ty - y) * dy;        /* from the tip towards the middle */
+            float side = (x - tx) * -dy + (y - ty) * dx;
+            if (back >= 0 && back <= 24 && side <= back * 0.6f && side >= back * -0.6f) {
+                look_fill(dst, dst_w, dst_h, x, y, x, y, rgb, 255);
+            }
+        }
+    }
+}
+
+static void centred_text(int cx, int y, const char* s, uint32_t color, int scale) {
+    menu_text(dst, dst_w, dst_h, cx - (int)strlen(s) * 3 * scale, y, s, color, scale);
+}
+
+static void draw_test(void) {
+    enum { DARK = 0x303848, LIT = 0xFFD840, BUTTON = 0x505868 };
+    static const float way[8][2] = {
+        { 0, -1 }, { 0.7071f, -0.7071f }, { 1, 0 }, { 0.7071f, 0.7071f },
+        { 0, 1 }, { -0.7071f, 0.7071f }, { -1, 0 }, { -0.7071f, -0.7071f },
+    };
+    char title[40];
+    int dx = action_held(3) - action_held(2), dy = action_held(1) - action_held(0);
+    int sx = 160, sy = 236, i;
+    snprintf(title, sizeof title, "BUTTON TEST - PLAYER %d", player + 1);
+    centred_text(dst_w / 2, 28, title, LOOK_VALUE, SCALE);
+    look_box(dst, dst_w, dst_h, 16, 76, 304, 400, LOOK_CONTROLS, "STICK");
+    look_box(dst, dst_w, dst_h, 320, 76, dst_w - 16, 400, LOOK_CONTROLS, "BUTTONS");
+    for (i = 0; i < 8; i++) {
+        int on = (dx || dy) && dx == (way[i][0] > 0.1f) - (way[i][0] < -0.1f) &&
+                 dy == (way[i][1] > 0.1f) - (way[i][1] < -0.1f);
+        arrow_fill(sx, sy, way[i][0], way[i][1], 112, on ? LIT : DARK);
+    }
+    disc_fill(sx, sy, 46, DARK);
+    for (i = 0; i < 8; i++) {
+        int a = 4 + i, on = action_held(a);
+        int small = i >= 6;                                     /* START and COIN under the six */
+        int cx = small ? 424 + (i - 6) * 112 : 376 + i % 3 * 96;
+        int cy = small ? 336 : 148 + i / 3 * 92, r = small ? 20 : 30;
+        disc_fill(cx, cy, r + 3, on ? 0xFFFFFF : 0x202830);
+        disc_fill(cx, cy, r, on ? LIT : BUTTON);
+        centred_text(cx, cy + r + 10, labels[a], on ? LOOK_PICK : LOOK_LABEL, 1);
+    }
+    centred_text(dst_w / 2, 424, "START + SELECT (COIN) TO CLOSE", LOOK_WORD, SCALE);
+}
+
 void menu_draw(uint32_t* frame, int w, int h) {
     int p, x, n, fit;
     dst = frame, dst_w = w, dst_h = h;
     /* the last line, the help's second: the same on every tab. A tab with more rows than fit scrolls */
     n = row_line(ROWS) > row_line(ROW_SOUND - 1) ? row_line(ROWS) + 3 : row_line(ROW_SOUND - 1) + 3;
     fit = (h - TOP - 7 * SCALE) / CH;
-    fit = fit > ACTIONS + 11 ? fit : ACTIONS + 11;      /* CONTROLS doesn't scroll: the lines close up instead */
+    fit = fit > ACTIONS + 12 ? fit : ACTIONS + 12;      /* CONTROLS doesn't scroll: the lines close up instead */
     n = n < fit ? n : fit;
     line_h = (h - TOP - 7 * SCALE) / n < CH ? (h - TOP - 7 * SCALE) / n : CH;
     look_back(frame, w, h);     /* so the menu reads over anything */
+    if (testing) {
+        draw_test();
+        return;
+    }
     if (box != BOX_NONE) {
         draw_box();
         return;
@@ -1418,6 +1502,8 @@ static void act(int up, int down, int left, int right, int enter, int reset, int
             for (a = 0; a < ACTIONS; a++) {
                 input_defaults(player, a);
             }
+        } else if (enter && row == ROW_BUTTONS) {
+            testing = 1;
         } else if (enter && row == ROW_PLAYER) {
             player ^= 1;
         } else if (enter && row == ROW_PAD) {
@@ -1650,6 +1736,13 @@ int menu_event(const SDL_Event* e) {
             return 1;
         }
         return 0;
+    }
+    if (testing) {
+        if ((action_held(10) && action_held(11)) ||
+            (e->type == SDL_EVENT_KEY_DOWN && key_scancode(e) == SDL_SCANCODE_ESCAPE)) {
+            testing = 0;
+        }
+        return 1;
     }
     if (mouse_event(e)) {
         SDL_Event m = *e;

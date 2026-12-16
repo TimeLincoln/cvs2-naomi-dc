@@ -40,12 +40,12 @@ static long long checked_at;    /* when latest was checked, in seconds since 197
 static volatile int ready;      /* latest is known, or the check is over */
 static int started, noted;
 
-/* a version's numbers: 0.9.7, v0.9.7, or 0.9.7-nightly as 0.9.7; 0 when it isn't one */
-static int numbers(const char* v, int n[3]) {
+/* a version's numbers, up to four (the fork's 0.9.9.1 is over 0.9.9): 0.9.7, v0.9.7, or 0.9.7-nightly as 0.9.7; 0 when it isn't one */
+static int numbers(const char* v, int n[4]) {
     int i, parts = 0;
-    n[0] = n[1] = n[2] = 0;
+    n[0] = n[1] = n[2] = n[3] = 0;
     v += *v == 'v';
-    for (i = 0; i < 3 && *v >= '0' && *v <= '9'; i++) {
+    for (i = 0; i < 4 && *v >= '0' && *v <= '9'; i++) {
         for (; *v >= '0' && *v <= '9'; v++) {
             n[i] = n[i] < 100000 ? n[i] * 10 + (*v - '0') : n[i];
         }
@@ -60,18 +60,18 @@ static int numbers(const char* v, int n[3]) {
 
 /* a newer than b */
 static int newer_than(const char* a, const char* b) {
-    int x[3], y[3], i;
+    int x[4], y[4], i;
     if (!numbers(a, x) || !numbers(b, y)) {
         return 0;
     }
-    for (i = 0; i < 3 && x[i] == y[i]; i++) {
+    for (i = 0; i < 4 && x[i] == y[i]; i++) {
     }
-    return i < 3 && x[i] > y[i];
+    return i < 4 && x[i] > y[i];
 }
 
 /* a release's tag as this takes it: digits and dots only, as 0.9.8 */
 static int tag_ok(const char* t) {
-    int n[3];
+    int n[4];
     size_t i, len = strlen(t);
     for (i = 0; i < len; i++) {
         if (!(t[i] >= '0' && t[i] <= '9') && t[i] != '.') {
@@ -363,7 +363,7 @@ static int check_on(void) {
 void update_start(void) {
     const char* env = getenv("CVS2_UPDATE_CHECK");
     char by[64] = "";
-    int n[3];
+    int n[4];
     long long now = (long long)time(NULL);
     SDL_Thread* t;
     if (started || getenv("CVS2_FRAMES") != NULL) {
@@ -403,7 +403,7 @@ const char* update_newer(void) {
 
 const char* update_this(void) {
     static char shown[VER + 8];
-    int n[3], i;
+    int n[4], i;
     snprintf(shown, sizeof shown, "%s", numbers(CVS2_VERSION_STR, n) ? CVS2_VERSION_STR : "DEV");
     for (i = 0; shown[i] != 0; i++) {
         shown[i] = shown[i] >= 'a' && shown[i] <= 'z' ? shown[i] - 'a' + 'A' : shown[i];
