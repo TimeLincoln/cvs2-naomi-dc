@@ -192,7 +192,10 @@ const char *const surv_kind_name[2] = { "SURVIVAL", "SURVIVAL EX" } ;
 static Sint16 surv_age ;	/* the frames since the menu of two opened */
 static void menu_model_set02( void ) ;
 static void surv_two_disp( void ) ;
-static void ex_label_load( void ) ;
+void host_scene_sprites( int scene, int slot, int count ) ;
+extern void host_font_load( void ) ;	/* surv.c: the ranking's letters, and text drawn with them */
+extern Float host_font_width( const char *str, Float height ) ;
+extern void host_font_text( Float x, Float y, Float z, const char *str, Float height, Uint32 argb ) ;
 extern void groove_run_begin( void ) ;
 extern void groove_run_end( void ) ;
 extern void font_scale_set( Float s ) ;
@@ -329,7 +332,8 @@ void cs_main_menu03( void )
 			if( EX_MODE( Sys->cs_mode_flag ) ){
 				surv_step = 0 ;
 				Sys->battle_type = EX_CHOSEN ;
-				ex_label_load() ;
+				host_scene_sprites( SCENE_GROOVE_EDIT, 3000, 40 ) ;
+				host_font_load() ;
 				menu_model_set02() ;
 				break ;
 			}
@@ -1290,13 +1294,13 @@ void menu_model_set01( void )
 }
 
 #ifdef HOST_PORT
-/* The Groove Edit scene's labels texture (its EXIT, EX1, EX2), read into a temporary buffer and kept in spare
-   texture slots from EX_SLOT, for the EX after SURVIVAL: a cut-out of its baked EX */
+/* A screen's sprite textures (its first count), read from the disc into a temporary buffer and kept in spare texture
+   slots from slot: the Groove Edit scene's labels for the EX after SURVIVAL, and the ranking's letters (surv.c) */
 #define EX_SLOT	3000
 extern int nl_tex_offset ;
-static void ex_label_load( void )
+void host_scene_sprites( int scene, int slot, int count )
 {
-	const Sint16 *file = &scene_file_tbl[SCENE_GROOVE_EDIT * 2] ;
+	const Sint16 *file = &scene_file_tbl[scene * 2] ;
 	Uint32 size0 = stream_tbl[file[0]].size, size1 = stream_tbl[file[1]].size ;
 	Uint8 *comp = ( Uint8 * )host_temp_alloc( size1 + 4096 ), *buf = ( Uint8 * )host_temp_alloc( 0x500000 + size0 + 4096 ) ;
 	SCENE_HEAD *head ;
@@ -1308,8 +1312,8 @@ static void ex_label_load( void )
 		file_load( file[0], buf + 0x500000, 1 ) ;
 		obj_file_reloc( buf + 0x500000, buf ) ;
 		head = ( SCENE_HEAD * )( buf + 0x500000 ) ;
-		nlSetCommonTextureOffset( EX_SLOT ) ;
-		for( i = 0 ; head->thd[i].width ; i ++ ){
+		nlSetCommonTextureOffset( slot ) ;
+		for( i = 0 ; i < count && head->thd[i].width ; i ++ ){
 			nlSpriteLoadTextureOnce( head->thd, NULL, i ) ;
 		}
 		nlSetCommonTextureOffset( was ) ;
@@ -1351,56 +1355,6 @@ static void menu_model_set02( void )
    from this slot) or ARCADE (put together from the same texture's letters), with EX after the second; bright on the one
    chosen, dim on the other */
 #define SURV_LABEL_SLOT	2192	/* the menu scene's first texture (scene offset 2192): the tile and option labels, 256 x 256 */
-/* ARCADE: the choices' baked words have no such one, so each letter is cut from RATIO, MATCH and SINGLE, and the D from
-   the title MODE SELECT (18 high against their 15, with no shadow of its own). The letters lean into each other, so each
-   is cut in strips of 3 rows, with each strip's own left and right edge */
-static void arcade_word( NLsprarg *spr, Float x, Float y )
-{
-	static const struct { Sint16 left, top, rows, edge[7][2] ; } glyph[5] = {
-		{ 14, 186, 17, { { 18, 28 }, { 17, 27 }, { 16, 27 }, { 14, 27 }, { 13, 27 }, { 13, 27 } } },	/* A */
-		{ 2, 186, 17, { { 3, 16 }, { 3, 16 }, { 3, 15 }, { 2, 15 }, { 1, 15 }, { 1, 15 } } },	/* R */
-		{ 105, 186, 17, { { 106, 119 }, { 105, 118 }, { 105, 111 }, { 104, 117 }, { 104, 116 }, { 104, 116 } } },	/* C */
-		{ 121, 166, 20, { { 123, 138 }, { 124, 138 }, { 123, 138 }, { 122, 137 }, { 122, 136 }, { 120, 135 }, { 120, 135 } } },	/* D */
-		{ 190, 186, 17, { { 192, 206 }, { 192, 205 }, { 191, 202 }, { 190, 203 }, { 189, 203 }, { 189, 203 } } },	/* E */
-	} ;
-	static const Sint8 word[6] = { 0, 1, 2, 0, 3, 4 } ;	/* A R C A D E */
-	Sint32 col = spr->base_color ;
-	Uint32 attr = spr->attr ;
-	Float pen = 0.0f ;
-	int c, g, pass ;
-
-	spr->sprno = SURV_LABEL_SLOT ;
-	for( c = 0 ; c < 6 ; c ++ ){
-		int n = word[c], d = n == 3 ;
-		Float k = d ? 15.0f / 18.0f : 1.0f ;
-
-		for( pass = d ? 0 : 1 ; pass < 2 ; pass ++ ){	/* the D's shadow first: itself in black, a pixel down and right */
-			Float off = pass ? 0.0f : 1.3f ;
-
-			spr->attr = pass ? attr : attr | 0x20000 ;
-			spr->base_color = pass ? col : ( Sint32 )0xff000000 ;
-			for( g = 0 ; g * 3 < glyph[n].rows ; g ++ ){
-				int l = glyph[n].edge[g][0], r = glyph[n].edge[g][1], h = glyph[n].rows - g * 3 ;
-
-				if( h > 3 ) h = 3 ;
-				spr->u0 = l / 256.0f ;
-				spr->u1 = r / 256.0f ;
-				spr->v0 = ( glyph[n].top + g * 3 ) / 256.0f ;
-				spr->v1 = ( glyph[n].top + g * 3 + h ) / 256.0f ;
-				spr->zm_x = 1.3f * k * ( r - l ) / 256.0f ;
-				spr->zm_y = 1.3f * k * h / 256.0f ;
-				spr->x = x + 1.3f * ( pen + k * ( l - glyph[n].left + 2 ) ) + off ;
-				spr->y = y + 1.3f * k * g * 3 + off ;
-				spr->z = pass ? 11.91f : 11.9f ;
-				nlSprPut( spr ) ;
-			}
-		}
-		pen += k * ( n == 0 || n == 1 || n == 2 ? 12.0f : n == 3 ? 16.0f : 14.0f ) + 0.5f ;
-	}
-	spr->base_color = col ;
-	spr->attr = attr ;
-}
-
 static void surv_two_disp( void )
 {
 	NLsprarg spr ;
@@ -1420,9 +1374,12 @@ static void surv_two_disp( void )
 		spr.attr = NLSPR_DISP_LT | NLSPR_BILINEAR | ( Sys->battle_type == i ? 0 : 0x20000 ) ;
 		spr.base_color = Sys->battle_type == i ? 0 : ( Sint32 )0xff808080 ;
 		spr.offset_color = 0 ;
-		if( Sys->cs_mode_flag == HOME_ARCADE ){	/* 104 wide, with the EX 146, centred as SURVIVAL's are */
-			ex_x = 367.0f + 110.0f ;
-			arcade_word( &spr, i == 0 ? 385.0f : 367.0f, 167.3f + i * 68.0f ) ;
+		if( Sys->cs_mode_flag == HOME_ARCADE ){	/* no such word is baked: the ranking's letters, centred as SURVIVAL is */
+			Float w = host_font_width( "ARCADE", 21.0f ) ;
+			Float x = 440.0f - ( i == 0 ? w : w + 6.4f + 35.9f ) / 2.0f ;
+
+			ex_x = x + w + 6.4f ;
+			host_font_text( x, 166.5f + i * 68.0f, 11.91f, "ARCADE", 21.0f, Sys->battle_type == i ? 0 : 0xff808080 ) ;
 		} else {
 		/* the word's rectangle in the texture, in pixels: x 104 to 196, y 202 to 220 (its letters 15 high, white rows 203 to 217) */
 		spr.sprno = SURV_LABEL_SLOT ;

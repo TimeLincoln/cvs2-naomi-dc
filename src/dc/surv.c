@@ -1505,12 +1505,89 @@ static Sint8 gd_first( void )
 	return 0 ;
 }
 
-/* a centred line of the font's width, scaled */
-static void gd_text( Float cx, Float y, Float z, const char *s, Float scale )
+/* The ranking screen's letters (its first texture: '!' to 'Z', white with a black shadow, nine to a row), for text in the
+   game's own style. Each glyph's box in the texture: left, right, top, bottom; a capital is 21 high */
+#define LETTER_SLOT	3040
+#define LETTER_CAP	21.0f
+extern void host_scene_sprites( int scene, int slot, int count ) ;
+static const Uint8 letter_tbl['Z' - '!' + 1][4] = {
+	{ 9, 19, 3, 25 }, { 34, 44, 4, 13 }, { 60, 81, 5, 25 }, { 91, 108, 3, 26 }, { 118, 137, 5, 26 }, { 146, 163, 4, 25 },
+	{ 174, 179, 4, 13 }, { 205, 215, 2, 27 }, { 233, 244, 2, 27 }, { 4, 14, 33, 44 }, { 34, 51, 34, 51 }, { 62, 68, 45, 53 },
+	{ 91, 106, 40, 45 }, { 119, 125, 46, 52 }, { 147, 162, 32, 53 }, { 174, 191, 32, 53 }, { 205, 216, 32, 53 }, { 230, 248, 32, 53 },
+	{ 6, 23, 60, 81 }, { 34, 51, 60, 81 }, { 62, 80, 60, 81 }, { 90, 107, 59, 81 }, { 119, 135, 60, 81 }, { 147, 164, 60, 81 },
+	{ 174, 191, 60, 81 }, { 207, 214, 67, 80 }, { 234, 242, 67, 82 }, { 5, 23, 91, 107 }, { 33, 51, 94, 104 }, { 62, 80, 91, 107 },
+	{ 92, 107, 87, 110 }, { 116, 138, 89, 108 }, { 146, 162, 88, 109 }, { 174, 192, 88, 109 }, { 203, 220, 88, 109 }, { 229, 247, 88, 109 },
+	{ 4, 23, 116, 137 }, { 34, 53, 116, 137 }, { 62, 79, 116, 137 }, { 89, 109, 116, 137 }, { 121, 133, 116, 137 }, { 148, 161, 116, 137 },
+	{ 174, 193, 116, 137 }, { 203, 219, 116, 137 }, { 227, 251, 116, 137 }, { 4, 25, 144, 165 }, { 35, 51, 144, 165 }, { 62, 81, 144, 165 },
+	{ 90, 107, 144, 167 }, { 118, 136, 144, 165 }, { 147, 164, 144, 165 }, { 174, 192, 144, 165 }, { 202, 220, 144, 165 }, { 231, 247, 144, 165 },
+	{ 4, 27, 172, 193 }, { 33, 52, 172, 193 }, { 65, 81, 172, 193 }, { 89, 108, 172, 193 },
+} ;
+
+void host_font_load( void )
 {
-	font_scale_set( scale ) ;
-	font_print( cx - ( Float )strlen( s ) * 5.0f * scale, y, z, s ) ;
-	font_scale_set( 1.0f ) ;
+	host_scene_sprites( SCENE_RANKING, LETTER_SLOT, 1 ) ;
+}
+
+/* a glyph, or NULL for a space and what the texture hasn't (lower case is drawn as capitals) */
+static const Uint8 *letter( char ch )
+{
+	if( ch >= 'a' && ch <= 'z' ) ch -= 'a' - 'A' ;
+	return ch >= '!' && ch <= 'Z' ? letter_tbl[ch - '!'] : NULL ;
+}
+
+/* the width of a line with capitals height pixels high */
+Float host_font_width( const char *str, Float height )
+{
+	Float w = 0.0f ;
+	const Uint8 *g ;
+
+	for( ; *str ; str ++ ) w += ( g = letter( *str ) ) != NULL ? g[1] - g[0] : 10 ;
+	return w * height / LETTER_CAP ;
+}
+
+/* a line from its left x and its capitals' top y; argb 0 for white, else the letters' colour (the shadow stays black) */
+void host_font_text( Float x, Float y, Float z, const char *str, Float height, Uint32 argb )
+{
+	Float k = height / LETTER_CAP ;
+	NLsprarg spr ;
+	const Uint8 *g ;
+
+	memset( &spr, 0, sizeof spr ) ;
+	spr.sprno = LETTER_SLOT ;
+	spr.z = z ;
+	spr.trnsl = 1.0f ;
+	spr.listType = -1 ;
+	spr.attr = NLSPR_DISP_LT | NLSPR_BILINEAR | ( argb ? 0x20000 : 0 ) ;
+	spr.base_color = ( Sint32 )argb ;
+	for( ; *str ; str ++ ){
+		if( ( g = letter( *str ) ) == NULL ){
+			x += 10.0f * k ;
+			continue ;
+		}
+		spr.u0 = g[0] / 256.0f ;
+		spr.u1 = g[1] / 256.0f ;
+		spr.v0 = g[2] / 256.0f ;
+		spr.v1 = g[3] / 256.0f ;
+		spr.zm_x = k * ( g[1] - g[0] ) / 256.0f ;
+		spr.zm_y = k * ( g[3] - g[2] ) / 256.0f ;
+		spr.x = x ;
+		spr.y = y + k * ( g[2] - ( 4 + 28 * ( ( g - letter_tbl[0] ) / 4 / 9 ) ) ) ;	/* against its row's capitals' top */
+		nlSprPut( &spr ) ;
+		x += k * ( g[1] - g[0] ) ;
+	}
+}
+
+/* a centred line, its capitals made smaller where it would be wider than most */
+static void gd_line( Float cx, Float y, const char *s, Float height, Float most, Uint32 argb )
+{
+	Float w = host_font_width( s, height ), h = height ;
+
+	if( w > most ){
+		h = height * most / w ;
+		y += ( height - h ) / 2.0f ;
+		w = most ;
+	}
+	host_font_text( cx - w / 2.0f, y, 3.0f, s, h, argb ) ;
 }
 
 /* a box of one colour (ARGB) */
@@ -1545,23 +1622,16 @@ static void gd_card_disp( int n, Float x0 )
 	} else gd_box( x0 - 4.0f, y0 - 4.0f, x1 + 4.0f, y1 + 4.0f, 3.3f, edge ) ;
 	gd_box( x0, y0, x1, y1, 3.2f, sel ? 0xf0181008 : 0xe0100c08 ) ;
 	gd_box( x0, y0, x1, y0 + 36.0f, 3.1f, 0xff000000 | ( ok ? rgb : 0x505050 ) ) ;
-	font_col_set( FONT_WHITE ) ;
-	gd_text( cx, y0 + 9.0f, 3.0f, title, 1.0f ) ;
-	if( value[0] ) gd_text( cx, y0 + 46.0f, 3.0f, value, 2.2f ) ;
-	gd_text( cx, y0 + 102.0f, 3.0f, l1, 0.9f ) ;
-	if( l2[0] ) gd_text( cx, y0 + 126.0f, 3.0f, l2, 0.9f ) ;
+	gd_line( cx, y0 + 9.0f, title, 19.0f, 166.0f, 0 ) ;
+	if( value[0] ) gd_line( cx, y0 + 48.0f, value, 38.0f, 166.0f, 0 ) ;
+	gd_line( cx, y0 + 102.0f, l1, 16.0f, 164.0f, 0 ) ;
+	if( l2[0] ) gd_line( cx, y0 + 126.0f, l2, 16.0f, 164.0f, 0 ) ;
 	if( gr_card_change( c, &gd_ctx, now, then ) ){	/* a percentage card: what the stat is now, and what it becomes */
 		gd_box( x0 + 12.0f, y0 + 160.0f, x1 - 12.0f, y0 + 162.0f, 3.0f, edge ) ;
-		gd_text( cx, y0 + 172.0f, 3.0f, now, 1.0f ) ;
-		font_col_set( FONT_YELLOW ) ;
-		gd_text( cx, y0 + 198.0f, 3.0f, then, 1.0f ) ;
-		font_col_set( FONT_WHITE ) ;
+		gd_line( cx, y0 + 172.0f, now, 18.0f, 164.0f, 0 ) ;
+		gd_line( cx, y0 + 198.0f, then, 18.0f, 164.0f, 0xffffff00 ) ;
 	}
-	if( !ok ){
-		font_col_set( FONT_RED ) ;
-		gd_text( cx, y0 + 224.0f, 3.0f, "NO EFFECT NOW", 0.9f ) ;
-	}
-	font_col_set( FONT_WHITE ) ;
+	if( !ok ) gd_line( cx, y0 + 224.0f, "NO EFFECT NOW", 15.0f, 164.0f, 0xffff4040 ) ;
 }
 
 /* the whole screen's text and cards, once a frame */
@@ -1572,25 +1642,22 @@ static void gd_disp( void )
 	Float x ;
 	int i ;
 
-	font_col_set( FONT_WHITE ) ;
-	gd_text( 320.0f, 30.0f, 3.0f, "CHOOSE A CARD", 1.6f ) ;
+	gd_line( 320.0f, 30.0f, "CHOOSE A CARD", 30.0f, 560.0f, 0 ) ;
 	sprintf( buf, "FIGHTS WON %d", gd_wins ) ;
-	gd_text( 320.0f, 76.0f, 3.0f, buf, 1.0f ) ;
+	gd_line( 320.0f, 74.0f, buf, 18.0f, 560.0f, 0 ) ;
 	for( i = 0, x = 42.0f ; i < GR_OFFER_SIZE ; i ++, x += 190.0f ) gd_card_disp( i, x ) ;
 	/* a translucent black bar behind the lines below, for their reading on the fire */
 	gd_box( 40.0f, 368.0f, 600.0f, 434.0f, 3.2f, 0xb0000000 ) ;
 	/* the score as the game shows it: the thousands, a point, then three digits (854.633) */
 	sprintf( buf, "GP %s%d.%03d", pl->gp_point < 0 ? "-" : "", ( int )( ( pl->gp_point < 0 ? -pl->gp_point : pl->gp_point ) / 1000 ),
 		( int )( ( pl->gp_point < 0 ? -pl->gp_point : pl->gp_point ) % 1000 ) ) ;
-	gd_text( 320.0f, 376.0f, 3.0f, buf, 1.0f ) ;
+	gd_line( 320.0f, 376.0f, buf, 19.0f, 540.0f, 0 ) ;
 	if( gd_msg > 0 ){
-		font_col_set( FONT_RED ) ;
-		gd_text( 320.0f, 404.0f, 3.0f, "NOT ENOUGH GP TO REROLL", 1.0f ) ;
+		gd_line( 320.0f, 406.0f, "NOT ENOUGH GP TO REROLL", 18.0f, 540.0f, 0xffff4040 ) ;
 	} else {
 		sprintf( buf, "A  PICK     B  SKIP     X  REROLL  -%d GP", GR_REROLL_COST / 1000 ) ;
-		gd_text( 320.0f, 404.0f, 3.0f, buf, 1.0f ) ;
+		gd_line( 320.0f, 406.0f, buf, 18.0f, 540.0f, 0 ) ;
 	}
-	font_col_set( FONT_WHITE ) ;
 }
 
 /* the draft's keys: the buttons are the Dreamcast's X, light punch, for a reroll */
@@ -1631,6 +1698,7 @@ int groove_draft_main( void )
 		nfInit( 0 ) ;	/* the font: the fight leaves it off, and its letters have no textures until it starts */
 		scene_load( SCENE_COMMON ) ;
 		sel_item00_set() ;
+		host_font_load() ;
 		gd_state = 1 ;
 	}
 	switch( gd_state ){
