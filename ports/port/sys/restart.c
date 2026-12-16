@@ -16,6 +16,9 @@ HOST_ARCADE host_arcade;
 int host_freeplay;
 int host_unlock;    /* the Dreamcast's bosses and hidden stages open for each game (o_sub1.c), never saved */
 uint32_t host_tex_serials;
+/* the log's file and the crumb hook, set before the host is kept: here, a restart doesn't clear them */
+FILE* host_log_file;    /* a copy of the log, written as it goes (the PC's cvs2.log) */
+void (*host_crumb)(const char* what);
 
 static const HOST_SPAN host_span = { host_span_data_begin, host_span_data_end, host_span_bss_begin, host_span_bss_end };
 

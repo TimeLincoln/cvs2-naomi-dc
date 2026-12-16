@@ -691,6 +691,10 @@ static int ask(const char* const path[MODES]) {
 
 static int mode = -1;
 static const char* path[MODES];
+#ifdef CVS2_ARCADE
+/* the arcade's folder as found: once a disc's image is found or made, path[ARCADE] is that image */
+static const char* arc_given;
+#endif
 static const char* arg_version;     /* --version: the arcade disc, over cvs2.cfg's */
 static int found[MODES];
 #ifdef CVS2_NETPLAY
@@ -1278,6 +1282,10 @@ static const char* warm(const char* name) {
 /* 0 when the image can't be made (the PC reads the CHD in place instead) */
 static int unpack_arcade(void) {
     const char* name;
+    if (arc_given == NULL) {
+        arc_given = path[ARCADE];
+    }
+    path[ARCADE] = arc_given;   /* so a restart for the other disc finds that disc's */
     if (getenv("CVS2_ARC_CHD") != NULL && atoi(getenv("CVS2_ARC_CHD")) != 0) {
         snprintf(arc_image, sizeof arc_image, "%s/%s", path[ARCADE],
                  host_arcade.version == NAOMI_0008 ? "gdl-0008.chd" : "gdl-0007a.chd");
@@ -1565,7 +1573,7 @@ const char* game_path(void) {
 /* the arcade discs found */
 int game_discs(void) {
 #ifdef CVS2_ARCADE
-    return found[ARCADE] ? naomi_rom_discs(path[ARCADE]) : 0;
+    return found[ARCADE] ? naomi_rom_discs(arc_given != NULL ? arc_given : path[ARCADE]) : 0;
 #else
     return 0;
 #endif
