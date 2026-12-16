@@ -1510,6 +1510,7 @@ static Sint8 gd_first( void )
 #define LETTER_SLOT	3040
 #define LETTER_CAP	21.0f
 extern void host_scene_sprites( int scene, int slot, int count ) ;
+extern void host_scene_sprite( int scene, int texture, int slot ) ;
 static const Uint8 letter_tbl['Z' - '!' + 1][4] = {
 	{ 9, 19, 3, 25 }, { 34, 44, 4, 13 }, { 60, 81, 5, 25 }, { 91, 108, 3, 26 }, { 118, 137, 5, 26 }, { 146, 163, 4, 25 },
 	{ 174, 179, 4, 13 }, { 205, 215, 2, 27 }, { 233, 244, 2, 27 }, { 4, 14, 33, 44 }, { 34, 51, 34, 51 }, { 62, 68, 45, 53 },
@@ -1530,8 +1531,30 @@ extern int nl_menu_font( int dst, int menu, int rank, const Uint8 ( *rank_box )[
 static Uint8 menu_letter_tbl['Z' - '!' + 1][4] ;
 static Sint8 menu_letters ;	/* built */
 
+/* the staff credits' letters (white with a black outline), with lower case; the same kind of table, to 'z' */
+#define CREDIT_SLOT	3043
+#define CREDIT_TEXTURE	14	/* the credits scene's */
+static const Uint8 credit_tbl['z' - '!' + 1][4] = {
+	{ 149, 160, 197, 218 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 5, 23, 226, 247 },
+	{ 66, 73, 198, 208 }, { 204, 217, 196, 221 }, { 232, 245, 196, 221 }, { 0, 0, 0, 0 }, { 117, 135, 227, 245 }, { 38, 46, 210, 219 },
+	{ 88, 109, 232, 239 }, { 10, 18, 210, 217 }, { 34, 50, 225, 248 }, { 201, 219, 142, 163 }, { 232, 244, 142, 163 }, { 4, 23, 170, 191 },
+	{ 32, 51, 170, 191 }, { 60, 78, 170, 191 }, { 89, 108, 170, 191 }, { 116, 135, 170, 191 }, { 145, 162, 170, 191 }, { 172, 191, 170, 191 },
+	{ 200, 218, 170, 191 }, { 93, 103, 202, 216 }, { 121, 130, 202, 218 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 },
+	{ 174, 190, 197, 218 }, { 170, 199, 225, 247 }, { 4, 22, 2, 23 }, { 32, 51, 2, 23 }, { 60, 78, 2, 23 }, { 88, 107, 2, 23 },
+	{ 116, 136, 2, 23 }, { 144, 163, 2, 23 }, { 173, 191, 2, 23 }, { 199, 220, 2, 23 }, { 231, 244, 2, 23 }, { 5, 19, 30, 51 },
+	{ 31, 51, 30, 51 }, { 61, 78, 30, 51 }, { 85, 110, 30, 51 }, { 115, 136, 30, 51 }, { 145, 163, 30, 51 }, { 172, 191, 30, 51 },
+	{ 201, 219, 30, 53 }, { 228, 247, 30, 51 }, { 5, 23, 58, 79 }, { 32, 51, 58, 79 }, { 60, 79, 58, 79 }, { 89, 107, 58, 79 },
+	{ 115, 138, 58, 79 }, { 144, 163, 58, 79 }, { 173, 190, 58, 79 }, { 200, 219, 58, 79 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 },
+	{ 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 60, 81, 238, 245 }, { 0, 0, 0, 0 }, { 230, 246, 62, 79 }, { 6, 22, 86, 107 },
+	{ 34, 50, 90, 107 }, { 61, 78, 86, 107 }, { 90, 106, 90, 107 }, { 119, 133, 86, 107 }, { 145, 163, 90, 111 }, { 173, 190, 86, 107 },
+	{ 204, 216, 86, 107 }, { 231, 244, 86, 111 }, { 5, 22, 114, 135 }, { 36, 48, 114, 135 }, { 57, 81, 118, 135 }, { 89, 106, 118, 135 },
+	{ 118, 133, 118, 135 }, { 144, 163, 118, 139 }, { 173, 190, 118, 139 }, { 202, 216, 119, 135 }, { 230, 246, 118, 135 }, { 8, 19, 143, 163 },
+	{ 34, 50, 147, 163 }, { 62, 78, 147, 163 }, { 87, 108, 147, 163 }, { 117, 135, 147, 163 }, { 145, 162, 147, 167 }, { 173, 190, 147, 163 },
+} ;
+
 void host_font_load( void )
 {
+	host_scene_sprite( SCENE_CREDIT, CREDIT_TEXTURE, CREDIT_SLOT ) ;
 	host_scene_sprites( SCENE_RANKING, LETTER_SLOT, 1 ) ;
 	host_scene_sprites( SCENE_HOME_MENU, MENU_SLOT, 1 ) ;
 	menu_letters = nl_menu_font( MENU_LETTER_SLOT, MENU_SLOT, LETTER_SLOT, letter_tbl, menu_letter_tbl ) ;
@@ -1594,36 +1617,58 @@ Float host_font_width( const char *str, Float height )
 	return w * height / LETTER_CAP ;
 }
 
-/* a line from its left x and its capitals' top y; argb 0 for white, else the letters' colour (the shadow stays black) */
-void host_font_text( Float x, Float y, Float z, const char *str, Float height, Uint32 argb )
+/* a line of a grid font from its left x and its capitals' top y; argb 0 for white, else the letters' colour (the shadow
+   or outline stays black). The rows are 28 apart, their capitals' tops cap down each. Returns the width; z 0 only
+   measures */
+static Float grid_text( int slot, const Uint8 ( *tbl )[4], char last, int cap, Float x, Float y, Float z, const char *str,
+	Float height, Uint32 argb )
 {
-	Float k = height / LETTER_CAP ;
+	Float k = height / LETTER_CAP, at = x ;
 	NLsprarg spr ;
 	const Uint8 *g ;
+	char ch ;
 
 	memset( &spr, 0, sizeof spr ) ;
-	spr.sprno = LETTER_SLOT ;
+	spr.sprno = slot ;
 	spr.z = z ;
 	spr.trnsl = 1.0f ;
 	spr.listType = -1 ;
 	spr.attr = NLSPR_DISP_LT | NLSPR_BILINEAR | ( argb ? 0x20000 : 0 ) ;
 	spr.base_color = ( Sint32 )argb ;
 	for( ; *str ; str ++ ){
-		if( ( g = letter( *str ) ) == NULL ){
-			x += 10.0f * k ;
+		ch = *str ;
+		if( ch > last && ch >= 'a' && ch <= 'z' ) ch -= 'a' - 'A' ;
+		g = ch >= '!' && ch <= last ? tbl[ch - '!'] : NULL ;
+		if( g == NULL || g[1] == 0 ){
+			at += 10.0f * k ;
 			continue ;
 		}
-		spr.u0 = g[0] / 256.0f ;
-		spr.u1 = g[1] / 256.0f ;
-		spr.v0 = g[2] / 256.0f ;
-		spr.v1 = g[3] / 256.0f ;
-		spr.zm_x = k * ( g[1] - g[0] ) / 256.0f ;
-		spr.zm_y = k * ( g[3] - g[2] ) / 256.0f ;
-		spr.x = x ;
-		spr.y = y + k * ( g[2] - ( 4 + 28 * ( ( g - letter_tbl[0] ) / 4 / 9 ) ) ) ;	/* against its row's capitals' top */
-		nlSprPut( &spr ) ;
-		x += k * ( g[1] - g[0] ) ;
+		if( z != 0.0f ){
+			spr.u0 = g[0] / 256.0f ;
+			spr.u1 = g[1] / 256.0f ;
+			spr.v0 = g[2] / 256.0f ;
+			spr.v1 = g[3] / 256.0f ;
+			spr.zm_x = k * ( g[1] - g[0] ) / 256.0f ;
+			spr.zm_y = k * ( g[3] - g[2] ) / 256.0f ;
+			spr.x = at ;
+			spr.y = y + k * ( g[2] - ( g[2] / 28 * 28 + cap ) ) ;
+			nlSprPut( &spr ) ;
+		}
+		at += k * ( g[1] - g[0] ) ;
 	}
+	return at - x ;
+}
+
+/* the ranking's letters */
+void host_font_text( Float x, Float y, Float z, const char *str, Float height, Uint32 argb )
+{
+	grid_text( LETTER_SLOT, letter_tbl, 'Z', 4, x, y, z, str, height, argb ) ;
+}
+
+/* the credits'; returns the width, z 0 only measuring */
+Float host_credit_font_text( Float x, Float y, Float z, const char *str, Float height, Uint32 argb )
+{
+	return grid_text( CREDIT_SLOT, credit_tbl, 'z', 2, x, y, z, str, height, argb ) ;
 }
 
 /* a centred line, its capitals made smaller where it would be wider than most */

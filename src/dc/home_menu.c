@@ -1298,7 +1298,7 @@ void menu_model_set01( void )
    slots from slot: the Groove Edit scene's labels for the EX after SURVIVAL, and the ranking's letters (surv.c) */
 #define EX_SLOT	3000
 extern int nl_tex_offset ;
-void host_scene_sprites( int scene, int slot, int count )
+static void scene_sprites( int scene, int first, int slot, int count )
 {
 	const Sint16 *file = &scene_file_tbl[scene * 2] ;
 	Uint32 size0 = stream_tbl[file[0]].size, size1 = stream_tbl[file[1]].size ;
@@ -1313,13 +1313,24 @@ void host_scene_sprites( int scene, int slot, int count )
 		obj_file_reloc( buf + 0x500000, buf ) ;
 		head = ( SCENE_HEAD * )( buf + 0x500000 ) ;
 		nlSetCommonTextureOffset( slot ) ;
-		for( i = 0 ; i < count && head->thd[i].width ; i ++ ){
-			nlSpriteLoadTextureOnce( head->thd, NULL, i ) ;
+		for( i = 0 ; i < count && head->thd[first + i].width ; i ++ ){
+			nlSpriteLoadTextureOnce( head->thd + first, NULL, i ) ;
 		}
 		nlSetCommonTextureOffset( was ) ;
 	}
 	host_temp_free( comp ) ;
 	host_temp_free( buf ) ;
+}
+
+void host_scene_sprites( int scene, int slot, int count )
+{
+	scene_sprites( scene, 0, slot, count ) ;
+}
+
+/* one texture of a screen's, by its number */
+void host_scene_sprite( int scene, int texture, int slot )
+{
+	scene_sprites( scene, texture, slot, 1 ) ;
 }
 
 /* the menu of two's bars: the choices' bars of menu_model_set01, two of them, without labels (their names are text) */
