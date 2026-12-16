@@ -255,15 +255,15 @@ static void changes(void) {
     GR_CARD heal = { GRK_REVIVE, 0, 0 };
     char now[GR_FACE_LEN], then[GR_FACE_LEN];
     gr_run_start(7, 0, 0);
-    CHECK(gr_card_change(&dmg, &c, now, then) == 1 && strcmp(now, "NOW 100%") == 0 && strcmp(then, "NEW 110%") == 0,
-          "damage +10 from 100%%: %s, %s", now, then);
-    CHECK(gr_card_change(&red, &c, now, then) == 1 && strcmp(then, "NEW 90%") == 0, "reduction -10: %s", then);
-    CHECK(gr_card_change(&vit, &c, now, then) == 1 && strcmp(now, "NOW 100%") == 0 && strcmp(then, "NEW 110%") == 0,
+    CHECK(gr_card_change(&dmg, &c, now, then) == 1 && strcmp(now, "NOW 0%") == 0 && strcmp(then, "NEW +10%") == 0,
+          "damage +10 from none: %s, %s", now, then);
+    CHECK(gr_card_change(&red, &c, now, then) == 1 && strcmp(then, "NEW -10%") == 0, "reduction -10: %s", then);
+    CHECK(gr_card_change(&vit, &c, now, then) == 1 && strcmp(now, "NOW 0%") == 0 && strcmp(then, "NEW +10%") == 0,
           "vitality +10: %s, %s", now, then);
     CHECK(gr_card_change(&heal, &c, now, then) == 0 && now[0] == 0, "the other kinds have no change");
     gr_pick(&dmg, &c);
     gr_card_change(&dmg, &c, now, then);
-    CHECK(strcmp(now, "NOW 110%") == 0 && strcmp(then, "NEW 121%") == 0, "damage again: %s, %s", now, then);
+    CHECK(strcmp(now, "NOW +10%") == 0 && strcmp(then, "NEW +21%") == 0, "damage again: %s, %s", now, then);
     gr_run_end();
 }
 

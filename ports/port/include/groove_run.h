@@ -97,7 +97,7 @@ void gr_note_guard(int slot, int guard_max);
 int gr_seen_vit(int slot);
 int gr_seen_guard(int slot);
 
-/* a percentage card's change for the foot of its face: now ("NOW 100%") and then ("NEW 110%").
+/* a percentage card's change for the foot of its face: the run's compounded bonus now ("NOW 0%") and then ("NEW +10%").
    Returns 0 and writes nothing for the other kinds. Changes nothing. */
 int gr_card_change(const GR_CARD* c, const GR_CONTEXT* ctx, char* now, char* then);
 

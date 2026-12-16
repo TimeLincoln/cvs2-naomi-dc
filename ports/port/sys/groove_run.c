@@ -413,12 +413,14 @@ int gr_seen_guard(int slot) {
     return slot >= 0 && slot < 3 && seen_guard[slot] > 0 ? seen_guard[slot] : seen_guard[3];
 }
 
-/* a multiplier in thousandths as a percentage of normal: 1000 is "100%", 1043 is "104.3%" */
+/* a multiplier in thousandths as the bonus compounded so far: 1000 is "0%", 1210 is "+21%", 810 is "-19%" */
 static void pct_text(char* out, uint32_t mult) {
-    if (mult % 10) {
-        snprintf(out, 16, "%u.%u%%", (unsigned)(mult / 10), (unsigned)(mult % 10));
+    const unsigned d = mult >= 1000 ? mult - 1000 : 1000 - mult;
+    const char* sign = mult > 1000 ? "+" : mult < 1000 ? "-" : "";
+    if (d % 10) {
+        snprintf(out, 16, "%s%u.%u%%", sign, d / 10, d % 10);
     } else {
-        snprintf(out, 16, "%u%%", (unsigned)(mult / 10));
+        snprintf(out, 16, "%s%u%%", sign, d / 10);
     }
 }
 
