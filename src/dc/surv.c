@@ -1524,7 +1524,7 @@ static void gd_card_disp( int n, Float x0 )
 	} else gd_box( x0 - 4.0f, y0 - 4.0f, x1 + 4.0f, y1 + 4.0f, 3.3f, edge ) ;
 	gd_box( x0, y0, x1, y1, 3.2f, sel ? 0xf0181008 : 0xe0100c08 ) ;
 	gd_box( x0, y0, x1, y0 + 36.0f, 3.1f, 0xff000000 | ( ok ? rgb : 0x505050 ) ) ;
-	font_col_set( ok ? FONT_WHITE : FONT_GREY ) ;
+	font_col_set( FONT_WHITE ) ;
 	gd_text( cx, y0 + 9.0f, 3.0f, title, 1.0f ) ;
 	if( value[0] ) gd_text( cx, y0 + 74.0f, 3.0f, value, 2.4f ) ;
 	gd_text( cx, y0 + 156.0f, 3.0f, l1, 0.9f ) ;
@@ -1545,9 +1545,9 @@ static void gd_disp( void )
 	int i ;
 
 	font_col_set( FONT_WHITE ) ;
-	gd_text( 320.0f, 44.0f, 3.0f, "CHOOSE A CARD", 1.6f ) ;
+	gd_text( 320.0f, 30.0f, 3.0f, "CHOOSE A CARD", 1.6f ) ;
 	sprintf( buf, "FIGHTS WON %d", pl->surv_win_cnt ) ;
-	gd_text( 320.0f, 72.0f, 3.0f, buf, 1.0f ) ;
+	gd_text( 320.0f, 76.0f, 3.0f, buf, 1.0f ) ;
 	for( i = 0, x = 42.0f ; i < GR_OFFER_SIZE ; i ++, x += 190.0f ) gd_card_disp( i, x ) ;
 	sprintf( buf, "GP %d", pl->gp_point ) ;
 	gd_text( 320.0f, 376.0f, 3.0f, buf, 1.0f ) ;
