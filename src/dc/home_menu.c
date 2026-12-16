@@ -1275,7 +1275,7 @@ void menu_model_set01( void )
 static void menu_model_set02( void )
 {
 	static VEC3 home_sub_pos2[2] = {
-		{ 150.0f, 13.0f, -74.985f }, { 150.0f, 0.0f, -74.985f },
+		{ 150.0f, 8.0f, -74.985f }, { 150.0f, -8.0f, -74.985f },	/* survival's original two: equally far above and below the diamond's centre */
 	} ;
 	PLAYER_WORK *w ;
 	int i ;
@@ -1314,7 +1314,7 @@ static void surv_two_disp( void )
 		font_col_set( Sys->battle_type == i ? FONT_WHITE : FONT_GREY ) ;
 		strcpy( buf, surv_kind_name[i] ) ;
 		font_scale_set( 1.5f ) ;
-		font_print( 320.0f, 138.0f + i * 56.0f, 11.91f, buf ) ;
+		font_print( 320.0f, 162.0f + i * 68.0f, 11.91f, buf ) ;
 		font_scale_set( 1.0f ) ;
 	}
 }
