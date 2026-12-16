@@ -8,6 +8,9 @@
 #include "select.h"
 #include "call.h"
 #include "font.h"
+#ifdef HOST_PORT
+#include "groove_run.h"	/* Groove Endless's cards (port/sys/groove_run.c): each hook below is inert until a run starts */
+#endif
 #ifdef TARGET_DC
 #include "dc.h"
 #endif
@@ -1847,6 +1850,9 @@ static Sint16 recover_hp_calc_s( register PLAYER_WORK *pl )
 			else if( !( ( pl->my_stage_num + 1 ) % 10 ) ) ret_hp += ret_hp / 5 ;
 		}
 	}
+#ifdef HOST_PORT
+	ret_hp = gr_heal( ret_hp, pl->damage_max ) ;	/* Groove Endless's round heal cards */
+#endif
 	return ret_hp ;
 }
 #endif

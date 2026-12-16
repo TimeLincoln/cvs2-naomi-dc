@@ -28,6 +28,7 @@
 #endif
 
 #include "aica.h"
+#include "groove_run.h"
 #include "naomi_host.h"
 #ifdef CVS2_NETPLAY
 #include "net_play.h"
@@ -1453,6 +1454,12 @@ int start_game(void) {
         host_inputs = atoi(getenv("CVS2_INPUTS")) != 0;
     } else {
         host_inputs = getenv("CVS2_FRAMES") == NULL && config_flag("inputs", "on", "off", 0);
+    }
+    /* Groove Endless's cards from the environment (CVS2_GROOVE_CARDS, see groove_run.h): for tests, until the mode has its own menu */
+    gr_log = host_log;
+    if (gr_env_start()) {
+        host_log("groove run: started from CVS2_GROOVE_CARDS (damage x%u, reduction x%u, vitality x%u, guard x%u, heal x%u thousandths)",
+                 gr_mult(GR_DAMAGE), gr_mult(GR_REDUCTION), gr_mult(GR_VITALITY), gr_mult(GR_GUARD), gr_mult(GR_HEAL));
     }
     host_cheats = 0;
     if (getenv("CVS2_FRAMES") == NULL) {

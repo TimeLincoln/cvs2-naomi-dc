@@ -4,6 +4,9 @@
    the fighters, the boxes met, and whether an attack would beat the opponent. */
 #include "player.h"
 #include "pl08_def.h"
+#ifdef HOST_PORT
+#include "groove_run.h"	/* Groove Endless's cards (port/sys/groove_run.c): each hook below is inert until a run starts */
+#endif
 
 extern Sint8 dbg_flag_ck( Sint8 col, Sint8 row ) ;
 extern Sint8 gp_guard_timer[] ;
@@ -2458,6 +2461,9 @@ void kezuri_calc( PLAYER_WORK *at_w, HIT_DATA *atck_ad )
 		} else {
 			dm_buff = 0 ;
 		}
+#ifdef HOST_PORT
+		dm_buff = gr_chip( dm_buff, !at_w->pl_enemy_flag, !at_w->vs_player->pl_enemy_flag ) ;	/* Groove Endless's chip cards */
+#endif
 	}
 }
 
@@ -2517,6 +2523,9 @@ void atck_calc( PLAYER_WORK *w )
 	}
 	if( w->oricom_flag ) dm_buff = dm_buff * 80 / 100 ;
 	if( w->pl_type == PL_VEGA ) dm_buff = dm_buff * 95 / 100 ;
+#ifdef HOST_PORT
+	dm_buff = gr_hit_damage( dm_buff, !w->pl_enemy_flag, !em->pl_enemy_flag, em->dm_dm_cnt ) ;	/* Groove Endless's damage, reduction and combo cards, before the floor below */
+#endif
 	if( dm_buff ){
 		if( dm_buff <= 100 ) dm_buff = 100 ;
 	}
@@ -2803,6 +2812,9 @@ void super_add( PLAYER_WORK *w, Sint16 super_buff )
 	if( Sys->time_over_flag != 0 || w->win_flag != 0 || w->pl_dead_vc != 0 || em->pl_dead_vc != 0 || w->oricom_flag != 0 || Sys->here_busy_flag != 0 ) return ;
 #else
 	if( Sys->game_demo_flag && Sys->time_over_flag && w->win_flag && w->pl_dead_vc && em->pl_dead_vc && w->oricom_flag && Sys->here_busy_flag ) return ;
+#endif
+#ifdef HOST_PORT
+	super_buff = gr_gauge_gain( super_buff, !w->pl_enemy_flag, w->gauge_type ) ;	/* Groove Endless's gauge gain cards */
 #endif
 	if( super_buff > 0 ){
 		switch( w->gauge_type ){

@@ -468,7 +468,13 @@ if(NINTENDO_3DS)
             gxCmdQueueRun gspSubmitGxCommand)    # C3D_FrameEnd's hand-over to GSP (ctr_prof.c)
     endif()
 endif()
+# Groove Endless's cards (port/sys/groove_run.c, checked alone by port/sys/test_groove_run.c): plain C, in every program
+list(APPEND HOST_SOURCES ${PORT}/sys/groove_run.c)
 add_library(cvs2_port OBJECT ${NAOMI_SOURCES} ${HOST_SOURCES})
+add_executable(test_groove_run EXCLUDE_FROM_ALL ${PORT}/sys/groove_run.c ${PORT}/sys/test_groove_run.c)
+target_include_directories(test_groove_run PRIVATE ${PORT}/include)
+target_compile_options(test_groove_run PRIVATE -O2 -Wall)
+target_link_libraries(test_groove_run PRIVATE $<$<NOT:$<BOOL:${WIN32}>>:m>)
 target_include_directories(cvs2_port PRIVATE ${PORT}/include ${PORT}/sys ${PORT}/render ${PORT}/nl ${PORT}/snd)
 # the library routines take the game's own types from its headers
 set_source_files_properties(${PORT}/naomi/nl_am.c ${PORT}/naomi/maple.c ${PORT}/naomi/test_settings.c PROPERTIES INCLUDE_DIRECTORIES ${GAME}/include)

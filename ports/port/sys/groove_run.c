@@ -1,0 +1,530 @@
+/*
+ * groove_run.c  Groove Endless's cards: see groove_run.h. Plain C with no game types. Written for this port.
+ *
+ * Multipliers are thousandths in 32 bits that saturate (a run has no cap on picks); the effect functions work in 64 bits
+ * and clamp to what the game's field holds (a 16-bit vitality, an 8-bit guard).
+ */
+
+#include "groove_run.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+const int gr_value_pct[GR_VALUES] = { 1, 3, 5, 7, 10, 13, 15, 17, 20 };
+
+void (*gr_log)(const char* fmt, ...);
+
+#define MULT_ONE 1000u
+#define MULT_MAX 2000000000u        /* the saturation: two million times */
+#define MULT_MIN 1u                 /* a reduction's factor never reaches zero */
+
+/* the percentage cards' weights: 1 divided by the value, so a card's chance falls as its benefit rises (the first is
+   worth 10000, the last 500) */
+static int value_weight(int i) {
+    return 10000 / gr_value_pct[i];
+}
+
+/* a family's total weight; the "next round" and "front member" cards weigh one family, the "every round" card a fifth */
+static int family_weight(void) {
+    int i, n = 0;
+    for (i = 0; i < GR_VALUES; i++) {
+        n += value_weight(i);
+    }
+    return n;
+}
+
+static struct {
+    int active;
+    uint32_t rng;
+    uint32_t mult[GR_FAMILIES];
+    unsigned ability;
+    int gauge;
+    int gauge_next, gauge_every;
+} run;
+
+static uint32_t rnd(void) {         /* xorshift32 */
+    uint32_t x = run.rng;
+    x ^= x << 13;
+    x ^= x >> 17;
+    x ^= x << 5;
+    run.rng = x != 0 ? x : 0x9e3779b9u;
+    return run.rng;
+}
+
+static uint32_t rnd_below(uint32_t n) {
+    return n != 0 ? rnd() % n : 0;
+}
+
+void gr_run_start(uint32_t seed, int gauge_type, unsigned ability_mask) {
+    int i;
+    memset(&run, 0, sizeof run);
+    run.active = 1;
+    run.rng = seed != 0 ? seed : 0x2545f491u;
+    for (i = 0; i < GR_FAMILIES; i++) {
+        run.mult[i] = MULT_ONE;
+    }
+    run.ability = ability_mask & 0xffffu;
+    run.gauge = gauge_type;
+}
+
+void gr_run_end(void) {
+    memset(&run, 0, sizeof run);
+}
+
+int gr_active(void) {
+    return run.active;
+}
+
+uint32_t gr_mult(int family) {
+    return family >= 0 && family < GR_FAMILIES ? run.mult[family] : MULT_ONE;
+}
+
+unsigned gr_ability_mask(void) {
+    return run.ability;
+}
+
+int gr_gauge(void) {
+    return run.gauge;
+}
+
+int gr_gauge_every(void) {
+    return run.gauge_every;
+}
+
+int gr_gauge_next(void) {
+    return run.gauge_next;
+}
+
+/* ---- eligibility and picks ---- */
+
+static int is_reduction(int family) {
+    return family == GR_REDUCTION || family == GR_CHIP_RED;
+}
+
+int gr_effective(const GR_CARD* c, const GR_CONTEXT* ctx) {
+    switch (c->kind) {
+    case GRK_PERCENT:
+        if (c->a == GR_VITALITY) {
+            return ctx->vit_max < GR_VIT_CEILING;
+        }
+        if (c->a == GR_GUARD) {
+            return ctx->guard_max < GR_GUARD_CEILING;
+        }
+        if (c->a == GR_GAUGE_GAIN) {      /* the S and K gauges fill otherwise, and no gauge has none to gain */
+            return ctx->gauge_type == 0 || ctx->gauge_type == 1 || ctx->gauge_type == 2 || ctx->gauge_type == 4;
+        }
+        return 1;
+    case GRK_GAUGE_NEXT:
+        return !run.gauge_next && !run.gauge_every && ctx->gauge_type >= 0;
+    case GRK_GAUGE_EVERY:
+        return !run.gauge_every && ctx->gauge_type >= 0;
+    case GRK_REVIVE:
+        return ctx->mode == GRM_RATIO && ctx->fallen > 0;
+    case GRK_HEAL_FRONT:
+        return ctx->front_hurt != 0;
+    case GRK_ABILITY:
+        return c->a >= 0 && c->a < GR_ABILITIES && !(run.ability >> c->a & 1u);
+    case GRK_GAUGE:
+        return c->a >= 0 && c->a < GR_GAUGES && c->a != run.gauge;
+    }
+    return 0;
+}
+
+static uint32_t mult_by(uint32_t m, uint32_t thousandths) {
+    uint64_t v = (uint64_t)m * thousandths / MULT_ONE;
+    if (v > MULT_MAX) {
+        v = MULT_MAX;
+    }
+    if (v < MULT_MIN) {
+        v = MULT_MIN;
+    }
+    return (uint32_t)v;
+}
+
+int gr_pick(const GR_CARD* c, const GR_CONTEXT* ctx) {
+    if (!run.active || !gr_effective(c, ctx)) {
+        return 0;
+    }
+    switch (c->kind) {
+    case GRK_PERCENT: {
+        const int pct = gr_value_pct[c->b];
+        run.mult[c->a] = mult_by(run.mult[c->a], (uint32_t)(10 * (is_reduction(c->a) ? 100 - pct : 100 + pct)));
+        break;
+    }
+    case GRK_GAUGE_NEXT:
+        run.gauge_next = 1;
+        break;
+    case GRK_GAUGE_EVERY:
+        run.gauge_every = 1;
+        break;
+    case GRK_ABILITY:
+        run.ability |= 1u << c->a;
+        break;
+    case GRK_GAUGE:
+        run.gauge = c->a;
+        break;
+    case GRK_REVIVE:
+    case GRK_HEAL_FRONT:
+        break;      /* the game's side does these: the team and the vitality are its */
+    }
+    return 1;
+}
+
+/* ---- offers ---- */
+
+static int same_card(const GR_CARD* a, const GR_CARD* b) {
+    return a->kind == b->kind && a->a == b->a && a->b == b->b;
+}
+
+static int in_offer(const GR_OFFER* o, int n, const GR_CARD* c) {
+    int i;
+    for (i = 0; i < n; i++) {
+        if (same_card(&o->card[i], c)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* one card from the main weights: the nine families by their values, the two common special cards, the rare one */
+static GR_CARD main_card(void) {
+    const int fw = family_weight();
+    const int total = GR_FAMILIES * fw + 2 * fw + fw / 5;
+    int r = (int)rnd_below((uint32_t)total), i, f;
+    GR_CARD c = { GRK_PERCENT, 0, 0 };
+    for (f = 0; f < GR_FAMILIES; f++) {
+        if (r < fw) {
+            for (i = 0; i < GR_VALUES; i++) {
+                if (r < value_weight(i)) {
+                    c.a = (int8_t)f;
+                    c.b = (int8_t)i;
+                    return c;
+                }
+                r -= value_weight(i);
+            }
+        }
+        r -= fw;
+    }
+    c.a = c.b = 0;
+    if (r < fw) {
+        c.kind = GRK_GAUGE_NEXT;
+    } else if (r < 2 * fw) {
+        c.kind = GRK_HEAL_FRONT;
+    } else {
+        c.kind = GRK_GAUGE_EVERY;
+    }
+    return c;
+}
+
+/* an ability or a gauge, even one that is owned (it is dealt greyed out): the 16 abilities and 6 gauges alike */
+static GR_CARD ability_card(void) {
+    const int n = (int)rnd_below(GR_ABILITIES + GR_GAUGES);
+    GR_CARD c = { GRK_ABILITY, 0, 0 };
+    if (n < GR_ABILITIES) {
+        c.a = (int8_t)n;
+    } else {
+        c.kind = GRK_GAUGE;
+        c.a = (int8_t)(n - GR_ABILITIES);
+    }
+    return c;
+}
+
+void gr_offer(GR_OFFER* out, const GR_CONTEXT* ctx) {
+    int fixed[GR_OFFER_SIZE] = { 0, 0, 0 };
+    int i, slot, tries;
+    memset(out, 0, sizeof *out);
+    if (!run.active) {
+        return;
+    }
+    /* an offer has an ability or a gauge in one slot about one time in ten, and (a ratio team's) a revive two in ten */
+    if (rnd_below(100) < 10) {
+        slot = (int)rnd_below(GR_OFFER_SIZE);
+        out->card[slot] = ability_card();
+        fixed[slot] = 1;
+    }
+    if (ctx->mode == GRM_RATIO && rnd_below(100) < 20) {
+        for (tries = 0; tries < 8; tries++) {
+            slot = (int)rnd_below(GR_OFFER_SIZE);
+            if (!fixed[slot]) {
+                out->card[slot].kind = GRK_REVIVE;
+                fixed[slot] = 1;
+                break;
+            }
+        }
+    }
+    for (i = 0; i < GR_OFFER_SIZE; i++) {
+        if (fixed[i]) {
+            continue;
+        }
+        for (tries = 0; tries < 64; tries++) {
+            GR_CARD c = main_card();
+            int j, dup = 0;
+            for (j = 0; j < GR_OFFER_SIZE; j++) {
+                if (fixed[j] && same_card(&out->card[j], &c)) {
+                    dup = 1;
+                }
+            }
+            for (j = 0; j < i; j++) {
+                if (!fixed[j] && same_card(&out->card[j], &c)) {
+                    dup = 1;
+                }
+            }
+            if (!dup) {
+                out->card[i] = c;
+                break;
+            }
+        }
+    }
+    (void)in_offer;
+}
+
+int gr_reroll(GR_OFFER* out, const GR_CONTEXT* ctx, int* score) {
+    if (!run.active || *score < GR_REROLL_COST) {
+        return 0;
+    }
+    *score -= GR_REROLL_COST;
+    gr_offer(out, ctx);
+    return 1;
+}
+
+void gr_card_text(const GR_CARD* c, char* out, int size) {
+    static const char* const family[GR_FAMILIES] = {
+        "DAMAGE", "VITALITY", "DAMAGE TAKEN", "GAUGE GAIN", "GUARD", "CHIP DAMAGE", "CHIP TAKEN", "COMBO HITS", "ROUND HEAL",
+    };
+    static const char* const ability[GR_ABILITIES] = {
+        "BLOCKING", "JUST DEFEND", "CHAIN COMBO", "AIR CHAIN", "SUPER CANCEL", "CANCEL ANY MOVE", "DASH", "RUN", "ROLL",
+        "DODGE", "COUNTER ATTACK", "COUNTER MOVE", "AIR GUARD", "SMALL JUMP", "LATE GET UP", "TACTICAL RECOVERY",
+    };
+    static const char* const gauge[GR_GAUGES] = { "C", "A", "P", "S", "N", "K" };
+    switch (c->kind) {
+    case GRK_PERCENT:
+        snprintf(out, (size_t)size, "%s %s%d%%", family[c->a], c->a == GR_REDUCTION || c->a == GR_CHIP_RED ? "-" : "+",
+                 gr_value_pct[c->b]);
+        break;
+    case GRK_GAUGE_NEXT:
+        snprintf(out, (size_t)size, "FULL GAUGE NEXT ROUND");
+        break;
+    case GRK_GAUGE_EVERY:
+        snprintf(out, (size_t)size, "FULL GAUGE EVERY ROUND");
+        break;
+    case GRK_REVIVE:
+        snprintf(out, (size_t)size, "REVIVE TEAM");
+        break;
+    case GRK_HEAL_FRONT:
+        snprintf(out, (size_t)size, "HEAL FRONT MEMBER");
+        break;
+    case GRK_ABILITY:
+        snprintf(out, (size_t)size, "%s", c->a >= 0 && c->a < GR_ABILITIES ? ability[c->a] : "?");
+        break;
+    case GRK_GAUGE:
+        snprintf(out, (size_t)size, "%s GAUGE", c->a >= 0 && c->a < GR_GAUGES ? gauge[c->a] : "?");
+        break;
+    default:
+        snprintf(out, (size_t)size, "?");
+        break;
+    }
+}
+
+/* ---- what the fight code asks ---- */
+
+static int clamp_int(int64_t v, int lo, int hi) {
+    return v < lo ? lo : v > hi ? hi : (int)v;
+}
+
+static int scaled(int v, uint32_t mult, int hi) {
+    return clamp_int((int64_t)v * mult / MULT_ONE, 0, hi);
+}
+
+static void note(const char* what, int from, int to) {
+    /* a few lines for each kind of effect, for the log */
+    static const char* seen[16];
+    static int count[16];
+    int k;
+    if (gr_log == NULL || from == to) {
+        return;
+    }
+    for (k = 0; k < 15 && seen[k] != NULL && seen[k] != what; k++) {
+    }
+    if (seen[k] == NULL) {
+        seen[k] = what;
+    }
+    if (count[k] < 6) {
+        count[k]++;
+        gr_log("groove run: %s %d -> %d", what, from, to);
+    }
+}
+
+#define INT_TOP 0x7fffffff
+
+int gr_hit_damage(int dm, int attacker_player, int defender_player, int combo_hit) {
+    int out = dm;
+    if (!run.active || dm <= 0) {
+        return dm;
+    }
+    if (attacker_player) {
+        out = scaled(out, run.mult[GR_DAMAGE], INT_TOP);
+        if (combo_hit >= 2) {
+            out = scaled(out, run.mult[GR_COMBO], INT_TOP);
+        }
+    }
+    if (defender_player) {
+        out = scaled(out, run.mult[GR_REDUCTION], INT_TOP);
+    }
+    note("hit damage", dm, out);
+    return out;
+}
+
+int gr_chip(int dm, int attacker_player, int defender_player) {
+    int out = dm;
+    if (!run.active || dm <= 0) {
+        return dm;
+    }
+    if (attacker_player) {
+        out = scaled(out, run.mult[GR_CHIP], INT_TOP);
+    }
+    if (defender_player) {
+        out = scaled(out, run.mult[GR_CHIP_RED], INT_TOP);
+    }
+    if (out < 100) {
+        out = 100;      /* the game's own floor for a chip hit */
+    }
+    note("chip damage", dm, out);
+    return out;
+}
+
+int gr_vitality(int vit_max) {
+    int out;
+    if (!run.active) {
+        return vit_max;
+    }
+    out = scaled(vit_max, run.mult[GR_VITALITY], GR_VIT_CEILING);
+    note("vitality maximum", vit_max, out);
+    return out;
+}
+
+int gr_guard(int guard_max) {
+    int out;
+    if (!run.active) {
+        return guard_max;
+    }
+    out = scaled(guard_max, run.mult[GR_GUARD], GR_GUARD_CEILING);
+    note("guard maximum", guard_max, out);
+    return out;
+}
+
+int gr_gauge_gain(int gain, int attacker_player, int gauge_type) {
+    int out;
+    if (!run.active || !attacker_player || gain <= 0) {
+        return gain;
+    }
+    if (gauge_type != 0 && gauge_type != 1 && gauge_type != 2 && gauge_type != 4) {
+        return gain;
+    }
+    out = scaled(gain, run.mult[GR_GAUGE_GAIN], 32767);
+    note("gauge gain", gain, out);
+    return out;
+}
+
+int gr_heal(int heal, int damage_max) {
+    int out;
+    if (!run.active || heal <= 0) {
+        return heal;
+    }
+    out = scaled(heal, run.mult[GR_HEAL], damage_max);
+    if (out < heal) {
+        out = heal < damage_max ? heal : damage_max;
+    }
+    note("round heal", heal, out);
+    return out;
+}
+
+int gr_gauge_fill_now(void) {
+    if (!run.active) {
+        return 0;
+    }
+    if (run.gauge_every) {
+        note("full gauge at the round's start (every round)", 0, 1);
+        return 1;
+    }
+    if (run.gauge_next) {
+        run.gauge_next = 0;
+        note("full gauge at the round's start (next round)", 0, 1);
+        return 1;
+    }
+    return 0;
+}
+
+/* ---- a run from the environment ---- */
+
+int gr_env_start(void) {
+    static const char* const family_name[GR_FAMILIES] = {
+        "damage", "vitality", "reduction", "gain", "guard", "chip", "chipred", "combo", "heal",
+    };
+    const char* cards = getenv("CVS2_GROOVE_CARDS");
+    const char* seed = getenv("CVS2_GROOVE_SEED");
+    GR_CONTEXT ctx = { GRM_RATIO, 0, 0, 0, 0, 1 };
+    const char* p;
+    if (cards == NULL) {
+        return 0;
+    }
+    gr_run_start(seed != NULL ? (uint32_t)strtoul(seed, NULL, 10) : 1u, -1, 0);
+    for (p = cards; *p != 0;) {
+        char name[24];
+        int value = 0;
+        size_t len = strcspn(p, ",");
+        GR_CARD c = { GRK_PERCENT, 0, 0 };
+        int f, i, ok = 0;
+        snprintf(name, sizeof name, "%.*s", (int)(len < sizeof name ? len : sizeof name - 1), p);
+        {
+            char* colon = strchr(name, ':');
+            if (colon != NULL) {
+                value = atoi(colon + 1);
+                *colon = 0;
+            }
+        }
+        for (f = 0; f < GR_FAMILIES; f++) {
+            if (strcmp(name, family_name[f]) == 0) {
+                for (i = 0; i < GR_VALUES; i++) {
+                    if (gr_value_pct[i] == value) {
+                        c.a = (int8_t)f;
+                        c.b = (int8_t)i;
+                        ok = 1;
+                    }
+                }
+            }
+        }
+        if (strcmp(name, "gauge_next") == 0) {
+            c.kind = GRK_GAUGE_NEXT;
+            ok = 1;
+        } else if (strcmp(name, "gauge_every") == 0) {
+            c.kind = GRK_GAUGE_EVERY;
+            ok = 1;
+        } else if (strcmp(name, "ability") == 0 && value >= 0 && value < GR_ABILITIES) {
+            c.kind = GRK_ABILITY;
+            c.a = (int8_t)value;
+            ok = 1;
+        } else if (strcmp(name, "gauge") == 0 && value >= 0 && value < GR_GAUGES) {
+            c.kind = GRK_GAUGE;
+            c.a = (int8_t)value;
+            ok = 1;
+        }
+        if (ok) {
+            /* the context lets every card through: a test picks what it names */
+            ctx.gauge_type = run.gauge >= 0 ? run.gauge : 0;
+            ctx.vit_max = 0;
+            ctx.guard_max = 0;
+            gr_pick(&c, &ctx);
+            if (c.kind == GRK_GAUGE) {
+                ctx.gauge_type = run.gauge;
+            }
+        } else if (gr_log != NULL) {
+            gr_log("groove run: CVS2_GROOVE_CARDS: '%s' is not a card", name);
+        }
+        p += len;
+        if (*p == ',') {
+            p++;
+        }
+    }
+    return 1;
+}
