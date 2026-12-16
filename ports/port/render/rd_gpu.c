@@ -119,7 +119,7 @@ static int want_hud, hud_mode;
 static SDL_GPUTexture* out_tex;
 static SDL_GPUShader *full_vs, *resolve_ps;
 static SDL_GPUGraphicsPipeline* resolve_pipe;
-static SDL_GPUShader *retro_vs, *retro_ps;     /* the retro filters: Vulkan's shaders only so far */
+static SDL_GPUShader *retro_vs, *retro_ps;     /* the retro filters */
 static SDL_GPUGraphicsPipeline* retro_pipe;
 static SDL_GPUTexture* retro_tex;
 static int retro_w, retro_h, retro_shown;
@@ -710,6 +710,11 @@ bool rd_gpu_init(SDL_GPUDevice* device) {
                          : shader(rd_gpu_ps_dxbc, sizeof rd_gpu_ps_dxbc, f, "ps_main", frag, BINDINGS, 2);
         full_vs = shader(rd_gpu_full_vs_dxbc, sizeof rd_gpu_full_vs_dxbc, f, "vs_full", vtx, 0, 0);
         resolve_ps = shader(rd_gpu_resolve_ps_dxbc, sizeof rd_gpu_resolve_ps_dxbc, f, "ps_resolve", frag, 1, 1);
+        /* not yet shown to make the right picture on Direct3D 12 (the DXBC is vkd3d's, built on Linux): CVS2_RETRO_DX=1 */
+        if (getenv("CVS2_RETRO_DX") != NULL && atoi(getenv("CVS2_RETRO_DX")) != 0) {
+            retro_vs = shader(rd_gpu_full_vs_dxbc, sizeof rd_gpu_full_vs_dxbc, f, "vs_full", vtx, 0, 0);
+            retro_ps = shader(rd_retro_ps_dxbc, sizeof rd_retro_ps_dxbc, f, "ps_retro", frag, 1, 1);
+        }
         if (count_on) {
             most_cp = compute(rd_gpu_most_dxbc, sizeof rd_gpu_most_dxbc, f, "cs_most", 1, 0, 1, 16, 16);
             draws_cp = compute(rd_gpu_draws_dxbc, sizeof rd_gpu_draws_dxbc, f, "cs_draws", 0, 1, 2, 64, 1);
