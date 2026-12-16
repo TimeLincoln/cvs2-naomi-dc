@@ -1559,7 +1559,7 @@ static void gd_disp( void )
 		font_col_set( FONT_RED ) ;
 		gd_text( 320.0f, 404.0f, 3.0f, "NOT ENOUGH GP TO REROLL", 1.0f ) ;
 	} else {
-		sprintf( buf, "A  PICK     B  SKIP     X  REROLL  -%d GP", GR_REROLL_COST ) ;
+		sprintf( buf, "A  PICK     B  SKIP     X  REROLL  -%d GP", GR_REROLL_COST / 1000 ) ;
 		gd_text( 320.0f, 404.0f, 3.0f, buf, 1.0f ) ;
 	}
 	font_col_set( FONT_WHITE ) ;

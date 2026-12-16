@@ -218,15 +218,15 @@ static void effects(void) {
 static void reroll_and_determinism(void) {
     GR_CONTEXT c = ctx(GRM_RATIO, 0);
     GR_OFFER a, b, o;
-    int score = 499, i;
+    int score = 499999, i;
     gr_run_start(77, 0, 0);
-    CHECK(gr_reroll(&o, &c, &score) == 0 && score == 499, "a score of 499 can't reroll");
-    score = 500;
-    CHECK(gr_reroll(&o, &c, &score) == 1 && score == 0, "500 buys a reroll, leaving 0");
-    score = 1250;
+    CHECK(gr_reroll(&o, &c, &score) == 0 && score == 499999, "a score of 499999 can't reroll");
+    score = 500000;
+    CHECK(gr_reroll(&o, &c, &score) == 1 && score == 0, "500000 buys a reroll, leaving 0");
+    score = 1250000;
     gr_reroll(&o, &c, &score);
     gr_reroll(&o, &c, &score);
-    CHECK(score == 250, "two rerolls from 1250 leave 250 (%d)", score);
+    CHECK(score == 250000, "two rerolls from 1250000 leave 250000 (%d)", score);
     gr_run_start(31337, 0, 0);
     gr_offer(&a, &c);
     gr_run_start(31337, 0, 0);

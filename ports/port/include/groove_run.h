@@ -58,7 +58,8 @@ typedef struct {
 } GR_CONTEXT;
 
 #define GR_OFFER_SIZE 3
-#define GR_REROLL_COST 500          /* ranked score a reroll costs; the score must be at least this */
+#define GR_REROLL_COST 500000       /* the stored score a reroll costs, and the least it must be: the game shows its GP in
+                                       thousands (854.633), so this is the 500 GP of the design */
 #define GR_VIT_CEILING 32767        /* the game's 16-bit vitality */
 #define GR_GUARD_CEILING 127        /* the game's 8-bit guard */
 #define GR_ABILITIES 16
