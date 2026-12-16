@@ -258,8 +258,8 @@ static void changes(void) {
     CHECK(gr_card_change(&dmg, &c, now, then) == 1 && strcmp(now, "NOW 100%") == 0 && strcmp(then, "NEW 110%") == 0,
           "damage +10 from 100%%: %s, %s", now, then);
     CHECK(gr_card_change(&red, &c, now, then) == 1 && strcmp(then, "NEW 90%") == 0, "reduction -10: %s", then);
-    CHECK(gr_card_change(&vit, &c, now, then) == 1 && strcmp(now, "NOW 14400") == 0 && strcmp(then, "NEW 15840") == 0,
-          "vitality +10 of 14400: %s, %s", now, then);
+    CHECK(gr_card_change(&vit, &c, now, then) == 1 && strcmp(now, "NOW 100%") == 0 && strcmp(then, "NEW 110%") == 0,
+          "vitality +10: %s, %s", now, then);
     CHECK(gr_card_change(&heal, &c, now, then) == 0 && now[0] == 0, "the other kinds have no change");
     gr_pick(&dmg, &c);
     gr_card_change(&dmg, &c, now, then);

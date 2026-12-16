@@ -1422,12 +1422,13 @@ static int gd_front_slot( PLAYER_WORK *pl )
 static void gd_context_set( void )
 {
 	PLAYER_WORK *pl = gd_player() ;
-	int i, s ;
+	int i, s, slot ;
 
 	gd_ctx.mode = surv_team ? GRM_RATIO : Sys->battle_type ? GRM_ENDLESS : GRM_ALL ;
 	gd_ctx.gauge_type = pl->gauge_type >= 0 && pl->gauge_type < 6 ? pl->gauge_type : -1 ;
-	gd_ctx.vit_max = pl->damage_max ;
-	gd_ctx.guard_max = pl->guard_max ;
+	slot = surv_team ? gd_front_slot( pl ) : -1 ;
+	gd_ctx.vit_max = gr_seen_vit( slot ) > 0 ? gr_seen_vit( slot ) : pl->damage_max ;	/* the fight's, as the fighter is cleared by now */
+	gd_ctx.guard_max = gr_seen_guard( slot ) > 0 ? gr_seen_guard( slot ) : pl->guard_max ;
 	gd_ctx.fallen = 0 ;
 	gd_ctx.front_hurt = 0 ;
 	gd_ctx.abilities = 0 ;	/* the ability and gauge cards are not applied yet, so they are not dealt */

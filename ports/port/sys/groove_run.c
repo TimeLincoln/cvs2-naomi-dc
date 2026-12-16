@@ -389,6 +389,30 @@ void gr_card_face(const GR_CARD* c, char* title, char* value, char* line1, char*
     }
 }
 
+static int seen_vit[4], seen_guard[4];      /* by team slot; [3] is the last of any */
+
+void gr_note_vit(int slot, int vit_max) {
+    seen_vit[3] = vit_max;
+    if (slot >= 0 && slot < 3) {
+        seen_vit[slot] = vit_max;
+    }
+}
+
+void gr_note_guard(int slot, int guard_max) {
+    seen_guard[3] = guard_max;
+    if (slot >= 0 && slot < 3) {
+        seen_guard[slot] = guard_max;
+    }
+}
+
+int gr_seen_vit(int slot) {
+    return slot >= 0 && slot < 3 && seen_vit[slot] > 0 ? seen_vit[slot] : seen_vit[3];
+}
+
+int gr_seen_guard(int slot) {
+    return slot >= 0 && slot < 3 && seen_guard[slot] > 0 ? seen_guard[slot] : seen_guard[3];
+}
+
 /* a multiplier in thousandths as a percentage of normal: 1000 is "100%", 1043 is "104.3%" */
 static void pct_text(char* out, uint32_t mult) {
     if (mult % 10) {
@@ -400,26 +424,13 @@ static void pct_text(char* out, uint32_t mult) {
 
 int gr_card_change(const GR_CARD* c, const GR_CONTEXT* ctx, char* now, char* then) {
     char a[16], b[16];
+    (void)ctx;
     int pct;
     now[0] = then[0] = 0;
     if (c->kind != GRK_PERCENT || c->a < 0 || c->a >= GR_FAMILIES || c->b < 0 || c->b >= GR_VALUES) {
         return 0;
     }
     pct = gr_value_pct[c->b];
-    if (c->a == GR_VITALITY || c->a == GR_GUARD) {
-        const int ceiling = c->a == GR_VITALITY ? GR_VIT_CEILING : GR_GUARD_CEILING;
-        const int cur = c->a == GR_VITALITY ? ctx->vit_max : ctx->guard_max;
-        int64_t next = (int64_t)cur * (100 + pct) / 100;
-        if (next > ceiling) {
-            next = ceiling;
-        }
-        if (next < cur) {
-            next = cur;
-        }
-        snprintf(now, GR_FACE_LEN, "NOW %d", cur);
-        snprintf(then, GR_FACE_LEN, "NEW %d", (int)next);
-        return 1;
-    }
     pct_text(a, run.mult[c->a]);
     pct_text(b, mult_by(run.mult[c->a], (uint32_t)(10 * (is_reduction(c->a) ? 100 - pct : 100 + pct))));
     snprintf(now, GR_FACE_LEN, "NOW %s", a);

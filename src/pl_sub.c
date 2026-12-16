@@ -888,6 +888,7 @@ void pl_type_set( PLAYER_WORK *w )
 	}
 #ifdef HOST_PORT
 	if( w->pl_enemy_flag == 0 ) w->damage_max = gr_vitality( w->damage_max ) ;	/* Groove Endless's vitality cards: the bar shows the same size */
+	if( w->pl_enemy_flag == 0 ) gr_note_vit( w->team_no >= 0 && w->team_no < 3 ? w->team_order[w->team_no] : -1, w->damage_max ) ;	/* the draft's offer reads the size from here: the fight clears the fighter */
 #endif
 	w->pinch_vital = w->damage_max * 30 / 100 ;
 	if( Sys->game_status == PLAY_DEMO ) w->damage_new = w->pinch_vital ;
