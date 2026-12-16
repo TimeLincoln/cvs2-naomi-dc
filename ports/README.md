@@ -187,7 +187,7 @@ the arcade's settings and book-keeping as `eeprom.bin` and `backup.bin`. The US 
 
 This is the PC build for Linux, for a Steam Machine or any x86-64 system with 32-bit libraries. It's built as `i686`
 like on Windows. `sh tools/linux/build.sh VERSION OUTDIR` builds the release in `tools/linux/Dockerfile`'s image and
-writes `cvs2-linux-VERSION.tar.gz`: the Windows zip's files, with `CvS2-VERSION-i686.AppImage` as the program. Run
+writes `cvs2-linux-VERSION.tar.gz`: the Windows zip's files, with `CvS2-i686.AppImage` as the program. Run
 from an AppImage, the game keeps its data, `cvs2.cfg` and saves in the AppImage's folder. The package also has
 `cvs2-relay`, the netplay relay as one static 64-bit file (`tools/linux/relay.sh VERSION OUTDIR` builds it alone).
 

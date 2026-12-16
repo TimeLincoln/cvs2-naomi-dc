@@ -405,7 +405,7 @@ These sit beside the executable:
 
 ## Linux and a Steam Machine
 
-The Linux build is one file, `CvS2-VERSION-i686.AppImage`. It's a 32-bit program, so it needs the system's 32-bit C
+The Linux build is one file, `CvS2-i686.AppImage`. It's a 32-bit program, so it needs the system's 32-bit C
 library, FUSE, and the 32-bit Vulkan driver (or the OpenGL one, for GL). SteamOS and Steam install them. Unpack it in
 a folder you can write to, like your home folder. The game data, `cvs2.cfg` and the saves all go beside the AppImage.
 

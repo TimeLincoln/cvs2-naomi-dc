@@ -24,6 +24,7 @@
 #include <windows.h>
 #else
 #include <fcntl.h>
+#include <limits.h>
 #include <sys/stat.h>
 #include <sys/vfs.h>
 #include <unistd.h>
@@ -527,10 +528,10 @@ static char folder[1024];       /* its folder, with its slash */
 static int find_folder(void) {
     const char* a = getenv("APPIMAGE");
     const char* d = getenv("APPDIR");
-    char self[1024], dir[1024], *slash;
+    char self[PATH_MAX], dir[PATH_MAX], real[PATH_MAX], *slash;
     struct statfs fs;
     ssize_t k;
-    if (a == NULL || a[0] != '/' || strlen(a) >= sizeof image || d == NULL || realpath(d, dir) == NULL ||
+    if (a == NULL || a[0] != '/' || d == NULL || realpath(d, dir) == NULL ||
         (k = readlink("/proc/self/exe", self, sizeof self - 1)) <= 0 || statfs(dir, &fs) != 0 ||
         (unsigned long)fs.f_type != FUSE_MAGIC) {
         return 0;
@@ -539,8 +540,11 @@ static int find_folder(void) {
     if (strncmp(self, dir, strlen(dir)) != 0 || self[strlen(dir)] != '/') {
         return 0;
     }
-    snprintf(image, sizeof image, "%s", a);
-    snprintf(folder, sizeof folder, "%s", a);
+    if (realpath(a, real) == NULL || strlen(real) >= sizeof image) {
+        return 0;   /* the file itself, not a link to it: an update writes over the file */
+    }
+    snprintf(image, sizeof image, "%s", real);
+    snprintf(folder, sizeof folder, "%s", real);
     slash = strrchr(folder, '/');
     slash[1] = 0;
     return 1;
@@ -550,7 +554,46 @@ static int writable(void) {
     return find_folder() && access(folder, W_OK) == 0 && access(image, W_OK) == 0;
 }
 
+#define PLAIN_NAME "CvS2-i686.AppImage"
+
+/* the name packages gave the AppImage up to 0.9.8: CvS2-0.9.8-i686.AppImage */
+static int versioned(const char* s) {
+    size_t n = strlen(s), i;
+    if (n <= 5 + 14 || strncmp(s, "CvS2-", 5) != 0 || strcmp(s + n - 14, "-i686.AppImage") != 0) {
+        return 0;
+    }
+    for (i = 5; i < n - 14; i++) {
+        if (!((s[i] >= '0' && s[i] <= '9') || s[i] == '.')) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/* an AppImage still named with a version, which an update made wrong: renamed CvS2-i686.AppImage, with a link at
+   the old name so shortcuts to it still work. Where a link can't be made (FAT, exFAT) the name stays */
 void update_tidy(void) {
+    char plain[sizeof image];
+    const char* name;
+    struct stat st;
+    if (!find_folder()) {
+        return;
+    }
+    name = image + strlen(folder);
+    if (!versioned(name) || snprintf(plain, sizeof plain, "%s" PLAIN_NAME, folder) >= (int)sizeof plain ||
+        lstat(plain, &st) == 0) {
+        return;
+    }
+    if (rename(image, plain) != 0) {
+        return;
+    }
+    if (symlink(PLAIN_NAME, image) != 0) {
+        rename(plain, image);
+        host_log("update: %s keeps its name (no link can be made here)", name);
+        return;
+    }
+    host_log("update: %s is now " PLAIN_NAME ", with a link at its old name", name);
+    snprintf(image, sizeof image, "%s", plain);
 }
 
 static const char* package_name(const char* v, char* out, size_t size) {
