@@ -808,6 +808,7 @@ static const uint32_t page_accents[PAGES] = {
     LOOK_STATES,
 };
 static int tab_left[PAGES], tab_right[PAGES];     /* where each tab was drawn, for the mouse */
+static int tabs_next;                             /* and the arrow after them; the one before is at the screen's left */
 static int news_left = -1, news_right;            /* the news of a release, at the right of line 1, when drawn */
 
 static int nudge(int line) {
@@ -1324,11 +1325,15 @@ void menu_draw(uint32_t* frame, int w, int h) {
         draw_box();
         return;
     }
-    for (p = 0, x = LEFT; p < PAGES; p++) {
+    /* an arrow each side of the tabs: the one before, the one after */
+    menu_text(frame, w, h, LEFT - CW - 10, TOP, "<", LOOK_PICK, SCALE);
+    for (p = 0, x = LEFT + 8; p < PAGES; p++) {
         tab_left[p] = x - 6;
         tab_right[p] = look_tab(frame, w, h, x, TOP, page_names[p], page_accents[p], p == page);
         x = tab_right[p] + 18;
     }
+    tabs_next = x - 8;
+    menu_text(frame, w, h, tabs_next, TOP, ">", LOOK_PICK, SCALE);
     draw_news();
 #ifdef CVS2_NETPLAY
     if (page == PAGE_NETPLAY) {
@@ -1662,6 +1667,10 @@ static void mouse(SDL_Event* e) {
         if (click == SDL_BUTTON_LEFT) {
             update_now(1);
         }
+        return;
+    }
+    if (click == SDL_BUTTON_LEFT && line == 0 && (x < LEFT - 4 || (x >= tabs_next - 6 && x < tabs_next + CW + 4))) {
+        turn_page(x < LEFT - 4 ? -1 : 1);
         return;
     }
     for (p = 0; p < PAGES; p++) {
