@@ -4,6 +4,32 @@
 > byte-matching source: [gibletto/cvs2-naomi-dc](https://github.com/gibletto/cvs2-naomi-dc). The additions are this fork's own, not the original
 > project's.
 
+## What this fork adds
+
+In the ports (PC and Linux unless noted):
+
+- **Netplay lobby.** Both players wait in a lobby: the joining player readies up, and the host chooses the game version,
+  rollback or delay-based, and unlock all, then starts. The pad works there too.
+- **Rollback's saved state includes the Dreamcast's menus, character selects and matches.**
+- **Cheats tab:** infinite vitality, gauge and time, each switchable per player. Always off in netplay.
+- **Video filters:** retro filters on a VIDEO tab, run by the GPU under Vulkan and OpenGL. On Windows the GPU renderer
+  is Vulkan only, with OpenGL where there is no Vulkan driver.
+- **Training overlays:** hitboxes, a frame data readout with a frame bar, and an input history.
+- **Save states:** ten slots with a picture each, on a STATES tab, with quick keys (F5 save, F8 load, F6/F7 slot). They
+  load in a later run. Not in netplay.
+- **EARLY FRAME** (off by default): a press while the game waits for its next frame shows that frame at once.
+- **Dreamcast survival:** a ratio match row with its own ranking table, the whole team's names in the ranking, and an
+  order select that skips fallen fighters.
+- **Game select:** pick the arcade or the Dreamcast version from F1, for the next restart.
+- **Controller select:** choose each player's controller on the CONTROLS tab.
+- **Menus:** Start and Back together open the menu from a pad, and a tab taller than the screen scrolls.
+- **PSP:** the options have tabs (SETTINGS, GAME, CHEATS, OVERLAYS), opened with SELECT+START.
+- Smaller fixes: the ratio bars on the VS screen use the select screen's colours, the VMU save screen's block count sits
+  on the right line in the English patch, and the ports build with GCC 16.
+
+The 3DS, PSP and MiSTer builds carry the changes that aren't PC-only, but those haven't all been tried on the hardware.
+Netplay between this fork and the original project's builds doesn't work.
+
 **AI Disclosure**:
 Yes, this used Claude.
 The names in here are Capcom's wherever they could be found, so blame them for `pl0c.c` and `pshl27_`. The US PS2
