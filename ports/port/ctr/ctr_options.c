@@ -1,6 +1,6 @@
 /*
  * ctr_options.c  The bottom screen while the game runs: the options' buttons, drawn when something changes, and the
- * screens they open (the version chooser, the controls); the arcade's test and service buttons
+ * screens they open (the version chooser, the controls); the arcade's test and service buttons and its free play
  */
 
 #include <stdio.h>
@@ -21,7 +21,7 @@
 volatile int ctr_bottom_lost;
 
 enum { BUTTON_W = 116, BUTTON_H = 29, LEFT_X = 28, RIGHT_X = 176 };
-enum { B_SCALE, B_VERSION, B_WIDE, B_CONTROLS, B_TEST, B_SERVICE, B_NET, BUTTONS };
+enum { B_SCALE, B_VERSION, B_WIDE, B_CONTROLS, B_TEST, B_SERVICE, B_FREEPLAY, B_NET, BUTTONS };
 
 static int shown;           /* the screen is ours: drawn once, and again only when it changes */
 static int pressed = -1;    /* the button under a touch held */
@@ -65,7 +65,7 @@ static int visible(int b) {
     if (b == B_NET) {
         return net_built();
     }
-    return b == B_WIDE ? wide >= 0 : (b != B_CONTROLS && b != B_TEST && b != B_SERVICE) || arcade();
+    return b == B_WIDE ? wide >= 0 : (b != B_CONTROLS && b != B_TEST && b != B_SERVICE && b != B_FREEPLAY) || arcade();
 }
 
 /* netplay: the session's line, in a band of its own */
@@ -126,8 +126,9 @@ static void draw_back(u16* fb) {
 }
 
 static void draw_button(u16* fb, int b, int down) {
-    static const char* const label[BUTTONS] = { NULL, "SWITCH", NULL, "CONTROLS", "TEST", "SERVICE", NULL };
+    static const char* const label[BUTTONS] = { NULL, "SWITCH", NULL, "CONTROLS", "TEST", "SERVICE", NULL, NULL };
     const char* s = b == B_SCALE ? (stretch ? "STRETCH" : "NATIVE") : b == B_WIDE ? (wide ? "HI RES" : "LO RES")
+                    : b == B_FREEPLAY ? (host_freeplay ? "FREE PLAY" : "COINS")
                     : b == B_NET ? (netplay() ? "LEAVE" : "NETPLAY") : label[b];
     int y, x = place(b, &y);
     /* player 1's red diamond on the left, player 2's blue on the right */
@@ -446,6 +447,10 @@ int ctr_options_input(void) {
             ctr_audio_idle();
             controls();
             wait_release();
+            break;
+        case B_FREEPLAY:    /* at once, as F1's on the PC */
+            host_set_freeplay(!host_freeplay);
+            config_set("freeplay", host_freeplay ? "on" : "off");
             break;
         case B_NET:
             act = netplay() ? OPT_LEAVE : OPT_NET;
