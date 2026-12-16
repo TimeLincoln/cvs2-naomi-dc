@@ -182,7 +182,7 @@ Sint8 surv_groove ;
 Sint8 surv_step ;	/* 0 in the menu of two, 1 in the menu of three */
 #define SURV_BAR_TWO	9	/* a bar's type (id 5's, else 0) in the menu of two, and */
 #define SURV_BAR_THREE	8	/* in the menu of three: it slides out once its step is over */
-const char *const surv_kind_name[2] = { "SURVIVAL", "GROOVE SURVIVAL" } ;
+const char *const surv_kind_name[2] = { "SURVIVAL", "EX SURVIVAL" } ;
 static Sint16 surv_age ;	/* the frames since the menu of two opened */
 static void menu_model_set02( void ) ;
 static void surv_two_disp( void ) ;
@@ -1300,22 +1300,45 @@ static void menu_model_set02( void )
 	}
 }
 
-/* the two names, on their bars: white on the one chosen, grey on the other */
+/* the two names, on their bars: the baked word SURVIVAL (a rectangle of the menu's labels texture, which the models draw
+   from this slot), with EX in front of the second; bright on the one chosen, dim on the other */
+#define SURV_LABEL_SLOT	2192	/* the menu scene's first texture (scene offset 2192): the tile and option labels, 256 x 256 */
 static void surv_two_disp( void )
 {
+	NLsprarg spr ;
 	Sint8 i ;
-	char buf[24] ;
+	char buf[8] ;
 
 	if( surv_age < 40 ){	/* the bars slide in first */
 		surv_age ++ ;
 		if( surv_age < 32 ) return ;
 	}
+	memset( &spr, 0, sizeof spr ) ;
 	for( i = 0 ; i < 2 ; i ++ ){
-		font_col_set( Sys->battle_type == i ? FONT_WHITE : FONT_GREY ) ;
-		strcpy( buf, surv_kind_name[i] ) ;
-		font_scale_set( 1.5f ) ;
-		font_print( 320.0f, 162.0f + i * 68.0f, 11.91f, buf ) ;
-		font_scale_set( 1.0f ) ;
+		/* the word's rectangle in the texture, in pixels: x 104 to 196, y 202 to 221 */
+		spr.sprno = SURV_LABEL_SLOT ;
+		spr.u0 = 104.0f / 256.0f ;
+		spr.u1 = 196.0f / 256.0f ;
+		spr.v0 = 202.0f / 256.0f ;
+		spr.v1 = 221.0f / 256.0f ;
+		spr.zm_x = 1.3f * ( 196.0f - 104.0f ) / 256.0f ;
+		spr.zm_y = 1.3f * ( 221.0f - 202.0f ) / 256.0f ;
+		spr.x = 400.0f ;
+		spr.y = 163.0f + i * 68.0f ;
+		spr.z = 11.91f ;
+		spr.trnsl = 1.0f ;
+		spr.listType = -1 ;
+		spr.attr = NLSPR_DISP_LT | NLSPR_BILINEAR | ( Sys->battle_type == i ? 0 : 0x20000 ) ;
+		spr.base_color = Sys->battle_type == i ? 0 : ( Sint32 )0xff808080 ;
+		spr.offset_color = 0 ;
+		nlSprPut( &spr ) ;
+		if( i == 1 ){	/* EX, in the help font for now */
+			font_col_set( Sys->battle_type == i ? FONT_WHITE : FONT_GREY ) ;
+			strcpy( buf, "EX" ) ;
+			font_scale_set( 1.5f ) ;
+			font_print( 340.0f, 164.0f + i * 68.0f, 11.91f, buf ) ;
+			font_scale_set( 1.0f ) ;
+		}
 	}
 }
 #endif
