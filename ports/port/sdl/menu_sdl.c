@@ -273,6 +273,10 @@ static void change_picture(int way) {
     if (renderer_kind() != RENDERER_SOFT) {
         now = gpu_picture();
         now = now < 0 ? 0 : (now + way + GPU_PICTURES) % GPU_PICTURES;
+        /* with a filter on, the picture is 1280 by 960 at least: the arcade's 1x is no choice */
+        for (i = 0; i < GPU_PICTURES && pf_active(filter_get()) && strcmp(gpu_pictures[now].resolution, "1") == 0; i++) {
+            now = (now + way + GPU_PICTURES) % GPU_PICTURES;
+        }
         config_set("resolution", gpu_pictures[now].resolution);
         config_set("aa", gpu_pictures[now].aa);
         view_settings();
