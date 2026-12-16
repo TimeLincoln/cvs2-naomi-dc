@@ -57,6 +57,8 @@ typedef struct {
     int abilities;      /* 1 when the game side applies the ability and gauge cards; 0, and they are not dealt */
     unsigned owned;     /* the abilities the groove itself has, a bit each (ed_ability's order) */
     int ability_due;    /* 1: one slot is surely an ability or a gauge that can be taken */
+    int no_front_heal;  /* 1: every fight starts at full vitality, so the front member's heal is not dealt */
+    int no_round_heal;  /* 1: nothing is healed between rounds, so the healing cards are not dealt */
 } GR_CONTEXT;
 
 #define GR_OFFER_SIZE 3

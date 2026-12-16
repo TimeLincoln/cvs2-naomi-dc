@@ -180,8 +180,11 @@ static Sint8 mode_right[9] = { 1, 2, 0, 4, 6, 7, 3, 8, 5 } ;
 static Sint8 mode_left[9] = { 2, 0, 1, 6, 3, 8, 4, 5, 7 } ;
 
 #ifdef HOST_PORT
-/* Groove Survival: the Survival tile opens a menu of two (Survival, Groove Survival), then the three choices as before */
+/* Survival EX and Arcade EX: the tile opens a menu of two (the mode, the mode EX), then the three choices as before */
 Sint8 surv_groove ;
+static Sint8 arcade_groove ;
+#define EX_MODE( m )	( ( m ) == HOME_SURVIVAL || ( m ) == HOME_ARCADE )
+#define EX_CHOSEN	( *( Sys->cs_mode_flag == HOME_ARCADE ? &arcade_groove : &surv_groove ) )	/* the mode's own, as last left */
 Sint8 surv_step ;	/* 0 in the menu of two, 1 in the menu of three */
 #define SURV_BAR_TWO	9	/* a bar's type (id 5's, else 0) in the menu of two, and */
 #define SURV_BAR_THREE	8	/* in the menu of three: it slides out once its step is over */
@@ -323,9 +326,9 @@ void cs_main_menu03( void )
 			Sys->cnt_3 = 30 ;
 			Sys->cnt_4 = 1 ;
 #ifdef HOST_PORT
-			if( Sys->cs_mode_flag == HOME_SURVIVAL ){
+			if( EX_MODE( Sys->cs_mode_flag ) ){
 				surv_step = 0 ;
-				Sys->battle_type = surv_groove ;
+				Sys->battle_type = EX_CHOSEN ;
 				ex_label_load() ;
 				menu_model_set02() ;
 				break ;
@@ -376,7 +379,7 @@ void cs_main_menu31( void )
 	Rnd() ;
 	dc00_mes_disp() ;
 #ifdef HOST_PORT
-	if( Sys->cs_mode_flag == HOME_SURVIVAL && surv_step == 0 ) surv_two_disp() ;
+	if( EX_MODE( Sys->cs_mode_flag ) && surv_step == 0 ) surv_two_disp() ;
 #endif
 	if( mode_pad_enable_sub() ){
 		Sys->r_no_1 = 3 ;
@@ -390,7 +393,7 @@ void cs_main_menu31( void )
 	if( Sys->cnt_3 == 0 ){
 		Sys->cnt_4 = 1 ;
 #ifdef HOST_PORT
-		if( Sys->cs_mode_flag == HOME_SURVIVAL ){
+		if( EX_MODE( Sys->cs_mode_flag ) ){
 			if( surv_step == 0 ){
 				/* the menu of two: up and down choose, decide opens the three choices, cancel leaves as the others do */
 				if( !joy_cancel_ck() ){
@@ -398,12 +401,12 @@ void cs_main_menu31( void )
 						Sys->cnt_3 = 8 ;
 						CpSnd_cm_sd_Req( 0x90, 8 ) ;
 						Sys->battle_type = ( Sys->battle_type + 1 ) % 2 ;
-						surv_groove = Sys->battle_type ;
+						EX_CHOSEN = Sys->battle_type ;
 						return ;
 					}
 					if( ( side = cs_menu_in_check() ) ){
 						CpSnd_cm_sd_Req( 0x92, 8 ) ;
-						surv_groove = Sys->battle_type ;
+						EX_CHOSEN = Sys->battle_type ;
 						surv_step = 1 ;
 						Sys->battle_type = 0 ;
 						Sys->cnt_3 = 30 ;
@@ -414,7 +417,7 @@ void cs_main_menu31( void )
 			} else if( joy_cancel_ck() ){
 				CpSnd_cm_sd_Req( 0x93, 8 ) ;
 				surv_step = 0 ;
-				Sys->battle_type = surv_groove ;
+				Sys->battle_type = EX_CHOSEN ;
 				Sys->cnt_3 = 30 ;
 				menu_model_set02() ;
 				return ;
@@ -487,8 +490,8 @@ void cs_main_menu31( void )
 					Sys->cnt_0 = 60 ;
 					Sys->cs_player_flag = side ;
 #ifdef HOST_PORT
-					if( Sys->cs_mode_flag == HOME_SURVIVAL ){	/* Survival EX: a run of cards begins; the plain survival has none */
-						if( surv_groove ) groove_run_begin() ;
+					if( EX_MODE( Sys->cs_mode_flag ) ){	/* an EX mode: a run of cards begins; the plain mode has none */
+						if( EX_CHOSEN ) groove_run_begin() ;
 						else groove_run_end() ;
 					}
 #endif
@@ -1261,7 +1264,7 @@ void menu_model_set01( void )
 		w->col.g = 0.168f ;
 		w->col.b = 0.0f ;
 #ifdef HOST_PORT
-		if( Sys->cs_mode_flag == HOME_SURVIVAL ) w->type = SURV_BAR_THREE ;
+		if( EX_MODE( Sys->cs_mode_flag ) ) w->type = SURV_BAR_THREE ;
 #endif
 		if( ( nw = Pull_work( NULL, 3, 0 ) ) == NULL ) return ;
 		nw->jmp_addr = cs_menu_move ;
@@ -1345,8 +1348,59 @@ static void menu_model_set02( void )
 }
 
 /* the two names, on their bars: the baked word SURVIVAL (a rectangle of the menu's labels texture, which the models draw
-   from this slot), with EX after the second; bright on the one chosen, dim on the other */
+   from this slot) or ARCADE (put together from the same texture's letters), with EX after the second; bright on the one
+   chosen, dim on the other */
 #define SURV_LABEL_SLOT	2192	/* the menu scene's first texture (scene offset 2192): the tile and option labels, 256 x 256 */
+/* ARCADE: the choices' baked words have no such one, so each letter is cut from RATIO, MATCH and SINGLE, and the D from
+   the title MODE SELECT (18 high against their 15, with no shadow of its own). The letters lean into each other, so each
+   is cut in strips of 3 rows, with each strip's own left and right edge */
+static void arcade_word( NLsprarg *spr, Float x, Float y )
+{
+	static const struct { Sint16 left, top, rows, edge[7][2] ; } glyph[5] = {
+		{ 14, 186, 17, { { 18, 28 }, { 17, 27 }, { 16, 27 }, { 14, 27 }, { 13, 27 }, { 13, 27 } } },	/* A */
+		{ 2, 186, 17, { { 3, 16 }, { 3, 16 }, { 3, 15 }, { 2, 15 }, { 1, 15 }, { 1, 15 } } },	/* R */
+		{ 105, 186, 17, { { 106, 119 }, { 105, 118 }, { 105, 111 }, { 104, 117 }, { 104, 116 }, { 104, 116 } } },	/* C */
+		{ 121, 166, 20, { { 123, 138 }, { 124, 138 }, { 123, 138 }, { 122, 137 }, { 122, 136 }, { 120, 135 }, { 120, 135 } } },	/* D */
+		{ 190, 186, 17, { { 192, 206 }, { 192, 205 }, { 191, 202 }, { 190, 203 }, { 189, 203 }, { 189, 203 } } },	/* E */
+	} ;
+	static const Sint8 word[6] = { 0, 1, 2, 0, 3, 4 } ;	/* A R C A D E */
+	Sint32 col = spr->base_color ;
+	Uint32 attr = spr->attr ;
+	Float pen = 0.0f ;
+	int c, g, pass ;
+
+	spr->sprno = SURV_LABEL_SLOT ;
+	for( c = 0 ; c < 6 ; c ++ ){
+		int n = word[c], d = n == 3 ;
+		Float k = d ? 15.0f / 18.0f : 1.0f ;
+
+		for( pass = d ? 0 : 1 ; pass < 2 ; pass ++ ){	/* the D's shadow first: itself in black, a pixel down and right */
+			Float off = pass ? 0.0f : 1.3f ;
+
+			spr->attr = pass ? attr : attr | 0x20000 ;
+			spr->base_color = pass ? col : ( Sint32 )0xff000000 ;
+			for( g = 0 ; g * 3 < glyph[n].rows ; g ++ ){
+				int l = glyph[n].edge[g][0], r = glyph[n].edge[g][1], h = glyph[n].rows - g * 3 ;
+
+				if( h > 3 ) h = 3 ;
+				spr->u0 = l / 256.0f ;
+				spr->u1 = r / 256.0f ;
+				spr->v0 = ( glyph[n].top + g * 3 ) / 256.0f ;
+				spr->v1 = ( glyph[n].top + g * 3 + h ) / 256.0f ;
+				spr->zm_x = 1.3f * k * ( r - l ) / 256.0f ;
+				spr->zm_y = 1.3f * k * h / 256.0f ;
+				spr->x = x + 1.3f * ( pen + k * ( l - glyph[n].left + 2 ) ) + off ;
+				spr->y = y + 1.3f * k * g * 3 + off ;
+				spr->z = pass ? 11.91f : 11.9f ;
+				nlSprPut( spr ) ;
+			}
+		}
+		pen += k * ( n == 0 || n == 1 || n == 2 ? 12.0f : n == 3 ? 16.0f : 14.0f ) + 0.5f ;
+	}
+	spr->base_color = col ;
+	spr->attr = attr ;
+}
+
 static void surv_two_disp( void )
 {
 	NLsprarg spr ;
@@ -1358,6 +1412,18 @@ static void surv_two_disp( void )
 	}
 	memset( &spr, 0, sizeof spr ) ;
 	for( i = 0 ; i < 2 ; i ++ ){
+		Float ex_x = 359.0f + 126.0f ;	/* where the second's EX goes */
+
+		spr.z = 11.91f ;
+		spr.trnsl = 1.0f ;
+		spr.listType = -1 ;
+		spr.attr = NLSPR_DISP_LT | NLSPR_BILINEAR | ( Sys->battle_type == i ? 0 : 0x20000 ) ;
+		spr.base_color = Sys->battle_type == i ? 0 : ( Sint32 )0xff808080 ;
+		spr.offset_color = 0 ;
+		if( Sys->cs_mode_flag == HOME_ARCADE ){	/* 104 wide, with the EX 146, centred as SURVIVAL's are */
+			ex_x = 367.0f + 110.0f ;
+			arcade_word( &spr, i == 0 ? 385.0f : 367.0f, 167.3f + i * 68.0f ) ;
+		} else {
 		/* the word's rectangle in the texture, in pixels: x 104 to 196, y 202 to 220 (its letters 15 high, white rows 203 to 217) */
 		spr.sprno = SURV_LABEL_SLOT ;
 		spr.u0 = 104.0f / 256.0f ;
@@ -1370,13 +1436,8 @@ static void surv_two_disp( void )
 		   and on the bar's middle (the bars are 31 high from y 162 and 230): the letters' middle is 11 below the sprite's top */
 		spr.x = i == 0 ? 380.2f : 359.0f ;
 		spr.y = 166.0f + i * 68.0f ;
-		spr.z = 11.91f ;
-		spr.trnsl = 1.0f ;
-		spr.listType = -1 ;
-		spr.attr = NLSPR_DISP_LT | NLSPR_BILINEAR | ( Sys->battle_type == i ? 0 : 0x20000 ) ;
-		spr.base_color = Sys->battle_type == i ? 0 : ( Sint32 )0xff808080 ;
-		spr.offset_color = 0 ;
 		nlSprPut( &spr ) ;
+		}
 		if( i == 1 ){	/* the baked EX of the Groove Edit scene's EXIT (texture x 94 on, y 89 to 121; its white rows 92 to 116: 25 high),
 				   scaled to the word's 15: 15 / 25 of the word's 1.3. The I of EXIT leans into the X, so it is cut in strips
 				   of 4 rows, each ending at its row's I-free edge: a diagonal cut */
@@ -1386,7 +1447,8 @@ static void surv_two_disp( void )
 
 			spr.sprno = EX_SLOT ;
 			spr.u0 = 94.0f / 256.0f ;
-			spr.x = 359.0f + 126.0f ;
+			spr.x = ex_x ;
+			spr.z = 11.91f ;
 			for( g = 0 ; g < 8 ; g ++ ){
 				spr.u1 = ex_edge[g] / 256.0f ;
 				spr.v0 = ( 89.0f + g * 4.0f ) / 256.0f ;

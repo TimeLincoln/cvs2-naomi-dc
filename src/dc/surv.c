@@ -1380,6 +1380,7 @@ static Sint8 gd_cur ;	/* the card the cursor is on */
 static Sint16 gd_wait ;	/* frames before the cursor moves again */
 static Sint16 gd_msg ;	/* frames the "not enough GP" line has left */
 static Sint8 gd_picked ;	/* the card taken, -1 for none (a skip) */
+Sint16 gd_wins ;	/* the matches the run has won: s_play.c counts them */
 
 /* the person's side */
 static PLAYER_WORK *gd_player( void )
@@ -1391,6 +1392,7 @@ static PLAYER_WORK *gd_player( void )
 void groove_run_begin( void )
 {
 	gd_run = 1 ;
+	gd_wins = 0 ;
 	gd_pending = 0 ;
 	gd_state = 0 ;
 	gr_run_start( ( Uint32 )( host_clock_us() >> 3 ) ^ ( Uint32 )Sys->game_timer * 2654435761u, -1, 0 ) ;
@@ -1426,7 +1428,10 @@ static void gd_context_set( void )
 	PLAYER_WORK *pl = gd_player() ;
 	int i, s, slot ;
 
-	gd_ctx.mode = surv_team ? GRM_RATIO : Sys->battle_type ? GRM_ENDLESS : GRM_ALL ;
+	gd_ctx.mode = surv_team ? GRM_RATIO : Sys->cs_mode_flag == HOME_SURVIVAL && Sys->battle_type ? GRM_ENDLESS : GRM_ALL ;
+	/* the arcade's matches each start at full vitality, and its single match heals nothing between rounds either */
+	gd_ctx.no_front_heal = Sys->cs_mode_flag == HOME_ARCADE ;
+	gd_ctx.no_round_heal = Sys->cs_mode_flag == HOME_ARCADE && Sys->battle_type == BATTLE_SINGLE ;
 	gd_ctx.gauge_type = gr_gauge() >= 0 ? gr_gauge() : gr_seen_gauge() ;	/* the held one, the card's or the groove's */
 	slot = surv_team ? gd_front_slot( pl ) : -1 ;
 	gd_ctx.vit_max = gr_seen_vit( slot ) > 0 ? gr_seen_vit( slot ) : pl->damage_max ;	/* the fight's, as the fighter is cleared by now */
@@ -1435,12 +1440,12 @@ static void gd_context_set( void )
 	gd_ctx.front_hurt = 0 ;
 	gd_ctx.abilities = 1 ;
 	gd_ctx.owned = gr_seen_owned() ;
-	gd_ctx.ability_due = pl->surv_win_cnt > 0 && pl->surv_win_cnt % 5 == 0 ;	/* one is sure after every 5th fight won */
+	gd_ctx.ability_due = gd_wins > 0 && gd_wins % 5 == 0 ;	/* one is sure after every 5th fight won */
 	if( surv_team ){
 		for( i = 0 ; i < 3 ; i ++ ) if( surv_lost & ( 1 << i ) ) gd_ctx.fallen ++ ;
 		s = gd_front_slot( pl ) ;
 		if( s >= 0 ) gd_ctx.front_hurt = surv_hp[s] < 1000 ;
-	} else gd_ctx.front_hurt = pl->keep_damage_new < gd_ctx.vit_max ;	/* the fighter's own maximum is cleared by now */
+	} else if( Sys->cs_mode_flag == HOME_SURVIVAL ) gd_ctx.front_hurt = pl->keep_damage_new < gd_ctx.vit_max ;	/* the fighter's own maximum is cleared by now */
 	host_log( "groove draft: %s, vitality %d of %d, carried %d, front slot %d, surv_hp %d %d %d, front_hurt %d, fallen %d",
 		surv_team ? "ratio" : "single", pl->damage_new, pl->damage_max, pl->keep_damage_new, surv_team ? gd_front_slot( pl ) : -1,
 		surv_hp[0], surv_hp[1], surv_hp[2], gd_ctx.front_hurt, gd_ctx.fallen ) ;
@@ -1569,7 +1574,7 @@ static void gd_disp( void )
 
 	font_col_set( FONT_WHITE ) ;
 	gd_text( 320.0f, 30.0f, 3.0f, "CHOOSE A CARD", 1.6f ) ;
-	sprintf( buf, "FIGHTS WON %d", pl->surv_win_cnt ) ;
+	sprintf( buf, "FIGHTS WON %d", gd_wins ) ;
 	gd_text( 320.0f, 76.0f, 3.0f, buf, 1.0f ) ;
 	for( i = 0, x = 42.0f ; i < GR_OFFER_SIZE ; i ++, x += 190.0f ) gd_card_disp( i, x ) ;
 	/* a translucent black bar behind the lines below, for their reading on the fire */
@@ -1604,7 +1609,7 @@ int groove_draft_main( void )
 
 	if( gd_state == 0 ){
 		if( !gd_pending ) return 0 ;
-		if( !gr_active() || Sys->cs_mode_flag != HOME_SURVIVAL ){
+		if( !gr_active() || Sys->cs_mode_flag != HOME_SURVIVAL && Sys->cs_mode_flag != HOME_ARCADE ){
 			gd_pending = 0 ;
 			return 0 ;
 		}

@@ -27,7 +27,7 @@ static int failed;
     } while (0)
 
 static GR_CONTEXT ctx(int mode, int gauge) {
-    GR_CONTEXT c = { mode, gauge, 14400, 48, 1, 1, 1, 0, 0 };
+    GR_CONTEXT c = { mode, gauge, 14400, 48, 1, 1, 1, 0, 0, 0, 0 };
     return c;
 }
 
@@ -279,6 +279,17 @@ static void abilities(void) {
     CHECK(gr_pick(&dash, &c) == 1 && gr_abilities_with(c.owned) == (1u | 1u << 6), "the dash taken");
     CHECK(gr_pick(&run_, &c) == 1 && gr_abilities_with(c.owned) == (1u | 1u << 7), "the run replaces the dash");
     CHECK(gr_abilities_with(1u << 6) == 1u << 7, "and replaces the groove's own dash");
+    c.no_front_heal = c.no_round_heal = 1;
+    for (i = 0; i < 2000; i++) {
+        gr_offer(&o, &c);
+        for (k = 0, found = 0; k < GR_OFFER_SIZE; k++) {
+            found |= o.card[k].kind == GRK_HEAL_FRONT || (o.card[k].kind == GRK_PERCENT && o.card[k].a == GR_HEAL);
+        }
+        CHECK(!found, "no heal cards where nothing is carried over");
+        if (found) {
+            break;
+        }
+    }
     c.ability_due = 1;
     for (i = 0; i < 2000; i++) {
         gr_offer(&o, &c);

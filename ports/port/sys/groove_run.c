@@ -282,6 +282,11 @@ void gr_offer(GR_OFFER* out, const GR_CONTEXT* ctx) {
                     dup = 1;
                 }
             }
+            /* a card the run has no use for at all is not dealt */
+            if ((ctx->no_front_heal && c.kind == GRK_HEAL_FRONT)
+                || (ctx->no_round_heal && c.kind == GRK_PERCENT && c.a == GR_HEAL)) {
+                dup = 1;
+            }
             if (!dup) {
                 out->card[i] = c;
                 break;
@@ -653,7 +658,7 @@ int gr_env_start(void) {
     };
     const char* cards = getenv("CVS2_GROOVE_CARDS");
     const char* seed = getenv("CVS2_GROOVE_SEED");
-    GR_CONTEXT ctx = { GRM_RATIO, 0, 0, 0, 0, 1, 1, 0, 0 };
+    GR_CONTEXT ctx = { GRM_RATIO, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0 };
     const char* p;
     if (cards == NULL) {
         return 0;

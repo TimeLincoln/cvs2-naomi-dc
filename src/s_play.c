@@ -55,6 +55,8 @@ extern void SurvivalDemoMain( void ) ;	/* survival's next match */
 #if defined( HOST_PORT ) && defined( TARGET_DC )
 extern int groove_draft_main( void ) ;	/* src/dc/surv.c: Groove Survival's draft, nonzero while it holds the frame */
 extern Sint8 gd_run, gd_pending ;
+extern Sint16 gd_wins ;
+extern void groove_run_end( void ) ;
 #endif
 extern int Replay_demo_cut( void ) ;	/* Start or a button on a side that may pause */
 extern void suv_stage_set( PLAYER_WORK *pl ) ;	/* survival's next fighter */
@@ -235,6 +237,9 @@ static void stage_init( void )
 	player_work[1].pl_enemy_flag = 1 ;
 	player_work[0].recover_damage = 0 ;
 	player_work[1].recover_damage = 0 ;
+#if defined( HOST_PORT ) && defined( TARGET_DC )
+	if( gd_run && Sys->entry_flag == 3 ) groove_run_end() ;	/* a challenger joined: the run of cards is over */
+#endif
 	if( Sys->entry_flag == 3 || Sys->event_flag ){
 		Sys->vs_flag = 1 ;
 #ifdef TARGET_DC
@@ -1210,7 +1215,10 @@ static void body_exit( void )
 			if( Sys->vs_flag || player_work[Sys->win_player].pl_enemy_flag || !Sys->complete_flag ) Sys->complete_cnt = 0 ;
 			Sys->cpu_here_flag = 0 ;
 #if defined( HOST_PORT ) && defined( TARGET_DC )
-			if( gd_run && !player_work[Sys->win_player].pl_enemy_flag ) gd_pending = 1 ;	/* the person won: a draft comes */
+			if( gd_run && !player_work[Sys->win_player].pl_enemy_flag ){	/* the person won: a draft comes */
+				gd_pending = 1 ;
+				gd_wins ++ ;
+			}
 #endif
 			next_stage_set( &player_work[Sys->win_player] ) ;
 #ifdef CVS2_REV2
@@ -1862,7 +1870,7 @@ static Sint16 recover_hp_calc_s( register PLAYER_WORK *pl )
 		}
 	}
 #ifdef HOST_PORT
-	ret_hp = gr_heal( ret_hp, pl->damage_max ) ;	/* Groove Endless's round heal cards */
+	if( !pl->pl_enemy_flag ) ret_hp = gr_heal( ret_hp, pl->damage_max ) ;	/* Groove Endless's round heal cards */
 #endif
 	return ret_hp ;
 }
