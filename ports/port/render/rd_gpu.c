@@ -710,8 +710,8 @@ bool rd_gpu_init(SDL_GPUDevice* device) {
                          : shader(rd_gpu_ps_dxbc, sizeof rd_gpu_ps_dxbc, f, "ps_main", frag, BINDINGS, 2);
         full_vs = shader(rd_gpu_full_vs_dxbc, sizeof rd_gpu_full_vs_dxbc, f, "vs_full", vtx, 0, 0);
         resolve_ps = shader(rd_gpu_resolve_ps_dxbc, sizeof rd_gpu_resolve_ps_dxbc, f, "ps_resolve", frag, 1, 1);
-        /* not yet shown to make the right picture on Direct3D 12 (the DXBC is vkd3d's, built on Linux): CVS2_RETRO_DX=1 */
-        if (getenv("CVS2_RETRO_DX") != NULL && atoi(getenv("CVS2_RETRO_DX")) != 0) {
+        /* the DXBC is vkd3d's, built on Linux and not yet run: CVS2_RETRO_DX=0 keeps the filters on the CPU */
+        if (getenv("CVS2_RETRO_DX") == NULL || atoi(getenv("CVS2_RETRO_DX")) != 0) {
             retro_vs = shader(rd_gpu_full_vs_dxbc, sizeof rd_gpu_full_vs_dxbc, f, "vs_full", vtx, 0, 0);
             retro_ps = shader(rd_retro_ps_dxbc, sizeof rd_retro_ps_dxbc, f, "ps_retro", frag, 1, 1);
         }
