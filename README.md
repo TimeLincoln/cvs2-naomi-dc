@@ -18,11 +18,15 @@ In the ports (PC and Linux unless noted):
 - **Save states:** ten slots with a picture each, on a STATES tab, with quick keys (F5 save, F8 load, F6/F7 slot). They
   load in a later run. Not in netplay.
 - **EARLY FRAME** (off by default): a press while the game waits for its next frame shows that frame at once.
+- **Survival EX (Dreamcast):** Survival opens into SURVIVAL or SURVIVAL EX. In SURVIVAL EX you pick one of three cards
+  after each match you win: damage, vitality, defense, gauge, guard, chip, combo and healing boosts that stack for the
+  run, full gauge, heal and revive cards. A reroll costs 500 GP.
 - **Dreamcast survival:** a ratio match row with its own ranking table, the whole team's names in the ranking, and an
   order select that skips fallen fighters.
 - **Game select:** pick the arcade or the Dreamcast version from F1, for the next restart.
 - **Controller select:** choose each player's controller on the CONTROLS tab.
-- **Menus:** Start and Back together open the menu from a pad, and a tab taller than the screen scrolls.
+- **Menus:** Start and Back together open the menu from a pad, and a tab taller than the screen scrolls. The CONTROLS,
+  SETTINGS and NETPLAY tabs group their rows a little differently from the original's.
 - **PSP:** the options have tabs (SETTINGS, GAME, CHEATS, OVERLAYS), opened with SELECT+START.
 - Smaller fixes: the ratio bars on the VS screen use the select screen's colours, the VMU save screen's block count sits
   on the right line in the English patch, and the ports build with GCC 16.

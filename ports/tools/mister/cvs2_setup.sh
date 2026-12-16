@@ -20,7 +20,7 @@ INI=$FAT/MiSTer.ini
 SECTION='CVS2 Pinedra'
 STAGE=$FAT/.cvs2_stage
 DOWNLOAD=$FAT/.cvs2_download
-REPO=https://github.com/gibletto/cvs2-naomi-dc
+REPO=https://github.com/TimeLincoln/cvs2-naomi-dc-dx
 LOG=$GAME/logs/install.log
 TESTED=20261123
 

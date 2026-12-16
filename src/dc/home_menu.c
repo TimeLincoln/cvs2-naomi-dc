@@ -1307,7 +1307,6 @@ static void ex_label_load( void )
 		head = ( SCENE_HEAD * )( buf + 0x500000 ) ;
 		nlSetCommonTextureOffset( EX_SLOT ) ;
 		for( i = 0 ; head->thd[i].width ; i ++ ){
-			host_log( "EXLOAD tex %d: %d x %d type %d", i, head->thd[i].width, head->thd[i].height, head->thd[i].type ) ;
 			nlSpriteLoadTextureOnce( head->thd, NULL, i ) ;
 		}
 		nlSetCommonTextureOffset( was ) ;

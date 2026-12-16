@@ -23,7 +23,7 @@ below for your game data.
 
 ![FBI QR code for the latest cvs2.cia](port/ctr/cia/install-qr.png)
 
-    https://github.com/gibletto/cvs2-naomi-dc/releases/latest/download/cvs2.cia
+    https://github.com/TimeLincoln/cvs2-naomi-dc-dx/releases/latest/download/cvs2.cia
 
 Sound needs the usual `sdmc:/3ds/dspfirm.cdc`.
 
