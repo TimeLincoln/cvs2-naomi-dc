@@ -444,13 +444,21 @@ extern void host_icon_draw( int id, int cx, int cy ) ;
 /* once a game tick */
 void inputs_move( void )
 {
+	static Uint16 last[2] ;		/* each side's input the tick before */
 	int s, i ;
+	Uint16 now ;
 
 	if( Sys->slow_busy_flag ) return ;
 	for( s = 0 ; s < 2 ; s ++ ){
 		if( !player_work[s].be_flag || !player_work[s].sw_buff ) continue ;
-		for( i = INPUT_ROWS - 1 ; i > 0 ; i -- ) input_tbl[s][i] = input_tbl[s][i - 1] ;
-		input_tbl[s][0] = player_work[s].sw_buff->new ;
+		now = player_work[s].sw_buff->new ;
+		/* as the game's own display: a row only when the input changes to something pressed, so the list scrolls with
+		   the inputs, not with the frames (a held stick or button is one row; letting go adds none) */
+		if( now != last[s] && now ){
+			for( i = INPUT_ROWS - 1 ; i > 0 ; i -- ) input_tbl[s][i] = input_tbl[s][i - 1] ;
+			input_tbl[s][0] = now ;
+		}
+		last[s] = now ;
 	}
 }
 
