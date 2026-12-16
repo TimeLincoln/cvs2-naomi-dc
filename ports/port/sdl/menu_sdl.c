@@ -643,8 +643,13 @@ static const char* setting(int a, char* buf, size_t size) {
 #ifdef CVS2_SDL3
         view_drawn(&w, &h);
 #endif
+        /* 1x is 640 by 480; a filter doubles the picture at least, so it isn't a choice then */
+        if (i >= 0 && strcmp(gpu_pictures[i].resolution, "1") == 0) {
+            w = RD_WIDTH, h = RD_HEIGHT;
+        }
         snprintf(buf, size, "%s: %d by %d%s", i >= 0 ? gpu_pictures[i].name : "cvs2.cfg's", w, h,
-                 aa_off ? "  (AA GPU ONLY)" : "");
+                 aa_off ? "  (AA GPU ONLY)"
+                 : i >= 0 && strcmp(gpu_pictures[i].resolution, "1") == 0 && pf_active(filter_get()) ? "  (OFF WITH FILTERS)" : "");
     } else {
         snprintf(buf, size, "%s", picture());
     }
