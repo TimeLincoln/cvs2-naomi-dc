@@ -27,7 +27,7 @@ static int failed;
     } while (0)
 
 static GR_CONTEXT ctx(int mode, int gauge) {
-    GR_CONTEXT c = { mode, gauge, 14400, 48, 1, 1, 1 };
+    GR_CONTEXT c = { mode, gauge, 14400, 48, 1, 1, 1, 0, 0 };
     return c;
 }
 
@@ -267,6 +267,32 @@ static void changes(void) {
     gr_run_end();
 }
 
+static void abilities(void) {
+    GR_CONTEXT c = ctx(GRM_ENDLESS, 0);
+    GR_CARD dash = { GRK_ABILITY, 6, 0 }, run_ = { GRK_ABILITY, 7, 0 }, own = { GRK_ABILITY, 0, 0 }, gauge = { GRK_GAUGE, 0, 0 };
+    GR_OFFER o;
+    int i, k, found;
+    gr_run_start(9, -1, 0);
+    c.owned = 1u;
+    CHECK(!gr_effective(&own, &c), "an ability the groove has is greyed");
+    CHECK(!gr_effective(&gauge, &c), "the groove's own gauge is greyed");
+    CHECK(gr_pick(&dash, &c) == 1 && gr_abilities_with(c.owned) == (1u | 1u << 6), "the dash taken");
+    CHECK(gr_pick(&run_, &c) == 1 && gr_abilities_with(c.owned) == (1u | 1u << 7), "the run replaces the dash");
+    CHECK(gr_abilities_with(1u << 6) == 1u << 7, "and replaces the groove's own dash");
+    c.ability_due = 1;
+    for (i = 0; i < 2000; i++) {
+        gr_offer(&o, &c);
+        for (k = 0, found = 0; k < GR_OFFER_SIZE; k++) {
+            found |= (o.card[k].kind == GRK_ABILITY || o.card[k].kind == GRK_GAUGE) && gr_effective(&o.card[k], &c);
+        }
+        CHECK(found, "a due offer has an ability or gauge that can be taken");
+        if (!found) {
+            break;
+        }
+    }
+    gr_run_end();
+}
+
 int main(void) {
     odds();
     eligibility();
@@ -274,6 +300,7 @@ int main(void) {
     effects();
     reroll_and_determinism();
     changes();
+    abilities();
     if (failed) {
         printf("%d checks failed\n", failed);
         return 1;

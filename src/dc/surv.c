@@ -1425,13 +1425,15 @@ static void gd_context_set( void )
 	int i, s, slot ;
 
 	gd_ctx.mode = surv_team ? GRM_RATIO : Sys->battle_type ? GRM_ENDLESS : GRM_ALL ;
-	gd_ctx.gauge_type = pl->gauge_type >= 0 && pl->gauge_type < 6 ? pl->gauge_type : -1 ;
+	gd_ctx.gauge_type = gr_gauge() >= 0 ? gr_gauge() : gr_seen_gauge() ;	/* the held one, the card's or the groove's */
 	slot = surv_team ? gd_front_slot( pl ) : -1 ;
 	gd_ctx.vit_max = gr_seen_vit( slot ) > 0 ? gr_seen_vit( slot ) : pl->damage_max ;	/* the fight's, as the fighter is cleared by now */
 	gd_ctx.guard_max = gr_seen_guard( slot ) > 0 ? gr_seen_guard( slot ) : pl->guard_max ;
 	gd_ctx.fallen = 0 ;
 	gd_ctx.front_hurt = 0 ;
-	gd_ctx.abilities = 0 ;	/* the ability and gauge cards are not applied yet, so they are not dealt */
+	gd_ctx.abilities = 1 ;
+	gd_ctx.owned = gr_seen_owned() ;
+	gd_ctx.ability_due = pl->surv_win_cnt > 0 && pl->surv_win_cnt % 5 == 0 ;	/* one is sure after every 5th fight won */
 	if( surv_team ){
 		for( i = 0 ; i < 3 ; i ++ ) if( surv_lost & ( 1 << i ) ) gd_ctx.fallen ++ ;
 		s = gd_front_slot( pl ) ;

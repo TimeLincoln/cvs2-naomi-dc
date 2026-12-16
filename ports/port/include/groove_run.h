@@ -55,6 +55,8 @@ typedef struct {
     int fallen;         /* members fallen (a ratio team) */
     int front_hurt;     /* 1 when the front member isn't at full vitality */
     int abilities;      /* 1 when the game side applies the ability and gauge cards; 0, and they are not dealt */
+    unsigned owned;     /* the abilities the groove itself has, a bit each (ed_ability's order) */
+    int ability_due;    /* 1: one slot is surely an ability or a gauge that can be taken */
 } GR_CONTEXT;
 
 #define GR_OFFER_SIZE 3
@@ -99,6 +101,16 @@ int gr_seen_guard(int slot);
 
 /* a percentage card's change for the foot of its face: the run's compounded bonus now ("NOW 0%") and then ("NEW +10%").
    Returns 0 and writes nothing for the other kinds. Changes nothing. */
+/* the abilities the fighter has with a run's cards: the groove's own with those taken, a taken step, run, roll or dodge
+   replacing its partner */
+unsigned gr_abilities_with(unsigned owned);
+/* the fight tells the draft the groove's own abilities and gauge (-1 none), as each fighter is set up */
+void gr_note_groove(unsigned owned, int gauge_type);
+unsigned gr_seen_owned(void);
+int gr_seen_gauge(void);
+/* 1 once after the held gauge card changed since it was last asked: the gauge kept from the last round is the old one's */
+int gr_gauge_changed(void);
+
 int gr_card_change(const GR_CARD* c, const GR_CONTEXT* ctx, char* now, char* then);
 
 

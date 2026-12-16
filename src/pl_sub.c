@@ -10,6 +10,7 @@
 #endif
 #ifdef HOST_PORT
 static void groove_gauge_fill( PLAYER_WORK *w ) ;
+static void groove_cards_set( PLAYER_WORK *w ) ;
 #endif
 
 extern const Sint8 sp_gauge_tbl[16], sp_gauge_tbl2[16] ;	/* the charge's frames for each level, and the same once weak */
@@ -741,6 +742,9 @@ void pl_type_set( PLAYER_WORK *w )
 	w->bdash_flag = 0 ;
 	w->sjump_flag = 0 ;
 	pl_ism_set( w ) ;
+#ifdef HOST_PORT
+	if( w->pl_enemy_flag == 0 ) groove_cards_set( w ) ;	/* Groove Endless's ability and gauge cards */
+#endif
 	switch( w->gauge_type ){
 	case 0 :
 	case 1 :
@@ -1913,6 +1917,45 @@ void oricom_jatck_ck( PLAYER_WORK *w )
 }
 
 #ifdef HOST_PORT
+/* the run's ability and gauge cards over what the groove set: the flags in ed_ability's order, the gauge replaced. The
+   draft is told the groove's own first */
+static void groove_cards_set( PLAYER_WORK *w )
+{
+	unsigned own, has ;
+	int gauge ;
+
+	own = ( w->blocking_flag == 1 ) | ( w->just_defence_ok == 1 ) << 1 | ( w->chain_combo_flag == 1 ) << 2
+		| ( w->air_chain_flag == 1 ) << 3 | ( w->super_cancel_flag == 1 ) << 4 | ( w->all_cancel_ok == 1 ) << 5
+		| ( w->run_dash_flag == 1 ) << 6 | ( w->run_dash_flag == -1 ) << 7 | ( w->roll_flag == 1 ) << 8
+		| ( w->roll_flag == -1 ) << 9 | ( w->gc_attack_ok == 1 ) << 10 | ( w->gc_roll_ok == 1 ) << 11
+		| ( w->air_guard_flag == 1 ) << 12 | ( w->small_jump_flag == 1 ) << 13 | ( w->down_delay_flag == 1 ) << 14
+		| ( w->down_escape_ok == 1 ) << 15 ;
+	gr_note_groove( own, w->gauge_type ) ;
+	if( !gr_active() ) return ;
+	has = gr_abilities_with( own ) ;
+	if( has & 0x0001 ) w->blocking_flag = 1 ;
+	if( has & 0x0002 ) w->just_defence_ok = 1 ;
+	if( has & 0x0004 ) w->chain_combo_flag = 1 ;
+	if( has & 0x0008 ) w->air_chain_flag = 1 ;
+	if( has & 0x0010 ) w->super_cancel_flag = 1 ;
+	if( has & 0x0020 ) w->all_cancel_ok = 1 ;
+	if( has & 0x0040 ) w->run_dash_flag = 1 ;
+	if( has & 0x0080 ) w->run_dash_flag = -1 ;
+	if( has & 0x0100 ) w->roll_flag = 1 ;
+	if( has & 0x0200 ) w->roll_flag = -1 ;
+	if( has & 0x0400 ) w->gc_attack_ok = 1 ;
+	if( has & 0x0800 ) w->gc_roll_ok = 1 ;
+	if( has & 0x1000 ) w->air_guard_flag = 1 ;
+	if( has & 0x2000 ) w->small_jump_flag = 1 ;
+	if( has & 0x4000 ) w->down_delay_flag = 1 ;
+	if( has & 0x8000 ) w->down_escape_ok = 1 ;
+	gauge = gr_gauge() ;
+	if( gauge >= 0 ){
+		w->gauge_type = gauge ;
+		if( gr_gauge_changed() ) w->keep_sp_gauge = 0 ;
+	}
+}
+
 /* a full gauge, by the groove: the same top-ups as the cheats' (s_play.c's cheat_apply) */
 static void groove_gauge_fill( PLAYER_WORK *w )
 {

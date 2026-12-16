@@ -40,7 +40,7 @@ static struct {
     uint32_t mult[GR_FAMILIES];
     unsigned ability;
     int gauge;
-    int gauge_next, gauge_every;
+    int gauge_next, gauge_every, gauge_new;
 } run;
 
 static uint32_t rnd(void) {         /* xorshift32 */
@@ -55,6 +55,13 @@ static uint32_t rnd(void) {         /* xorshift32 */
 static uint32_t rnd_below(uint32_t n) {
     return n != 0 ? rnd() % n : 0;
 }
+
+/* step or run, and roll or dodge: a groove has one of each pair at most */
+static unsigned partner(int bit) {
+    return bit >= 6 && bit <= 9 ? 1u << (bit ^ 1) : 0;
+}
+
+unsigned gr_abilities_with(unsigned owned);
 
 void gr_run_start(uint32_t seed, int gauge_type, unsigned ability_mask) {
     int i;
@@ -124,9 +131,9 @@ int gr_effective(const GR_CARD* c, const GR_CONTEXT* ctx) {
     case GRK_HEAL_FRONT:
         return ctx->front_hurt != 0;
     case GRK_ABILITY:
-        return c->a >= 0 && c->a < GR_ABILITIES && !(run.ability >> c->a & 1u);
+        return c->a >= 0 && c->a < GR_ABILITIES && !(gr_abilities_with(ctx->owned) >> c->a & 1u);
     case GRK_GAUGE:
-        return c->a >= 0 && c->a < GR_GAUGES && c->a != run.gauge;
+        return c->a >= 0 && c->a < GR_GAUGES && c->a != (run.gauge >= 0 ? run.gauge : ctx->gauge_type);
     }
     return 0;
 }
@@ -159,10 +166,11 @@ int gr_pick(const GR_CARD* c, const GR_CONTEXT* ctx) {
         run.gauge_every = 1;
         break;
     case GRK_ABILITY:
-        run.ability |= 1u << c->a;
+        run.ability = (run.ability & ~partner(c->a)) | 1u << c->a;
         break;
     case GRK_GAUGE:
         run.gauge = c->a;
+        run.gauge_new = 1;
         break;
     case GRK_REVIVE:
     case GRK_HEAL_FRONT:
@@ -238,9 +246,13 @@ void gr_offer(GR_OFFER* out, const GR_CONTEXT* ctx) {
         return;
     }
     /* an offer has an ability or a gauge in one slot about one time in ten, and (a ratio team's) a revive two in ten */
-    if (ctx->abilities && rnd_below(100) < 10) {
+    if (ctx->abilities && (ctx->ability_due || rnd_below(100) < 10)) {
         slot = (int)rnd_below(GR_OFFER_SIZE);
         out->card[slot] = ability_card();
+        /* a due one can be taken */
+        for (tries = 0; ctx->ability_due && tries < 64 && !gr_effective(&out->card[slot], ctx); tries++) {
+            out->card[slot] = ability_card();
+        }
         fixed[slot] = 1;
     }
     if (ctx->mode == GRM_RATIO && rnd_below(100) < 20) {
@@ -390,6 +402,37 @@ void gr_card_face(const GR_CARD* c, char* title, char* value, char* line1, char*
 }
 
 static int seen_vit[4], seen_guard[4];      /* by team slot; [3] is the last of any */
+static unsigned seen_owned;
+static int seen_gauge = -1;
+
+unsigned gr_abilities_with(unsigned owned) {
+    int i;
+    for (i = 0; i < GR_ABILITIES; i++) {
+        if (run.active && (run.ability >> i & 1u)) {
+            owned = (owned & ~partner(i)) | 1u << i;
+        }
+    }
+    return owned;
+}
+
+void gr_note_groove(unsigned owned, int gauge_type) {
+    seen_owned = owned;
+    seen_gauge = gauge_type;
+}
+
+unsigned gr_seen_owned(void) {
+    return seen_owned;
+}
+
+int gr_seen_gauge(void) {
+    return seen_gauge;
+}
+
+int gr_gauge_changed(void) {
+    const int changed = run.gauge_new;
+    run.gauge_new = 0;
+    return changed;
+}
 
 void gr_note_vit(int slot, int vit_max) {
     seen_vit[3] = vit_max;
@@ -610,7 +653,7 @@ int gr_env_start(void) {
     };
     const char* cards = getenv("CVS2_GROOVE_CARDS");
     const char* seed = getenv("CVS2_GROOVE_SEED");
-    GR_CONTEXT ctx = { GRM_RATIO, 0, 0, 0, 0, 1, 1 };
+    GR_CONTEXT ctx = { GRM_RATIO, 0, 0, 0, 0, 1, 1, 0, 0 };
     const char* p;
     if (cards == NULL) {
         return 0;
