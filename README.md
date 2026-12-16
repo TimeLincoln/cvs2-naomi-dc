@@ -20,7 +20,8 @@ In the ports (PC and Linux unless noted):
 - **EARLY FRAME** (off by default): a press while the game waits for its next frame shows that frame at once.
 - **Survival EX (Dreamcast):** Survival opens into SURVIVAL or SURVIVAL EX. In SURVIVAL EX you pick one of three cards
   after each match you win: damage, vitality, defense, gauge, guard, chip, combo and healing boosts that stack for the
-  run, full gauge, heal and revive cards. A reroll costs 500 GP.
+  run, full gauge, heal and revive cards, and Groove Edit ability and gauge cards (one is sure after every fifth fight).
+  A reroll costs 500 GP.
 - **Dreamcast survival:** a ratio match row with its own ranking table, the whole team's names in the ranking, and an
   order select that skips fallen fighters.
 - **Game select:** pick the arcade or the Dreamcast version from F1, for the next restart.
