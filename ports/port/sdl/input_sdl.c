@@ -320,8 +320,8 @@ int input_menu_combo(int pl) {
     return pads[pl] != NULL &&
            ((SDL_GetGamepadButton(pads[pl], SDL_GAMEPAD_BUTTON_BACK) &&
              SDL_GetGamepadButton(pads[pl], SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER)) ||
-            (SDL_GetGamepadButton(pads[pl], SDL_GAMEPAD_BUTTON_LEFT_STICK) &&
-             SDL_GetGamepadButton(pads[pl], SDL_GAMEPAD_BUTTON_RIGHT_STICK)));
+            (SDL_GetGamepadButton(pads[pl], SDL_GAMEPAD_BUTTON_START) &&
+             SDL_GetGamepadButton(pads[pl], SDL_GAMEPAD_BUTTON_BACK)));
 }
 
 int input_held(int pl, const BINDING* b) {
