@@ -182,7 +182,7 @@ Sint8 surv_groove ;
 Sint8 surv_step ;	/* 0 in the menu of two, 1 in the menu of three */
 #define SURV_BAR_TWO	9	/* a bar's type (id 5's, else 0) in the menu of two, and */
 #define SURV_BAR_THREE	8	/* in the menu of three: it slides out once its step is over */
-const char *const surv_kind_name[2] = { "SURVIVAL", "EX SURVIVAL" } ;
+const char *const surv_kind_name[2] = { "SURVIVAL", "SURVIVAL EX" } ;
 static Sint16 surv_age ;	/* the frames since the menu of two opened */
 static void menu_model_set02( void ) ;
 static void surv_two_disp( void ) ;
@@ -1301,7 +1301,7 @@ static void menu_model_set02( void )
 }
 
 /* the two names, on their bars: the baked word SURVIVAL (a rectangle of the menu's labels texture, which the models draw
-   from this slot), with EX in front of the second; bright on the one chosen, dim on the other */
+   from this slot), with EX after the second; bright on the one chosen, dim on the other */
 #define SURV_LABEL_SLOT	2192	/* the menu scene's first texture (scene offset 2192): the tile and option labels, 256 x 256 */
 static void surv_two_disp( void )
 {
@@ -1332,11 +1332,11 @@ static void surv_two_disp( void )
 		spr.base_color = Sys->battle_type == i ? 0 : ( Sint32 )0xff808080 ;
 		spr.offset_color = 0 ;
 		nlSprPut( &spr ) ;
-		if( i == 1 ){	/* EX, in the help font for now */
+		if( i == 1 ){	/* EX, after the word, in the help font for now */
 			font_col_set( Sys->battle_type == i ? FONT_WHITE : FONT_GREY ) ;
 			strcpy( buf, "EX" ) ;
 			font_scale_set( 1.5f ) ;
-			font_print( 340.0f, 164.0f + i * 68.0f, 11.91f, buf ) ;
+			font_print( 528.0f, 164.0f + i * 68.0f, 11.91f, buf ) ;
 			font_scale_set( 1.0f ) ;
 		}
 	}
