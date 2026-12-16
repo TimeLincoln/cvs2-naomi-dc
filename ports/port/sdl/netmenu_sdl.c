@@ -14,6 +14,7 @@
 #include "net_play.h"
 #include "net_code.h"
 #include "menu_font.h"
+#include "menu_look.h"
 #include "netmenu_sdl.h"
 
 enum { SCALE = 2, CW = 6 * SCALE, CH = 16, LEFT = 32, TOP = 16, FIELD = 40 };     /* the F1 menu's lines */
@@ -220,6 +221,7 @@ static void delay_turn(int way) {
     config_set("net_delay", DELAYS[(delay_now() + way + DELAY_CHOICES) % DELAY_CHOICES]);
 }
 
+static const int lines[ROWS] = { 3, 4, 5, 9, 10 };     /* each row's line; the code's field on the line after JOIN's */
 static int row;
 static FIELD_TEXT join;
 static char note[40];
@@ -233,6 +235,11 @@ static int joinable(const char* text) {
     uint32_t ip;
     uint16_t port;
     return code_read(text, &ip, &port, NULL) || strchr(text, ':') != NULL;
+}
+
+/* from the news down: the top row */
+void netmenu_top(void) {
+    row = 0;
 }
 
 void netmenu_open(void) {
@@ -293,7 +300,9 @@ static void act(int up, int down, int left, int right, int enter, int back) {
         }
         return;
     }
-    if (up || down) {
+    if (up && row == 0 && menu_news_take()) {
+        note[0] = 0;    /* up from the top: the news of a release, when there is one */
+    } else if (up || down) {
         row = (row + (up ? ROWS - 1 : 1)) % ROWS;
         note[0] = 0;
     } else if (enter && row == ROW_HOST) {
@@ -309,52 +318,94 @@ static void act(int up, int down, int left, int right, int enter, int back) {
     }
 }
 
+static int line_mid(int line) {
+    return TOP + line * line_h + line_h / 2 - 4;
+}
+
+/* a value between its arrows, as the menu's other tabs have them */
+static void value_at(int line, const char* v, int chosen) {
+    text_at(14, line, "<", LOOK_ARROW);
+    text_at(16, line, v, chosen ? LOOK_PICK : LOOK_VALUE);
+    text_at(17 + (int)strlen(v), line, ">", LOOK_ARROW);
+}
+
 /* under the F1 menu's tab bar, on its backing, with lh its line height; foot: the help's last line */
 void netmenu_draw(uint32_t* frame, int w, int h, int lh, int foot) {
     static const char* const names[ROWS] = { "HOST", "JOIN ON THIS NETWORK", "JOIN WITH CODE OR IP", "MODE",
                                              "INPUT DELAY" };
-    static const int lines[ROWS] = { 3, 4, 5, 9, 10 };
     char value[32], hint[48];
     int i, d;
     dst = frame, dst_w = w, dst_h = h, line_h = lh;
-    text_at(0, 2, "PLAY", HEAD);
-    text_at(0, 8, "OPTIONS", HEAD);
+    look_box(dst, w, h, LEFT - 10, line_mid(2), w - 10, line_mid(lines[ROW_JOIN] + 2), LOOK_NETPLAY, "PLAY");
+    look_box(dst, w, h, LEFT - 10, line_mid(8), w - 10, line_mid(lines[ROW_DELAY] + 1), LOOK_NETPLAY, "OPTIONS");
     for (i = 0; i < ROWS; i++) {
-        text_at(1, lines[i], names[i], i == row ? YELLOW : WHITE);
+        if (i == row && !menu_news_chosen()) {
+            look_fill(dst, w, h, LEFT - 6, TOP + lines[i] * line_h - 2, w - 14,
+                      TOP + (lines[i] + (i == ROW_JOIN ? 2 : 1)) * line_h - 3, LOOK_NETPLAY & 0xFFFFFFu, 96);
+            look_fill(dst, w, h, LEFT - 6, TOP + lines[i] * line_h - 2, LEFT - 4,
+                      TOP + (lines[i] + (i == ROW_JOIN ? 2 : 1)) * line_h - 3, LOOK_NETPLAY & 0xFFFFFFu, 255);
+        }
+        text_at(1, lines[i], names[i], i == row && !menu_news_chosen() ? LOOK_VALUE : LOOK_LABEL);
     }
-    field_draw(&join, lines[ROW_JOIN] + 1, row == ROW_JOIN ? YELLOW : GREY, row == ROW_JOIN);
-    text_at(14, lines[ROW_MODE], mode_delay() ? "< NO ROLLBACK >" : "< ROLLBACK >", row == ROW_MODE ? YELLOW : WHITE);
+    field_draw(&join, lines[ROW_JOIN] + 1, row == ROW_JOIN ? LOOK_PICK : LOOK_WORD, row == ROW_JOIN);
+    value_at(lines[ROW_MODE], mode_delay() ? "NO ROLLBACK" : "ROLLBACK", row == ROW_MODE);
     d = delay_now();
-    snprintf(value, sizeof value, d == 0 ? "< AUTO >" : d == 1 ? "< AUTO (PREFER DELAY) >" :
-             d == 2 ? "< AUTO (PREFER ROLLBACK) >" : "< %s >", DELAYS[d]);
-    text_at(14, lines[ROW_DELAY], value, row == ROW_DELAY ? YELLOW : WHITE);
+    snprintf(value, sizeof value, d == 0 ? "AUTO" : d == 1 ? "AUTO (PREFER DELAY)" : d == 2 ? "AUTO (PREFER ROLLBACK)" : "%s",
+             DELAYS[d]);
+    value_at(lines[ROW_DELAY], value, row == ROW_DELAY);
     if (note[0] != 0) {
-        text_at(1, 12, note, RED);
+        text_at(1, 12, note, LOOK_WARN);
     }
     if (netmenu_editing()) {
-        text_at(0, foot - 1, "UP/DOWN LETTER   LEFT/RIGHT MOVE", GREY);
-        text_at(0, foot, "A JOIN   B DONE", GREY);
+        look_hint(dst, w, h, LEFT, TOP + (foot - 1) * line_h, "UP/DOWN LETTER   LEFT/RIGHT MOVE", SCALE);
+        look_hint(dst, w, h, LEFT, TOP + foot * line_h, "A JOIN   B DONE", SCALE);
         return;
     }
     if (row == ROW_JOIN) {
-        text_at(0, foot - 4, "TYPE OR CTRL+V   A ON A PAD EDITS", GREY);
+        text_at(0, foot - 4, "TYPE OR CTRL+V   A ON A PAD EDITS", LOOK_WORD);
     } else if (row == ROW_MODE) {
-        text_at(0, foot - 5, "NO ROLLBACK: EACH FRAME WAITS FOR THE", GREY);
-        text_at(0, foot - 4, "OTHER SIDE. FOR A WIRED LAN. IF EITHER", GREY);
-        text_at(0, foot - 3, "SIDE PICKS IT, BOTH PLAY IT", GREY);
+        text_at(0, foot - 5, "NO ROLLBACK: EACH FRAME WAITS FOR THE", LOOK_WORD);
+        text_at(0, foot - 4, "OTHER SIDE. FOR A WIRED LAN. IF EITHER", LOOK_WORD);
+        text_at(0, foot - 3, "SIDE PICKS IT, BOTH PLAY IT", LOOK_WORD);
     } else if (row == ROW_DELAY && mode_delay()) {
-        text_at(0, foot - 4, "NO ROLLBACK: BOTH SIDES PLAY THE", GREY);
-        text_at(0, foot - 3, "LONGER OF THE TWO DELAYS", GREY);
+        text_at(0, foot - 4, "NO ROLLBACK: BOTH SIDES PLAY THE", LOOK_WORD);
+        text_at(0, foot - 3, "LONGER OF THE TWO DELAYS", LOOK_WORD);
     } else if (row == ROW_DELAY && d == 0) {
-        text_at(0, foot - 4, "SET FROM THE PING BEFORE EACH ROUND", GREY);
+        text_at(0, foot - 4, "SET FROM THE PING BEFORE EACH ROUND", LOOK_WORD);
     } else if (row == ROW_DELAY) {
         snprintf(hint, sizeof hint, "ALWAYS %s FRAMES (ABOUT %d MS).", DELAYS[d], atoi(DELAYS[d]) * 17);
         text_at(0, foot - 4, d == 1 ? "MORE DELAY, FEWER CORRECTIONS." : d == 2 ? "LESS DELAY, MORE CORRECTIONS." : hint,
-                GREY);
-        text_at(0, foot - 3, "ONLY CHANGES YOUR SIDE, NOT THEIRS", GREY);
+                LOOK_WORD);
+        text_at(0, foot - 3, "ONLY CHANGES YOUR SIDE, NOT THEIRS", LOOK_WORD);
     }
-    text_at(0, foot - 1, "UP/DOWN CHOOSE  LEFT/RIGHT CHANGE  TAB/LB/RB PAGE", GREY);
-    text_at(0, foot, row == ROW_JOIN ? "ENTER/A JOIN   ESC/B DONE" : "ENTER/A SELECT   ESC/B DONE", GREY);
+    look_hint(dst, w, h, LEFT, TOP + (foot - 1) * line_h, "UP/DOWN CHOOSE  LEFT/RIGHT CHANGE  TAB/LB/RB PAGE", SCALE);
+    look_hint(dst, w, h, LEFT, TOP + foot * line_h,
+              row == ROW_JOIN ? "ENTER/A JOIN   ESC/B DONE" : "ENTER/A SELECT   ESC/B DONE", SCALE);
+}
+
+/* the mouse on the tab (the menu's): the row on line chosen; a click does it, or turns a setting (on its "<",
+   back), the right button back */
+void netmenu_mouse(int click, int line, int col) {
+    int i, back = col >= 14 && col <= 15;
+    if (netmenu_editing()) {
+        return;
+    }
+    for (i = 0; i < ROWS && lines[i] != line && !(i == ROW_JOIN && line == lines[i] + 1); i++) {
+    }
+    if (i == ROWS) {
+        return;
+    }
+    if (row != i) {
+        note[0] = 0;
+    }
+    row = i;
+    if (click == SDL_BUTTON_LEFT && i >= ROW_MODE) {
+        act(0, 0, back, !back, 0, 0);
+    } else if (click == SDL_BUTTON_LEFT) {
+        act(0, 0, 0, 0, 1, 0);
+    } else if (click == SDL_BUTTON_RIGHT && i >= ROW_MODE) {
+        act(0, 0, 1, 0, 0, 0);
+    }
 }
 
 /* the tab's keys and buttons: the menu keeps its page keys and ESC/B, but while netmenu_editing() */

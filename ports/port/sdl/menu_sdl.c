@@ -1,8 +1,10 @@
 /*
  * menu_sdl.c  The F1 menu over the paused game, on tabs: CONTROLS (each player's keys and buttons), SETTINGS (the
- * picture's settings, full screen, the sound's limiter, output, mode and volume, the arcade's free play, unlock all,
- * the arcade's region, the Dreamcast's language, the arcade disc (in a build with the US disc's game), the test menu, a restart and exit)
- * and NETPLAY (netmenu_sdl.c)
+ * sound's limiter, output, mode and volume, the arcade's free play, unlock all, the arcade's region, the Dreamcast's
+ * language, the arcade disc (in a build with the US disc's game), the test menu, a restart, the update reminder and
+ * exit), DISPLAY (the picture and the pacing) and NETPLAY (netmenu_sdl.c). A newer release shows at the top on every
+ * tab, where UPDATE NOW puts it in; its box is also the note at the start. Drawn in menu_look.c's look; the keys, a
+ * controller or the mouse work it
  */
 
 #include <stdio.h>
@@ -16,18 +18,15 @@
 #include "input_sdl.h"
 #include "menu_sdl.h"
 #include "menu_font.h"
+#include "menu_look.h"
 #include "snd.h"
+#include "update_check.h"
 #ifdef CVS2_NETPLAY
 #include "netplay.h"
 #include "netmenu_sdl.h"
 #endif
 
-enum { SCALE = 2, CW = 6 * SCALE, CH = 16, LEFT = 32, TOP = 16 };     /* 29 lines, more a line closer */
-
-#define WHITE 0xFFFFFFFFu
-#define YELLOW 0xFFFFE040u
-#define GREY 0xFFA0A0A0u
-#define HEAD 0xFF707888u    /* the groups' names and the other pages' */
+enum { SCALE = 2, CW = 6 * SCALE, CH = 18, LEFT = 32, TOP = 16 };     /* lines of up to 18, closer when more */
 
 static uint32_t* dst;
 static int dst_w, dst_h, line_h = CH;
@@ -66,7 +65,7 @@ enum {
 #ifdef CVS2_US
     ROW_DISC,
 #endif
-    ROW_TEST, ROW_RESTART, ROW_DONE, ROW_EXIT, ROWS
+    ROW_TEST, ROW_RESTART, ROW_UPDATE, ROW_DONE, ROW_EXIT, ROWS
 };
 
 /* the scaling (main_sdl.c's) and the borders round a picture smaller than the window */
@@ -148,6 +147,7 @@ static const char* group(int a) {
            : a == ROW_RATE       ? "TIMING"
            : a == ROW_SOUND      ? "SOUND"
            : a == ROW_FREEPLAY   ? "GAME"
+           : a == ROW_UPDATE     ? "UPDATES"
            : a == ROW_DONE       ? ""
                                  : NULL;
 }
@@ -495,6 +495,8 @@ static const char* setting(int a, char* buf, size_t size) {
         snprintf(buf, size, "%s", host_freeplay ? "ON" : "OFF");
     } else if (a == ROW_UNLOCK) {
         snprintf(buf, size, "%s", host_unlock ? "ON" : "OFF");
+    } else if (a == ROW_UPDATE) {
+        snprintf(buf, size, "%s", update_remind() ? "ON" : "OFF");
     } else if (a == ROW_SOUND) {
         snprintf(buf, size, "%s", aica_limit() ? "ON" : "OFF");
     } else if (a == ROW_OUTPUT) {
@@ -508,7 +510,7 @@ static const char* setting(int a, char* buf, size_t size) {
         static const char* const modes[] = { "SHARED", "EXCLUSIVE", "SHARED (exclusive refused)" };
         snprintf(buf, size, "%s", modes[sdl_audio_mode()]);
     } else if (a == ROW_VOLUME) {
-        snprintf(buf, size, "%d%s", snd_volume(), snd_volume() == 0 ? "  (OFF)" : "");
+        snprintf(buf, size, "%3d", snd_volume());     /* three wide, so the meter after it stays put */
 #ifdef CVS2_ARCADE
     } else if (a == ROW_REGION && config_country() == HOST_COUNTRY_AUTO && arcade()) {
         /* auto: the disc's, GDL-0008 the USA's, GDL-0007A Japan's */
@@ -542,7 +544,16 @@ static const char* setting(int a, char* buf, size_t size) {
     return buf;
 }
 
-static int open_, page, player, row, waiting;
+static int open_, page, player, row, waiting;   /* waiting: each control set in turn, from row down */
+static int axis_held = -1;  /* a stick or trigger just set: the next waits for it to come back */
+/* a pad's button is set as it's let go. Start or Back held a moment turns the row into FINISH or SKIP,
+   which happens as it's let go */
+enum { HOLD_MS = 500 };
+static int held = -1;       /* the button down, not yet set */
+static Uint64 held_at;
+static int news_on;         /* the newer release at the top chosen, above the tab's rows */
+enum { BOX_NONE, BOX_ASK, BOX_GET };
+static int box, box_pick, box_f1;   /* the update's box over the menu; its chosen button; opened from F1, back to it */
 static int ask;             /* MENU_ASK_*, for main_sdl.c */
 static int nav_axis[2];     /* so a push moves once */
 
@@ -607,80 +618,372 @@ static const char* row_name(int a) {
 #endif
     case ROW_TEST: return "TEST MENU";
     case ROW_RESTART: return changes_waiting() ? "RESTART TO TAKE THE CHANGES" : "RESTART THE GAME";
+    case ROW_UPDATE: return "REMIND ME";
     case ROW_DONE: return "DONE";
     default: return "EXIT THE GAME";
     }
 }
 
-void menu_draw(uint32_t* frame, int w, int h) {
+/* ---- the drawing: each group in a box of its colour, its name in the box's top line; the gap line before a group
+   holds the box above's bottom line. The mouse finds the rows by the same lines ---- */
+
+enum { BOX_LEFT = LEFT - 10, VALUE = 14 };
+
+static const char* const page_names[PAGES] = {
+    "CONTROLS", "SETTINGS", "DISPLAY",
+#ifdef CVS2_NETPLAY
+    "NETPLAY",
+#endif
+};
+static const uint32_t page_accents[PAGES] = {
+    LOOK_CONTROLS, LOOK_SOUND, LOOK_SCREEN,
+#ifdef CVS2_NETPLAY
+    LOOK_NETPLAY,
+#endif
+};
+static int tab_left[PAGES], tab_right[PAGES];     /* where each tab was drawn, for the mouse */
+static int news_left = -1, news_right;            /* the news of a release, at the right of line 1, when drawn */
+
+static int line_y(int line) {
+    return TOP + line * line_h;
+}
+
+/* a box's top or bottom line, in the middle of line */
+static int line_mid(int line) {
+    return TOP + line * line_h + line_h / 2 - 4;
+}
+
+static int box_right(void) {
+    return dst_w - 10;
+}
+
+static uint32_t group_accent(int a) {
+    return a < ROW_RENDERER ? LOOK_CONTROLS : a < ROW_RATE ? LOOK_SCREEN : a < ROW_SOUND ? LOOK_TIMING
+           : a < ROW_FREEPLAY ? LOOK_SOUND : a < ROW_UPDATE ? LOOK_GAME : LOOK_UPDATE;
+}
+
+/* the chosen row's bar, across its box */
+static void row_bar(int line, uint32_t accent) {
+    int top = line_y(line) - (line_h - 14) / 2, bottom = top + line_h - 1;
+    look_fill(dst, dst_w, dst_h, BOX_LEFT + 4, top, box_right() - 4, bottom, accent & 0xFFFFFFu, 96);
+    look_fill(dst, dst_w, dst_h, BOX_LEFT + 4, top, BOX_LEFT + 6, bottom, accent & 0xFFFFFFu, 255);
+}
+
+/* a value between its arrows, the chosen row's in LOOK_PICK; the column past it */
+static int draw_value(int line, const char* v, int chosen) {
+    int col = VALUE + 3 + (int)strlen(v);
+    draw_text(VALUE, line, "<", LOOK_ARROW);
+    draw_text(VALUE + 2, line, v, chosen ? LOOK_PICK : LOOK_VALUE);
+    draw_text(col, line, ">", LOOK_ARROW);
+    return col + 1;
+}
+
+/* a newer release, not in netplay */
+static int news_shown(void) {
+    return update_newer() != NULL && !netting();
+}
+
+/* this build's version, small and dim at the top right; a newer release's under it with UPDATE NOW, in a pill that
+   up from a tab's top row (or the mouse) chooses, white when chosen */
+static void draw_news(void) {
+    char text[40];
+    const char* mine = update_this();
+    int left, top = line_y(1) - 2, bottom = line_y(1) + 15;
+    menu_text(dst, dst_w, dst_h, dst_w - 12 - (int)strlen(mine) * 6, TOP + 4, mine, LOOK_ARROW, 1);
+    news_left = -1;
+    if (!news_shown()) {
+        news_on = 0;
+        return;
+    }
+    snprintf(text, sizeof text, "%s: UPDATE NOW", update_newer());
+    left = dst_w - 16 - (int)strlen(text) * CW;
+    news_left = left - 6, news_right = dst_w - 10;
+    look_fill(dst, dst_w, dst_h, news_left, top, news_right, bottom, (news_on ? LOOK_VALUE : LOOK_PICK) & 0xFFFFFFu, 255);
+    menu_text(dst, dst_w, dst_h, left, line_y(1), text, LOOK_TINT, SCALE);
+}
+
+int menu_news_chosen(void) {
+    return news_on;
+}
+
+int menu_news_take(void) {
+    news_on = news_shown();
+    return news_on;
+}
+
+/* ---- the update's box: the note at the start (UPDATE NOW, LATER, DON'T REMIND ME), then the download, or why it
+   can't be installed here ---- */
+
+enum { BOX_X0 = 60, BOX_Y0 = 156, BOX_Y1 = 328, MOST_BUTTONS = 3 };
+static int buttons, button_left[MOST_BUTTONS], button_right[MOST_BUTTONS], button_y;
+
+static void upper(char* s) {
+    for (; *s != 0; s++) {
+        *s = *s >= 'a' && *s <= 'z' ? *s - 'a' + 'A' : *s;
+    }
+}
+
+/* text wrapped at spaces to the box's width from line y on; the line after it */
+static int box_text(int y, const char* s, uint32_t color) {
+    char one[64];
+    int most = (dst_w - 2 * BOX_X0 - 40) / CW, n;
+    while (*s != 0) {
+        n = (int)strlen(s);
+        if (n > most) {
+            for (n = most; n > 0 && s[n] != ' '; n--) {
+            }
+            n = n > 0 ? n : most;
+        }
+        snprintf(one, sizeof one, "%.*s", n, s);
+        menu_text(dst, dst_w, dst_h, BOX_X0 + 20, y, one, color, SCALE);
+        s += n;
+        s += *s == ' ';
+        y += 22;
+    }
+    return y;
+}
+
+static void box_buttons(int n, const char* const* names) {
+    int i, x, width = 0;
+    for (i = 0; i < n; i++) {
+        width += (int)strlen(names[i]) * CW + 12 + (i > 0 ? 16 : 0);
+    }
+    buttons = n;
+    button_y = BOX_Y1 - 40;
+    box_pick = box_pick < n ? box_pick : 0;
+    for (i = 0, x = (dst_w - width) / 2; i < n; i++) {
+        int right = x + (int)strlen(names[i]) * CW + 12;
+        if (i == box_pick) {
+            look_fill(dst, dst_w, dst_h, x, button_y - 4, right, button_y + 17, LOOK_UPDATE & 0xFFFFFFu, 255);
+        } else {
+            look_fill(dst, dst_w, dst_h, x, button_y - 4, right, button_y + 17, LOOK_UPDATE & 0xFFFFFFu, 48);
+        }
+        menu_text(dst, dst_w, dst_h, x + 6, button_y, names[i], i == box_pick ? LOOK_TINT : LOOK_LABEL, SCALE);
+        button_left[i] = x, button_right[i] = right;
+        x = right + 16;
+    }
+}
+
+static void draw_box(void) {
+    static const char* const ask[] = { "UPDATE NOW", "LATER", "DON'T REMIND ME" };
+    static const char* const failed[] = { "OPEN THE PAGE", "CLOSE" };
+    static const char* const getting[] = { "STOP" };
+    char text[200];
+    const char* why;
+    const char* v = update_newer() != NULL ? update_newer() : "";
+    int pct, st = update_status(&pct, &why), y = BOX_Y0 + 26, x1 = dst_w - BOX_X0;
+    look_fill(dst, dst_w, dst_h, BOX_X0, BOX_Y0, x1, BOX_Y1, LOOK_TINT & 0xFFFFFFu, 255);
+    look_box(dst, dst_w, dst_h, BOX_X0, BOX_Y0, x1, BOX_Y1, LOOK_UPDATE, "UPDATE");
+    if (box == BOX_ASK) {
+        snprintf(text, sizeof text, "%s IS OUT. YOU HAVE %s.", v, update_this());
+        y = box_text(y, text, LOOK_VALUE) + 8;
+        box_text(y, update_can_install() ? "UPDATE NOW DOWNLOADS AND INSTALLS IT, THEN RESTARTS THE GAME."
+                                         : "UPDATE NOW OPENS THE DOWNLOAD PAGE.", LOOK_WORD);
+        box_buttons(3, ask);
+    } else if (!update_can_install()) {
+        snprintf(text, sizeof text, "THIS COPY CAN'T UPDATE ITSELF: %s.", update_cannot());
+        upper(text);
+        y = box_text(y, text, LOOK_VALUE) + 8;
+        box_text(y, "GET IT FROM THE RELEASES PAGE.", LOOK_WORD);
+        box_buttons(2, failed);
+    } else if (st == UPDATE_FAILED) {
+        snprintf(text, sizeof text, "%s WASN'T INSTALLED: %s.", v, why);
+        upper(text);
+        y = box_text(y, text, LOOK_WARN) + 8;
+        box_text(y, "NOTHING WAS CHANGED.", LOOK_WORD);
+        box_buttons(2, failed);
+    } else if (st == UPDATE_READY) {
+        snprintf(text, sizeof text, "%s IS INSTALLED. RESTARTING...", v);
+        box_text(y, text, LOOK_VALUE);
+        buttons = 0;
+    } else {
+        int bar0 = BOX_X0 + 20, bar1 = x1 - 20, by = y + 26;
+        snprintf(text, sizeof text, "DOWNLOADING %s", v);
+        box_text(y, text, LOOK_VALUE);
+        look_fill(dst, dst_w, dst_h, bar0, by, bar1, by + 18, LOOK_UPDATE & 0xFFFFFFu, 48);
+        look_fill(dst, dst_w, dst_h, bar0, by, bar0 + (bar1 - bar0) * pct / 100, by + 18, LOOK_UPDATE & 0xFFFFFFu, 255);
+        snprintf(text, sizeof text, "%d OF 100", pct);
+        menu_text(dst, dst_w, dst_h, (dst_w - (int)strlen(text) * CW) / 2, by + 30, text, LOOK_LABEL, SCALE);
+        box_buttons(1, getting);
+    }
+}
+
+static void close_menu(void);
+
+static void box_close(void) {
+    box = BOX_NONE;
+    if (!box_f1) {
+        close_menu();
+    }
+}
+
+/* UPDATE NOW: the download, or the box that says why not */
+static void update_now(int from_f1) {
+    box = BOX_GET, box_pick = 0, box_f1 = from_f1, news_on = 0;
+    if (update_can_install()) {
+        update_install();
+    }
+}
+
+static void box_act(int way, int enter, int back) {
+    int st = update_status(NULL, NULL);
+    if (way != 0 && buttons > 0) {
+        box_pick = (box_pick + way + buttons) % buttons;
+    } else if (box == BOX_ASK && (enter || back)) {
+        int pick = back ? 1 : box_pick;
+        if (pick == 0) {
+            update_now(0);
+        } else {
+            if (pick == 2) {
+                update_remind_set(0);
+            }
+            box_close();
+        }
+    } else if (st == UPDATE_GETTING && (enter || back)) {
+        update_stop();
+        box_close();
+    } else if (st != UPDATE_READY && (enter || back)) {
+        if (enter && box_pick == 0) {
+            update_open();
+        }
+        update_stop();
+        box_close();
+    }
+}
+
+void menu_open_update(int now) {
+    open_ = 1, page = PAGE_CONTROLS, player = 0, row = 0, waiting = 0, news_on = 0;
+    box = BOX_ASK, box_pick = 0, box_f1 = 0;
+    if (now) {
+        update_now(0);
+    }
+}
+
+/* a group's box, from its name's line to the gap after its last row */
+static void group_box(int first, int last_line) {
+    if (first >= 0 && last_line >= 0 && group(first)[0] != 0) {
+        look_box(dst, dst_w, dst_h, BOX_LEFT, line_mid(row_line(first) - 1), box_right(), line_mid(last_line + 1),
+                 group_accent(first), group(first));
+    }
+}
+
+static void draw_settings(int n) {
+    char one[60];
+    int a, star = 0, first = -1, last = -1;
+    for (a = page_first(page); a < page_end(page); a++) {
+        if (group(a) != NULL) {
+            group_box(first, last);
+            first = a, last = -1;
+        }
+        if (row_hidden(a)) {
+            continue;
+        }
+        last = row_line(a);
+        star |= row_star(a);
+        if (a == row && !news_on) {
+            row_bar(last, group(first)[0] != 0 ? group_accent(first) : LOOK_PICK);
+        }
+        draw_text(1, last, row_name(a), row_off(a) ? LOOK_OFF : a == row && !news_on ? LOOK_VALUE : LOOK_LABEL);
+        if (a == ROW_TEST) {
+            draw_text(VALUE, last, row_off(a) ? "F2  (ARCADE ONLY)" : "F2", row_off(a) ? LOOK_OFF : LOOK_ARROW);
+        } else if (row_off(a)) {     /* free play and the region; the rate in netplay */
+            draw_text(VALUE, last, a == ROW_RATE ? "NETPLAY'S" : "ARCADE ONLY", LOOK_OFF);
+        } else if (a < ROW_TEST || a == ROW_UPDATE) {
+            int col = draw_value(last, setting(a, one, sizeof one), a == row && !news_on);
+            if (row_new(a)) {
+                draw_text(col + 1, last, "(NEW)", LOOK_PICK);
+            }
+            if (a == ROW_VOLUME) {
+                look_meter(dst, dst_w, dst_h, LEFT + (col + 1) * CW, line_y(last) + 1, 20, snd_volume());
+                if (snd_volume() == 0) {
+                    draw_text(col + 14, last, "OFF", LOOK_WORD);
+                }
+            }
+            if (a == ROW_UPDATE) {
+                draw_text(col + 1, last, "WHEN THERE'S A NEW VERSION", LOOK_WORD);
+            }
+        }
+    }
+    group_box(first, last);
+    if (star) {
+        draw_text(0, n - 2, "* NEEDS A RESTART", LOOK_WORD);
+    }
+    look_hint(dst, dst_w, dst_h, LEFT, line_y(n - 1), "UP/DOWN CHOOSE  LEFT/RIGHT CHANGE  TAB/LB/RB PAGE", SCALE);
+    look_hint(dst, dst_w, dst_h, LEFT, line_y(n), "ENTER/A SELECT   ESC/B DONE", SCALE);
+}
+
+static void draw_controls(int n) {
     char line[200], one[60];
     SDL_Gamepad* pad = input_pad(player);
-    int i, a, n, star = 0;
+    int i, a, k;
+    snprintf(line, sizeof line, "PLAYER %d", player + 1);
+    draw_text(0, 2, "<", LOOK_ARROW);
+    draw_text(2, 2, line, LOOK_VALUE);
+    draw_text(11, 2, ">", LOOK_ARROW);
+    draw_text(13, 2, pad != NULL ? SDL_GetGamepadName(pad) : "NO CONTROLLER", LOOK_WORD);
+    look_box(dst, dst_w, dst_h, BOX_LEFT, line_mid(row_line(0) - 1), box_right(), line_mid(row_line(ACTIONS - 1) + 1),
+             LOOK_CONTROLS, "KEYS AND BUTTONS");
+    for (a = 0; a <= ROW_DEFAULTS; a++) {
+        int l = row_line(a);
+        if (a == row && !news_on) {
+            row_bar(l, a < ACTIONS ? LOOK_CONTROLS : LOOK_PICK);
+        }
+        if (a == ROW_DEFAULTS) {
+            draw_text(0, l, "DEFAULT CONTROLS", a == row && !news_on ? LOOK_PICK : LOOK_LABEL);
+            continue;
+        }
+        draw_text(1, l, labels[a], a == row && !news_on ? LOOK_VALUE : LOOK_LABEL);
+        if (waiting && a == row) {
+            int holding = held >= 0 && SDL_GetTicks() - held_at >= HOLD_MS;
+            draw_text(VALUE, l, holding && held == SDL_GAMEPAD_BUTTON_START  ? "FINISH"
+                                : holding && held == SDL_GAMEPAD_BUTTON_BACK ? "SKIP"
+                                                                             : "PRESS A KEY OR BUTTON", LOOK_PICK);
+            continue;
+        }
+        k = 0;
+        line[0] = 0;
+        for (i = 0; i < MAX_BINDINGS && bindings[player][a][i].type != BIND_NONE; i++) {
+            k += snprintf(line + k, sizeof line - k, "%s%s", i > 0 ? ", " : "",
+                          shown(&bindings[player][a][i], one, sizeof one));
+        }
+        draw_text(VALUE, l, k > 0 ? line : "-", a == row && !news_on ? LOOK_PICK : LOOK_VALUE);
+    }
+    if (waiting) {
+        look_hint(dst, dst_w, dst_h, LEFT, line_y(n - 1), "EACH CONTROL IN TURN, DOWN TO COIN", SCALE);
+        look_hint(dst, dst_w, dst_h, LEFT, line_y(n), "SKIP F2/HOLD BACK   FINISH ESC/HOLD START", SCALE);
+        return;
+    }
+    look_hint(dst, dst_w, dst_h, LEFT, line_y(n - 1), "UP/DOWN CHOOSE  LEFT/RIGHT PLAYER  TAB/LB/RB PAGE", SCALE);
+    look_hint(dst, dst_w, dst_h, LEFT, line_y(n), "ENTER/A SET FROM HERE   DEL/X DEFAULT   ESC/B DONE", SCALE);
+}
+
+void menu_draw(uint32_t* frame, int w, int h) {
+    int p, x, n;
     dst = frame, dst_w = w, dst_h = h;
     n = row_line(ROWS) + 3;     /* the last line, the help's second, after the footnote: the same on every tab */
-    line_h = TOP + n * CH + 7 * SCALE <= h ? CH : (h - TOP - 7 * SCALE) / n;
-    for (i = 0; i < w * h; i++) {
-        frame[i] = 0xFF000000u | ((frame[i] >> 4) & 0x0F0F0Fu);     /* a sixteenth, so the menu reads over anything */
+    line_h = (h - TOP - 7 * SCALE) / n < CH ? (h - TOP - 7 * SCALE) / n : CH;
+    look_back(frame, w, h);     /* so the menu reads over anything */
+    if (box != BOX_NONE) {
+        draw_box();
+        return;
     }
-    draw_text(0, 0, "CONTROLS", page == PAGE_CONTROLS ? WHITE : HEAD);
-    draw_text(11, 0, "SETTINGS", page == PAGE_SETTINGS ? WHITE : HEAD);
-    draw_text(22, 0, "DISPLAY", page == PAGE_DISPLAY ? WHITE : HEAD);
+    for (p = 0, x = LEFT; p < PAGES; p++) {
+        tab_left[p] = x - 6;
+        tab_right[p] = look_tab(frame, w, h, x, TOP, page_names[p], page_accents[p], p == page);
+        x = tab_right[p] + 18;
+    }
+    draw_news();
 #ifdef CVS2_NETPLAY
-    draw_text(32, 0, "NETPLAY", page == PAGE_NETPLAY ? WHITE : HEAD);
     if (page == PAGE_NETPLAY) {
         netmenu_draw(frame, w, h, line_h, n);
         return;
     }
 #endif
     if (page == PAGE_SETTINGS || page == PAGE_DISPLAY) {
-        for (a = page_first(page); a < page_end(page); a++) {
-            uint32_t color = row_off(a) ? GREY : a == row ? YELLOW : WHITE;
-            if (group(a) != NULL) {
-                draw_text(0, row_line(a) - 1, group(a), HEAD);
-            }
-            if (row_hidden(a)) {
-                continue;
-            }
-            star |= row_star(a);
-            draw_text(1, row_line(a), row_name(a), color);     /* under its group's name */
-            if (a == ROW_TEST) {
-                draw_text(14, row_line(a), row_off(a) ? "F2  (ARCADE ONLY)" : "F2", color);
-            } else if (row_off(a)) {     /* free play and the region; the rate in netplay */
-                draw_text(14, row_line(a), a == ROW_RATE ? "NETPLAY'S" : "ARCADE ONLY", color);
-            } else if (a < ROW_TEST) {
-                snprintf(line, sizeof line, "< %s >%s", setting(a, one, sizeof one), row_new(a) ? "  (NEW)" : "");
-                draw_text(14, row_line(a), line, color);
-            }
-        }
-        if (star) {
-            draw_text(0, n - 2, "* NEEDS A RESTART", GREY);
-        }
-        draw_text(0, n - 1, "UP/DOWN CHOOSE  LEFT/RIGHT CHANGE  TAB/LB/RB PAGE", GREY);
-        draw_text(0, n, "ENTER/A SELECT   ESC/B DONE", GREY);
-        return;
+        draw_settings(n);
+    } else {
+        draw_controls(n);
     }
-    snprintf(line, sizeof line, "< PLAYER %d >", player + 1);
-    draw_text(0, 2, line, WHITE);
-    draw_text(13, 2, pad != NULL ? SDL_GetGamepadName(pad) : "NO CONTROLLER", GREY);
-    for (a = 0; a < ACTIONS; a++) {
-        uint32_t color = a == row ? YELLOW : WHITE;
-        draw_text(0, row_line(a), labels[a], color);
-        if (waiting && a == row) {
-            draw_text(13, row_line(a), "PRESS A KEY OR BUTTON (ESC: NO CHANGE)", YELLOW);
-            continue;
-        }
-        n = 0;
-        line[0] = 0;
-        for (i = 0; i < MAX_BINDINGS && bindings[player][a][i].type != BIND_NONE; i++) {
-            n += snprintf(line + n, sizeof line - n, "%s%s", i > 0 ? ", " : "",
-                          shown(&bindings[player][a][i], one, sizeof one));
-        }
-        draw_text(13, row_line(a), n > 0 ? line : "-", color);
-    }
-    draw_text(0, row_line(ROW_DEFAULTS), "DEFAULT CONTROLS", row == ROW_DEFAULTS ? YELLOW : WHITE);
-    n = row_line(ROWS) + 3;
-    draw_text(0, n - 1, "UP/DOWN CHOOSE  LEFT/RIGHT PLAYER  TAB/LB/RB PAGE", GREY);
-    draw_text(0, n, "ENTER/A SET   DEL/X DEFAULT   ESC/B DONE", GREY);
 }
 
 static void close_menu(void) {
@@ -689,14 +992,43 @@ static void close_menu(void) {
     input_save(1);
 }
 
+/* a control set, or skipped: on to the next one down, till the last */
+static void wait_next(void) {
+    if (row + 1 < ACTIONS) {
+        row++;
+    } else {
+        waiting = 0;
+    }
+}
+
 static void take(const BINDING* b) {
     input_set(player, row, b);
-    waiting = 0;
+    wait_next();
+}
+
+/* Start or Back held long enough: finished, or this one skipped */
+/* a button let go: set, or (Start or Back held a moment) finished or skipped */
+static void button_up(int button) {
+    BINDING b = { BIND_BUTTON, 0, 0 };
+    int long_ = SDL_GetTicks() - held_at >= HOLD_MS;
+    if (button != held) {
+        return;
+    }
+    held = -1;
+    if (long_ && button == SDL_GAMEPAD_BUTTON_START) {
+        waiting = 0;
+    } else if (long_ && button == SDL_GAMEPAD_BUTTON_BACK) {
+        wait_next();
+    } else {
+        b.code = button;
+        take(&b);
+    }
 }
 
 /* the next tab (way 1) or the one before (-1), at its first row */
 static void turn_page(int way) {
     page = (page + way + PAGES) % PAGES;
+    news_on = 0;
     row = page == PAGE_SETTINGS || page == PAGE_DISPLAY ? page_first(page) : 0;
 #ifdef CVS2_NETPLAY
     if (page == PAGE_NETPLAY) {
@@ -730,10 +1062,26 @@ static int closing(const SDL_Event* e) {
 
 /* up or down a row on this page, round, past the rows that are hidden or off */
 static void move(int way) {
-    int first = page_first(page), count = page_end(page) - first;
+    int first = page_first(page), count = page_end(page) - first, was = row;
     do {
         row = first + (row - first + way + count) % count;
     } while (row_hidden(row) || row_off(row));
+    if (way < 0 && row > was && menu_news_take()) {
+        row = was;      /* up from the top row: the news */
+    }
+}
+
+/* from the news down: the tab's top row */
+static void news_down(void) {
+    news_on = 0;
+#ifdef CVS2_NETPLAY
+    if (page == PAGE_NETPLAY) {
+        netmenu_top();
+        return;
+    }
+#endif
+    for (row = page_first(page); row_hidden(row) || row_off(row); row++) {
+    }
 }
 
 int menu_take_ask(void) {
@@ -744,6 +1092,20 @@ int menu_take_ask(void) {
 
 static void act(int up, int down, int left, int right, int enter, int reset, int back) {
     int a;
+    if (box != BOX_NONE) {
+        box_act(left || up ? -1 : right || down ? 1 : 0, enter, back);
+        return;
+    }
+    if (news_on) {
+        if (down) {
+            news_down();
+        } else if (enter) {
+            update_now(1);
+        } else if (back) {
+            close_menu();
+        }
+        return;
+    }
     if (up || down) {
         move(up ? -1 : 1);
     } else if (back) {
@@ -756,7 +1118,7 @@ static void act(int up, int down, int left, int right, int enter, int reset, int
                 input_defaults(player, a);
             }
         } else if (enter) {
-            waiting = 1;
+            waiting = 1, held = -1, axis_held = -1;
         } else if (reset && row < ACTIONS) {
             input_defaults(player, row);
         }
@@ -814,6 +1176,8 @@ static void act(int up, int down, int left, int right, int enter, int reset, int
         change_renderer(left ? -1 : 1);
     } else if (enter && row == ROW_PICTURE) {
         change_picture(1);
+    } else if ((left || right || enter) && row == ROW_UPDATE) {
+        update_remind_set(!update_remind());
     } else if (enter && row == ROW_DONE) {
         close_menu();
     } else if (enter && row == ROW_EXIT) {
@@ -823,47 +1187,185 @@ static void act(int up, int down, int left, int right, int enter, int reset, int
     }
 }
 
+/* ---- the mouse: the row under it chosen; a click on a tab opens it, on a row's "<" turns it back, elsewhere on the
+   row turns it on or does it; the right button turns it back (on CONTROLS, puts the default back); the wheel turns
+   the chosen row. A click while a key is awaited stops the wait ---- */
+
+/* the row on line, on this page, that can be chosen: -1 none */
+static int row_at(int line) {
+    int a;
+    if (page == PAGE_CONTROLS) {
+        for (a = 0; a <= ROW_DEFAULTS; a++) {
+            if (row_line(a) == line) {
+                return a;
+            }
+        }
+        return -1;
+    }
+    for (a = page_first(page); a < page_end(page); a++) {
+        if (!row_hidden(a) && row_line(a) == line) {
+            return row_off(a) ? -1 : a;
+        }
+    }
+    return -1;
+}
+
+/* a row with a value between arrows; the column past its ">" */
+static int value_end(int a) {
+    char one[60];
+    if (page == PAGE_CONTROLS || !(a < ROW_TEST || a == ROW_UPDATE)) {
+        return -1;
+    }
+    return VALUE + 3 + (int)strlen(setting(a, one, sizeof one)) + 1;
+}
+
+static void mouse(SDL_Event* e) {
+    int x, y, line, a, p, col, end, click;
+    menu_mouse_event(e);
+    if (e->type == SDL_EVENT_MOUSE_WHEEL) {
+        if ((page == PAGE_SETTINGS || page == PAGE_DISPLAY) && e->wheel.y != 0 && row_at(row_line(row)) == row &&
+            box == BOX_NONE && !news_on) {
+            act(0, 0, e->wheel.y < 0, e->wheel.y > 0, 0, 0, 0);
+        }
+        return;
+    }
+    click = e->type == SDL_EVENT_MOUSE_BUTTON_DOWN ? e->button.button : 0;
+    x = click ? (int)e->button.x : (int)e->motion.x;
+    y = click ? (int)e->button.y : (int)e->motion.y;
+    line = y >= TOP - 2 ? (y - TOP + 2) / line_h : -1;
+    if (waiting) {
+        waiting = click ? 0 : waiting;
+        return;
+    }
+    if (box != BOX_NONE) {      /* its buttons: the one under the mouse chosen, a click presses it */
+        for (p = 0; p < buttons; p++) {
+            if (x >= button_left[p] && x <= button_right[p] && y >= button_y - 6 && y <= button_y + 19) {
+                box_pick = p;
+                if (click == SDL_BUTTON_LEFT) {
+                    box_act(0, 1, 0);
+                }
+            }
+        }
+        return;
+    }
+    if (news_left >= 0 && x >= news_left && x <= news_right && line == 1) {
+        news_on = 1;
+        if (click == SDL_BUTTON_LEFT) {
+            update_now(1);
+        }
+        return;
+    }
+    for (p = 0; p < PAGES; p++) {
+        if (click == SDL_BUTTON_LEFT && line == 0 && x >= tab_left[p] && x <= tab_right[p]) {
+            turn_page(p - page);
+            return;
+        }
+    }
+#ifdef CVS2_NETPLAY
+    if (page == PAGE_NETPLAY) {
+        if (line > 1) {
+            news_on = 0;
+        }
+        netmenu_mouse(click, line, x < LEFT ? -1 : (x - LEFT) / CW);
+        return;
+    }
+#endif
+    if (page == PAGE_CONTROLS && line == 2) {
+        if (click != 0) {
+            act(0, 0, 0, 1, 0, 0, 0);     /* the other player */
+        }
+        return;
+    }
+    if ((a = row_at(line)) < 0 || x < BOX_LEFT || x > box_right()) {
+        return;
+    }
+    row = a, news_on = 0;
+    col = x < LEFT ? -1 : (x - LEFT) / CW;
+    end = value_end(a);
+    if (click == SDL_BUTTON_RIGHT) {
+        act(0, 0, page != PAGE_CONTROLS, 0, 0, page == PAGE_CONTROLS && a < ACTIONS, 0);
+    } else if (click == SDL_BUTTON_LEFT) {
+        if (end > 0 && col >= VALUE && col <= VALUE + 1) {
+            act(0, 0, 1, 0, 0, 0, 0);
+        } else if (end > 0) {
+            act(0, 0, 0, 1, 0, 0, 0);
+        } else {
+            act(0, 0, 0, 0, 1, 0, 0);
+        }
+    }
+}
+
+static int mouse_event(const SDL_Event* e) {
+    return e->type == SDL_EVENT_MOUSE_MOTION || e->type == SDL_EVENT_MOUSE_BUTTON_DOWN || e->type == SDL_EVENT_MOUSE_WHEEL;
+}
+
 /* 1 when it took the event */
 int menu_event(const SDL_Event* e) {
     if (!open_) {
         int pl;
         if (e->type == SDL_EVENT_KEY_DOWN && key_scancode(e) == SDL_SCANCODE_F1 && !e->key.repeat) {
-            open_ = 1, page = PAGE_CONTROLS, player = 0, row = 0, waiting = 0;
+            open_ = 1, page = PAGE_CONTROLS, player = 0, row = 0, waiting = 0, news_on = 0;
             return 1;
         }
         if (e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && (pl = input_pad_player(e->gbutton.which)) >= 0 &&
             input_menu_combo(pl)) {
-            open_ = 1, page = PAGE_CONTROLS, player = pl, row = 0, waiting = 0;
+            open_ = 1, page = PAGE_CONTROLS, player = pl, row = 0, waiting = 0, news_on = 0;
             return 1;
         }
         return 0;
     }
+    if (mouse_event(e)) {
+        SDL_Event m = *e;
+        mouse(&m);
+        return 1;
+    }
 #ifdef CVS2_NETPLAY
     /* the tab takes all but the page keys and the close, and those too while a code is put together on a pad */
-    if (page == PAGE_NETPLAY && (netmenu_editing() || (page_way(e) == 0 && !closing(e)))) {
+    if (page == PAGE_NETPLAY && box == BOX_NONE && !news_on &&
+        (netmenu_editing() || (page_way(e) == 0 && !closing(e)))) {
         return netmenu_event(e);
     }
 #endif
     if (waiting) {
         BINDING b = { BIND_NONE, 0, 0 };
         if (e->type == SDL_EVENT_KEY_DOWN && !e->key.repeat) {
-            if (key_scancode(e) == SDL_SCANCODE_ESCAPE) {
-                waiting = 0;
+            SDL_Scancode k = key_scancode(e);
+            if (k == SDL_SCANCODE_ESCAPE || k == SDL_SCANCODE_F1) {
+                waiting = 0;    /* finished: what's set stays */
                 return 1;
             }
-            b.type = BIND_KEY, b.code = key_scancode(e);
+            if (k == SDL_SCANCODE_F2) {
+                wait_next();    /* skipped: this one as it was */
+                return 1;
+            }
+            b.type = BIND_KEY, b.code = k;
         } else if (e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
-            b.type = BIND_BUTTON, b.code = e->gbutton.button;
+            if (held >= 0) {
+                button_up(held);    /* two at once: the first as if let go */
+            }
+            if (waiting) {
+                held = e->gbutton.button, held_at = SDL_GetTicks();
+            }
+            return 1;
+        } else if (e->type == SDL_EVENT_GAMEPAD_BUTTON_UP) {
+            button_up(e->gbutton.button);
+            return 1;
+        } else if (e->type == SDL_EVENT_GAMEPAD_AXIS_MOTION && e->gaxis.axis == axis_held) {
+            if (e->gaxis.value < 8000 && e->gaxis.value > -8000) {
+                axis_held = -1;
+            }
         } else if (e->type == SDL_EVENT_GAMEPAD_AXIS_MOTION && (e->gaxis.value > 24000 || e->gaxis.value < -24000)) {
             b.type = BIND_AXIS, b.code = e->gaxis.axis, b.dir = e->gaxis.value < 0 ? -1 : 1;
+            axis_held = e->gaxis.axis;
         }
         if (b.type != BIND_NONE) {
             take(&b);
         }
         return e->type != SDL_EVENT_QUIT;
     }
-    if (page_way(e) != 0) {
+    if (page_way(e) != 0 && box == BOX_NONE) {
         turn_page(page_way(e));
+    } else if (page_way(e) != 0) {
     } else if (e->type == SDL_EVENT_KEY_DOWN) {
         SDL_Scancode k = key_scancode(e);
         act(k == SDL_SCANCODE_UP, k == SDL_SCANCODE_DOWN, k == SDL_SCANCODE_LEFT, k == SDL_SCANCODE_RIGHT,

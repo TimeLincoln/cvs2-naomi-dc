@@ -14,6 +14,10 @@ void netmenu_open(void);                    /* the tab shown: its first row, a c
 void netmenu_open_code(const char* code);   /* the tab, with a code to join filled in */
 int netmenu_editing(void);                  /* a code put together on a pad: its B, Escape and page keys are the field's */
 int netmenu_event(const SDL_Event* e);      /* the tab's: 1 when it took the event */
+void netmenu_top(void);                     /* the top row chosen */
+int menu_news_take(void);                   /* menu_sdl.c: up from the top row, to a newer release's news: 1 if there */
+int menu_news_chosen(void);                 /* its news chosen */
+void netmenu_mouse(int click, int line, int col);   /* the mouse on the tab: its button (0 a move), the line and column under it */
 void netmenu_draw(uint32_t* frame, int w, int h, int line_h, int foot);     /* under the menu's tab bar */
 void netmenu_lobby_draw(uint32_t* frame, int w, int h);
 int netmenu_lobby_event(const SDL_Event* e);   /* 0: the player gave up */

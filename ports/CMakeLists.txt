@@ -423,8 +423,37 @@ else()
         endif()
     else()
     set(FRONT_SOURCES ${PORT}/sdl/main_sdl.c ${PORT}/sdl/hunt.c ${PORT}/sdl/start.c ${PORT}/sdl/input_sdl.c ${PORT}/sdl/menu_sdl.c
-        ${PORT}/sdl/sdl_audio.c ${PORT}/sdl/sdl_save.c ${PORT}/sdl/menu_font.c ${PORT}/sdl/front_art.c
-        ${PORT}/sdl/front_ground.c ${PORT}/sdl/diag.c)
+        ${PORT}/sdl/sdl_audio.c ${PORT}/sdl/sdl_save.c ${PORT}/sdl/menu_font.c ${PORT}/sdl/menu_look.c ${PORT}/sdl/front_art.c
+        ${PORT}/sdl/front_ground.c ${PORT}/sdl/diag.c ${PORT}/sdl/update_check.c ${PORT}/sdl/update_install.c)
+    # the update check knows the build's version (a release's 0.9.8; dev, or a commit's, checks nothing)
+    if(DEFINED CVS2_VERSION)
+        set_property(SOURCE ${PORT}/sdl/update_check.c APPEND PROPERTY COMPILE_DEFINITIONS CVS2_VERSION_STR="${CVS2_VERSION}")
+    endif()
+    # an update is installed only when its signature checks against this public key (port/dist/update_key.pub, 64 hex
+    # digits; CVS2_UPDATE_KEY for a test's own); without one, UPDATE NOW opens the releases page
+    if(EXISTS ${PORT}/dist/update_key.pub)
+        file(READ ${PORT}/dist/update_key.pub release_key)
+        string(STRIP "${release_key}" release_key)
+    endif()
+    if(NOT DEFINED CVS2_UPDATE_KEY)
+        set(CVS2_UPDATE_KEY "${release_key}")
+    elseif(NOT CVS2_UPDATE_KEY STREQUAL release_key)
+        message(WARNING "CVS2_UPDATE_KEY isn't port/dist/update_key.pub: this build takes updates signed with a test "
+                        "key only (cmake -UCVS2_UPDATE_KEY for the release's)")
+    endif()
+    if(CVS2_UPDATE_KEY)
+        if(NOT CVS2_UPDATE_KEY MATCHES "^[0-9a-f]+$")
+            message(FATAL_ERROR "CVS2_UPDATE_KEY: 64 hex digits, in lower case")
+        endif()
+        string(LENGTH "${CVS2_UPDATE_KEY}" key_length)
+        if(NOT key_length EQUAL 64)
+            message(FATAL_ERROR "CVS2_UPDATE_KEY: 64 hex digits, in lower case")
+        endif()
+        set_property(SOURCE ${PORT}/sdl/update_install.c APPEND PROPERTY COMPILE_DEFINITIONS
+                     CVS2_UPDATE_KEY_STR="${CVS2_UPDATE_KEY}")
+    endif()
+    set_property(SOURCE ${PORT}/sdl/update_install.c APPEND PROPERTY INCLUDE_DIRECTORIES
+                 ${PORT}/ext/libchdr/deps/miniz-3.1.2 ${PORT}/ext/monocypher)
     if(CVS2_OSC)
         list(APPEND FRONT_SOURCES ${PORT}/sdl/osc.c)
     endif()
@@ -1074,6 +1103,11 @@ function(cvs2_executable TARGET)
         endif()
         if(CVS2_SDL3)
             target_compile_definitions(${TARGET} PRIVATE CVS2_SDL3 RD_SDL3)
+        endif()
+        if(WIN32)
+            target_link_libraries(${TARGET} PRIVATE winhttp)    # the update check
+        elseif(NOT CVS2_MISTER)
+            target_link_libraries(${TARGET} PRIVATE ${CMAKE_DL_LIBS})     # the update check's libcurl, loaded if there
         endif()
         if(NOT CVS2_MISTER)
             # the logo for the borders' art (port/sdl/front_art.c), and the ground for the screens before the game

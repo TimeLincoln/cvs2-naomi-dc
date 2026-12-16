@@ -13,6 +13,7 @@
 int menu_active(void);
 int menu_event(const SDL_Event* e);         /* 1 when it took the event */
 void menu_open_join(const char* code);      /* netplay's page over the game, the code filled in */
+void menu_open_update(int now);             /* the note at the start: a newer release is out; now: UPDATE NOW */
 enum { MENU_ASK_NONE, MENU_ASK_TEST, MENU_ASK_RESTART };
 int menu_take_ask(void);                    /* what the menu asked for as it closed, once: MENU_ASK_* */
 enum { RENDERER_SOFT, RENDERER_GL, RENDERER_GPU };
@@ -30,6 +31,7 @@ void pacing_changed(void);                  /* cvs2.cfg's rate, vsync and vrr, a
 int vsync_now(void);                        /* vsync as it is: 1 on, 0 off, -1 not set */
 int vrr_now(void);                          /* the pacing's VRR: 1 on, 0 off (locked), -1 not known or not used */
 void menu_draw(uint32_t* frame, int w, int h);
+void menu_mouse_event(SDL_Event* e);        /* main_sdl.c: a mouse event's place in the picture's 640 by 480 */
 int sdl_audio_outputs(void);                /* sdl_audio.c: the outputs, listed again */
 const char* sdl_audio_output(int i);        /* each one's name */
 void sdl_audio_use(const char* name);       /* at once; NULL or "default", the system's default */
