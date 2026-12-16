@@ -389,6 +389,44 @@ void gr_card_face(const GR_CARD* c, char* title, char* value, char* line1, char*
     }
 }
 
+/* a multiplier in thousandths as a percentage of normal: 1000 is "100%", 1043 is "104.3%" */
+static void pct_text(char* out, uint32_t mult) {
+    if (mult % 10) {
+        snprintf(out, 16, "%u.%u%%", (unsigned)(mult / 10), (unsigned)(mult % 10));
+    } else {
+        snprintf(out, 16, "%u%%", (unsigned)(mult / 10));
+    }
+}
+
+int gr_card_change(const GR_CARD* c, const GR_CONTEXT* ctx, char* now, char* then) {
+    char a[16], b[16];
+    int pct;
+    now[0] = then[0] = 0;
+    if (c->kind != GRK_PERCENT || c->a < 0 || c->a >= GR_FAMILIES || c->b < 0 || c->b >= GR_VALUES) {
+        return 0;
+    }
+    pct = gr_value_pct[c->b];
+    if (c->a == GR_VITALITY || c->a == GR_GUARD) {
+        const int ceiling = c->a == GR_VITALITY ? GR_VIT_CEILING : GR_GUARD_CEILING;
+        const int cur = c->a == GR_VITALITY ? ctx->vit_max : ctx->guard_max;
+        int64_t next = (int64_t)cur * (100 + pct) / 100;
+        if (next > ceiling) {
+            next = ceiling;
+        }
+        if (next < cur) {
+            next = cur;
+        }
+        snprintf(now, GR_FACE_LEN, "NOW %d", cur);
+        snprintf(then, GR_FACE_LEN, "NEW %d", (int)next);
+        return 1;
+    }
+    pct_text(a, run.mult[c->a]);
+    pct_text(b, mult_by(run.mult[c->a], (uint32_t)(10 * (is_reduction(c->a) ? 100 - pct : 100 + pct))));
+    snprintf(now, GR_FACE_LEN, "NOW %s", a);
+    snprintf(then, GR_FACE_LEN, "NEW %s", b);
+    return 1;
+}
+
 uint32_t gr_card_colour(const GR_CARD* c) {
     static const uint32_t family[GR_FAMILIES] = {
         0xe03030,   /* damage: red */

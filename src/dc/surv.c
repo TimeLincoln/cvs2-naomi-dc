@@ -1509,7 +1509,7 @@ static void gd_box( Float x0, Float y0, Float x1, Float y1, Float z, Uint32 col 
 /* one card: a framed box in its colour, its title on a band, the value large, and what it does */
 static void gd_card_disp( int n, Float x0 )
 {
-	char title[GR_FACE_LEN], value[GR_FACE_LEN], l1[GR_FACE_LEN], l2[GR_FACE_LEN] ;
+	char title[GR_FACE_LEN], value[GR_FACE_LEN], l1[GR_FACE_LEN], l2[GR_FACE_LEN], now[GR_FACE_LEN], then[GR_FACE_LEN] ;
 	const GR_CARD *c = &gd_offer.card[n] ;
 	Float x1 = x0 + 176.0f, y0 = 104.0f, y1 = 354.0f, cx = x0 + 88.0f ;
 	Uint32 rgb = gr_card_colour( c ), edge ;
@@ -1526,12 +1526,19 @@ static void gd_card_disp( int n, Float x0 )
 	gd_box( x0, y0, x1, y0 + 36.0f, 3.1f, 0xff000000 | ( ok ? rgb : 0x505050 ) ) ;
 	font_col_set( FONT_WHITE ) ;
 	gd_text( cx, y0 + 9.0f, 3.0f, title, 1.0f ) ;
-	if( value[0] ) gd_text( cx, y0 + 74.0f, 3.0f, value, 2.4f ) ;
-	gd_text( cx, y0 + 156.0f, 3.0f, l1, 0.9f ) ;
-	if( l2[0] ) gd_text( cx, y0 + 182.0f, 3.0f, l2, 0.9f ) ;
+	if( value[0] ) gd_text( cx, y0 + 46.0f, 3.0f, value, 2.2f ) ;
+	gd_text( cx, y0 + 102.0f, 3.0f, l1, 0.9f ) ;
+	if( l2[0] ) gd_text( cx, y0 + 126.0f, 3.0f, l2, 0.9f ) ;
+	if( gr_card_change( c, &gd_ctx, now, then ) ){	/* a percentage card: what the stat is now, and what it becomes */
+		gd_box( x0 + 12.0f, y0 + 160.0f, x1 - 12.0f, y0 + 162.0f, 3.0f, edge ) ;
+		gd_text( cx, y0 + 172.0f, 3.0f, now, 1.0f ) ;
+		font_col_set( FONT_YELLOW ) ;
+		gd_text( cx, y0 + 198.0f, 3.0f, then, 1.0f ) ;
+		font_col_set( FONT_WHITE ) ;
+	}
 	if( !ok ){
 		font_col_set( FONT_RED ) ;
-		gd_text( cx, y0 + 218.0f, 3.0f, "NO EFFECT NOW", 0.9f ) ;
+		gd_text( cx, y0 + 224.0f, 3.0f, "NO EFFECT NOW", 0.9f ) ;
 	}
 	font_col_set( FONT_WHITE ) ;
 }

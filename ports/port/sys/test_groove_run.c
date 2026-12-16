@@ -249,12 +249,31 @@ static void reroll_and_determinism(void) {
     }
 }
 
+static void changes(void) {
+    GR_CONTEXT c = ctx(GRM_ENDLESS, 0);
+    GR_CARD dmg = { GRK_PERCENT, GR_DAMAGE, 4 }, red = { GRK_PERCENT, GR_REDUCTION, 4 }, vit = { GRK_PERCENT, GR_VITALITY, 4 };
+    GR_CARD heal = { GRK_REVIVE, 0, 0 };
+    char now[GR_FACE_LEN], then[GR_FACE_LEN];
+    gr_run_start(7, 0, 0);
+    CHECK(gr_card_change(&dmg, &c, now, then) == 1 && strcmp(now, "NOW 100%") == 0 && strcmp(then, "NEW 110%") == 0,
+          "damage +10 from 100%%: %s, %s", now, then);
+    CHECK(gr_card_change(&red, &c, now, then) == 1 && strcmp(then, "NEW 90%") == 0, "reduction -10: %s", then);
+    CHECK(gr_card_change(&vit, &c, now, then) == 1 && strcmp(now, "NOW 14400") == 0 && strcmp(then, "NEW 15840") == 0,
+          "vitality +10 of 14400: %s, %s", now, then);
+    CHECK(gr_card_change(&heal, &c, now, then) == 0 && now[0] == 0, "the other kinds have no change");
+    gr_pick(&dmg, &c);
+    gr_card_change(&dmg, &c, now, then);
+    CHECK(strcmp(now, "NOW 110%") == 0 && strcmp(then, "NEW 121%") == 0, "damage again: %s, %s", now, then);
+    gr_run_end();
+}
+
 int main(void) {
     odds();
     eligibility();
     picks();
     effects();
     reroll_and_determinism();
+    changes();
     if (failed) {
         printf("%d checks failed\n", failed);
         return 1;

@@ -90,6 +90,9 @@ void gr_card_text(const GR_CARD* c, char* out, int size);    /* e.g. "DAMAGE +10
 #define GR_FACE_LEN 24
 void gr_card_face(const GR_CARD* c, char* title, char* value, char* line1, char* line2);
 uint32_t gr_card_colour(const GR_CARD* c);
+/* a percentage card's change for the foot of its face: now ("NOW 100%", or the vitality or guard in points) and then ("NEW 110%").
+   Returns 0 and writes nothing for the other kinds. Changes nothing. */
+int gr_card_change(const GR_CARD* c, const GR_CONTEXT* ctx, char* now, char* then);
 
 
 /* ---- the run's state ---- */
