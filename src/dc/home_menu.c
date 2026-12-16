@@ -1356,8 +1356,10 @@ static void surv_two_disp( void )
 		spr.v1 = 220.0f / 256.0f ;
 		spr.zm_x = 1.3f * ( 196.0f - 104.0f ) / 256.0f ;
 		spr.zm_y = 1.3f * ( 220.0f - 202.0f ) / 256.0f ;
-		spr.x = 388.0f ;
-		spr.y = 163.0f + i * 68.0f ;
+		/* centred between the diamond's edge (x 240) and the screen's (640), x 440: the word is 119.6 wide, with the EX 161.9;
+		   and on the bar's middle (the bars are 31 high from y 162 and 230): the letters' middle is 11 below the sprite's top */
+		spr.x = i == 0 ? 380.2f : 359.0f ;
+		spr.y = 166.0f + i * 68.0f ;
 		spr.z = 11.91f ;
 		spr.trnsl = 1.0f ;
 		spr.listType = -1 ;
@@ -1374,14 +1376,14 @@ static void surv_two_disp( void )
 
 			spr.sprno = EX_SLOT ;
 			spr.u0 = 94.0f / 256.0f ;
-			spr.x = 514.0f ;
+			spr.x = 359.0f + 126.0f ;
 			for( g = 0 ; g < 8 ; g ++ ){
 				spr.u1 = ex_edge[g] / 256.0f ;
 				spr.v0 = ( 89.0f + g * 4.0f ) / 256.0f ;
 				spr.v1 = ( 93.0f + g * 4.0f ) / 256.0f ;
 				spr.zm_x = k * ( ex_edge[g] - 94.0f ) / 256.0f ;
 				spr.zm_y = k * 4.0f / 256.0f ;
-				spr.y = 163.0f + i * 68.0f + 1.3f - 3.0f * k + g * 4.0f * k ;
+				spr.y = 166.0f + i * 68.0f + 1.3f - 3.0f * k + g * 4.0f * k ;
 				nlSprPut( &spr ) ;
 			}
 		}
