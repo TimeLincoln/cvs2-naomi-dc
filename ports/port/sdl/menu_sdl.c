@@ -1190,15 +1190,15 @@ static void draw_controls(int n) {
     snprintf(line, sizeof line, "%.34s", pad != NULL ? SDL_GetGamepadName(pad) : "NO CONTROLLER");
     draw_text(VALUE + 2, 4, line, row == ROW_PAD && !news_on ? LOOK_PICK : LOOK_VALUE);
     draw_text(VALUE + 3 + (int)strlen(line), 4, ">", LOOK_ARROW);
-    look_box(dst, dst_w, dst_h, BOX_LEFT, line_mid(row_line(0) - 1), box_right(), line_mid(row_line(ACTIONS - 1) + 1),
+    look_box(dst, dst_w, dst_h, BOX_LEFT, line_mid(row_line(0) - 1), box_right(), line_mid(row_line(ROW_DEFAULTS) + 1),
              LOOK_CONTROLS, "KEYS AND BUTTONS");
     for (a = 0; a <= ROW_DEFAULTS; a++) {
         int l = row_line(a);
         if (a == row && !news_on) {
-            row_bar(l, a < ACTIONS ? LOOK_CONTROLS : LOOK_PICK);
+            row_bar(l, LOOK_CONTROLS);
         }
         if (a == ROW_DEFAULTS) {
-            draw_text(0, l, "DEFAULT CONTROLS", a == row && !news_on ? LOOK_PICK : LOOK_LABEL);
+            draw_text(1, l, "DEFAULT CONTROLS", a == row && !news_on ? LOOK_PICK : LOOK_LABEL);
             continue;
         }
         draw_text(1, l, labels[a], a == row && !news_on ? LOOK_VALUE : LOOK_LABEL);
