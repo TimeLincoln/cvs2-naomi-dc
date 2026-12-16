@@ -11,6 +11,9 @@
 extern void *memset( void *s, int c, unsigned long n ) ;
 #ifdef HOST_PORT
 #include "font.h"
+extern void *host_temp_alloc( unsigned long size ) ;
+extern void host_temp_free( void *p ) ;
+extern void host_log( const char *fmt, ... ) ;
 extern char *strcpy( char *s1, const char *s2 ) ;
 #endif
 extern int CS_SoftResetCheck( int game ) ;
@@ -186,6 +189,7 @@ const char *const surv_kind_name[2] = { "SURVIVAL", "SURVIVAL EX" } ;
 static Sint16 surv_age ;	/* the frames since the menu of two opened */
 static void menu_model_set02( void ) ;
 static void surv_two_disp( void ) ;
+static void ex_label_load( void ) ;
 extern void font_scale_set( Float s ) ;
 #endif
 
@@ -317,6 +321,7 @@ void cs_main_menu03( void )
 			if( Sys->cs_mode_flag == HOME_SURVIVAL ){
 				surv_step = 0 ;
 				Sys->battle_type = surv_groove ;
+				ex_label_load() ;
 				menu_model_set02() ;
 				break ;
 			}
@@ -1271,6 +1276,35 @@ void menu_model_set01( void )
 }
 
 #ifdef HOST_PORT
+/* The Groove Edit scene's labels texture (its EXIT, EX1, EX2), read into a temporary buffer and kept in spare
+   texture slots from EX_SLOT, for the EX after SURVIVAL: a cut-out of its baked EX */
+#define EX_SLOT	3000
+extern int nl_tex_offset ;
+static void ex_label_load( void )
+{
+	const Sint16 *file = &scene_file_tbl[SCENE_GROOVE_EDIT * 2] ;
+	Uint32 size0 = stream_tbl[file[0]].size, size1 = stream_tbl[file[1]].size ;
+	Uint8 *comp = ( Uint8 * )host_temp_alloc( size1 + 4096 ), *buf = ( Uint8 * )host_temp_alloc( 0x500000 + size0 + 4096 ) ;
+	SCENE_HEAD *head ;
+	int i, was = nl_tex_offset ;
+
+	if( comp != NULL && buf != NULL ){
+		file_load( file[1], comp, 1 ) ;
+		lz_unpack16( ( Sint16 * )comp, ( Uint16 * )buf ) ;
+		file_load( file[0], buf + 0x500000, 1 ) ;
+		obj_file_reloc( buf + 0x500000, buf ) ;
+		head = ( SCENE_HEAD * )( buf + 0x500000 ) ;
+		nlSetCommonTextureOffset( EX_SLOT ) ;
+		for( i = 0 ; head->thd[i].width ; i ++ ){
+			host_log( "EXLOAD tex %d: %d x %d type %d", i, head->thd[i].width, head->thd[i].height, head->thd[i].type ) ;
+			nlSpriteLoadTextureOnce( head->thd, NULL, i ) ;
+		}
+		nlSetCommonTextureOffset( was ) ;
+	}
+	host_temp_free( comp ) ;
+	host_temp_free( buf ) ;
+}
+
 /* the menu of two's bars: the choices' bars of menu_model_set01, two of them, without labels (their names are text) */
 static void menu_model_set02( void )
 {
@@ -1307,7 +1341,6 @@ static void surv_two_disp( void )
 {
 	NLsprarg spr ;
 	Sint8 i ;
-	char buf[8] ;
 
 	if( surv_age < 40 ){	/* the bars slide in first */
 		surv_age ++ ;
@@ -1315,15 +1348,15 @@ static void surv_two_disp( void )
 	}
 	memset( &spr, 0, sizeof spr ) ;
 	for( i = 0 ; i < 2 ; i ++ ){
-		/* the word's rectangle in the texture, in pixels: x 104 to 196, y 202 to 221 */
+		/* the word's rectangle in the texture, in pixels: x 104 to 196, y 202 to 220 (its letters 15 high, white rows 203 to 217) */
 		spr.sprno = SURV_LABEL_SLOT ;
 		spr.u0 = 104.0f / 256.0f ;
 		spr.u1 = 196.0f / 256.0f ;
 		spr.v0 = 202.0f / 256.0f ;
-		spr.v1 = 221.0f / 256.0f ;
+		spr.v1 = 220.0f / 256.0f ;
 		spr.zm_x = 1.3f * ( 196.0f - 104.0f ) / 256.0f ;
-		spr.zm_y = 1.3f * ( 221.0f - 202.0f ) / 256.0f ;
-		spr.x = 400.0f ;
+		spr.zm_y = 1.3f * ( 220.0f - 202.0f ) / 256.0f ;
+		spr.x = 388.0f ;
 		spr.y = 163.0f + i * 68.0f ;
 		spr.z = 11.91f ;
 		spr.trnsl = 1.0f ;
@@ -1332,12 +1365,19 @@ static void surv_two_disp( void )
 		spr.base_color = Sys->battle_type == i ? 0 : ( Sint32 )0xff808080 ;
 		spr.offset_color = 0 ;
 		nlSprPut( &spr ) ;
-		if( i == 1 ){	/* EX, after the word, in the help font for now */
-			font_col_set( Sys->battle_type == i ? FONT_WHITE : FONT_GREY ) ;
-			strcpy( buf, "EX" ) ;
-			font_scale_set( 1.5f ) ;
-			font_print( 528.0f, 164.0f + i * 68.0f, 11.91f, buf ) ;
-			font_scale_set( 1.0f ) ;
+		if( i == 1 ){	/* the baked EX of the Groove Edit scene's EXIT (texture x 94 to 139, y 89 to 119, its white rows 92 to 116: 25 high),
+				   scaled to the word's 15: 15 / 25 of the word's 1.3 */
+			const float k = 1.3f * 15.0f / 25.0f ;
+			spr.sprno = EX_SLOT ;
+			spr.u0 = 94.0f / 256.0f ;
+			spr.u1 = 139.0f / 256.0f ;
+			spr.v0 = 89.0f / 256.0f ;
+			spr.v1 = 119.0f / 256.0f ;
+			spr.zm_x = k * ( 139.0f - 94.0f ) / 256.0f ;
+			spr.zm_y = k * ( 119.0f - 89.0f ) / 256.0f ;
+			spr.x = 514.0f ;
+			spr.y = 163.0f + i * 68.0f + 1.3f - 3.0f * k ;
+			nlSprPut( &spr ) ;
 		}
 	}
 }

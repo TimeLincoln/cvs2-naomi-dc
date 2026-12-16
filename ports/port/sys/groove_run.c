@@ -536,3 +536,8 @@ int gr_env_start(void) {
     }
     return 1;
 }
+
+/* a block of memory for the game's own code to borrow for a while (the game's malloc is a stub that gives nothing) */
+#include <stdlib.h>
+void* host_temp_alloc(size_t size) { return malloc(size); }
+void host_temp_free(void* p) { free(p); }
