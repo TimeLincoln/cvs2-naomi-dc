@@ -926,11 +926,24 @@ static void gl_size(int h, int* fw, int* fh) {
     *fh = 3 * (int)(RD_HEIGHT * k / 3 + 0.5f), *fw = *fh / 3 * 4;
 }
 
+/* the picture the GPU's filters make: the size the renderer would draw at (the resolution's), 1280 by 960 at least, as the
+   CPU's */
+static void retro_size(int h, int* fw, int* fh) {
+    rd_gpu_view_size(view_res, view_aa, h, fw, fh);
+    *fh = *fh < PF_HEIGHT * PF_SCALE ? PF_HEIGHT * PF_SCALE : *fh;
+    *fw = *fh / 3 * 4;
+}
+
+/* the picture's size, for the menu: what the filters make when the GPU does, else what the renderer draws */
 void view_drawn(int* fw, int* fh) {
     int w, h;
     view_size(&w, &h);
     if (glr) {
         gl_size(h, fw, fh);
+        return;
+    }
+    if (pf_active(&pf_now) && retro_gpu()) {
+        retro_size(h, fw, fh);
         return;
     }
     rd_gpu_view_size(drawn_res(), drawn_aa(), h, fw, fh);
@@ -1001,11 +1014,9 @@ static SDL_Texture* gpu_frame(void) {
     /* the filters' picture is the size the renderer would draw at (the resolution's), 1280 by 960 at least, as the CPU's */
     memset(&retro, 0, sizeof retro);
     if (pf_active(&pf_now) && retro_gpu()) {
-        int fw, fh;
-        rd_gpu_view_size(view_res, view_aa, h, &fw, &fh);
         retro.on = 1, retro.scaler = pf_now.scaler, retro.scanlines = pf_now.scanlines, retro.size = pf_now.size;
         retro.mask = pf_now.mask, retro.curve = pf_now.curve;
-        retro.h = fh < PF_HEIGHT * PF_SCALE ? PF_HEIGHT * PF_SCALE : fh, retro.w = retro.h / 3 * 4;
+        retro_size(h, &retro.w, &retro.h);
     }
     rd_gpu_retro(&retro);
     rd_gpu_view(drawn_res(), drawn_aa(), w, h, view_sprites);
