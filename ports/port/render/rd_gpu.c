@@ -13,6 +13,7 @@
 #include "rd.h"
 #include "rd_gpu.h"
 #include "rd_gpu_shaders.h"
+#include "rd_retro_shaders.h"
 #include "rd_list.h"
 
 #if defined(__GNUC__) && defined(__i386__)
@@ -118,6 +119,11 @@ static int want_hud, hud_mode;
 static SDL_GPUTexture* out_tex;
 static SDL_GPUShader *full_vs, *resolve_ps;
 static SDL_GPUGraphicsPipeline* resolve_pipe;
+static SDL_GPUShader *retro_vs, *retro_ps;     /* the retro filters: Vulkan's shaders only so far */
+static SDL_GPUGraphicsPipeline* retro_pipe;
+static SDL_GPUTexture* retro_tex;
+static int retro_w, retro_h, retro_shown;
+static RD_RETRO retro_ask;
 static uint32_t tb_size;
 /* the layers a frame needs (rd_gpu_count.hlsl): each pixel's translucent fragments counted, the most found, and the
    peeling's draws made from it, so that the layers past it draw nothing. CVS2_GPUCOUNT=0, or a device without
@@ -581,13 +587,13 @@ static SDL_GPUComputePipeline* compute(const unsigned char* code, size_t size, S
     return SDL_CreateGPUComputePipeline(dev, &ci);
 }
 
-static SDL_GPUGraphicsPipeline* make_resolve_pipe(void) {
+static SDL_GPUGraphicsPipeline* make_resolve_pipe(SDL_GPUShader* vertex, SDL_GPUShader* fragment) {
     SDL_GPUGraphicsPipelineCreateInfo ci;
     SDL_GPUColorTargetDescription ct;
     memset(&ci, 0, sizeof ci);
     memset(&ct, 0, sizeof ct);
-    ci.vertex_shader = full_vs;
-    ci.fragment_shader = resolve_ps;
+    ci.vertex_shader = vertex;
+    ci.fragment_shader = fragment;
     ci.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
     ci.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
     ci.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
@@ -677,8 +683,8 @@ void rd_gpu_view_size(float resolution, int aa, int h, int* fw, int* fh) {
 }
 
 void rd_gpu_frame_size(int* w, int* h) {
-    *w = out_w > 0 ? out_w : frame_w;
-    *h = out_w > 0 ? out_h : frame_h;
+    *w = retro_shown ? retro_w : out_w > 0 ? out_w : frame_w;
+    *h = retro_shown ? retro_h : out_w > 0 ? out_h : frame_h;
 }
 
 bool rd_gpu_init(SDL_GPUDevice* device) {
@@ -715,6 +721,8 @@ bool rd_gpu_init(SDL_GPUDevice* device) {
                          : shader(rd_gpu_ps_spirv, sizeof rd_gpu_ps_spirv, f, "ps_main", frag, BINDINGS, 2);
         full_vs = shader(rd_gpu_full_vs_spirv, sizeof rd_gpu_full_vs_spirv, f, "vs_full", vtx, 0, 0);
         resolve_ps = shader(rd_gpu_resolve_ps_spirv, sizeof rd_gpu_resolve_ps_spirv, f, "ps_resolve", frag, 1, 1);
+        retro_vs = shader(rd_retro_vs_spirv, sizeof rd_retro_vs_spirv, f, "main", vtx, 0, 0);
+        retro_ps = shader(rd_retro_ps_spirv, sizeof rd_retro_ps_spirv, f, "main", frag, 1, 1);
         if (count_on) {
             most_cp = compute(rd_gpu_most_spirv, sizeof rd_gpu_most_spirv, f, "cs_most", 1, 0, 1, 16, 16);
             draws_cp = compute(rd_gpu_draws_spirv, sizeof rd_gpu_draws_spirv, f, "cs_draws", 0, 1, 2, 64, 1);
@@ -741,7 +749,10 @@ bool rd_gpu_init(SDL_GPUDevice* device) {
                                                           SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET);
     depth_format = stencil_on ? SDL_GPU_TEXTUREFORMAT_D32_FLOAT_S8_UINT : SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
     if (full_vs != NULL && resolve_ps != NULL) {
-        resolve_pipe = make_resolve_pipe();
+        resolve_pipe = make_resolve_pipe(full_vs, resolve_ps);
+    }
+    if (retro_vs != NULL && retro_ps != NULL) {
+        retro_pipe = make_resolve_pipe(retro_vs, retro_ps);
     }
     while (!make_targets(n) && n > 1) {
         n--;
@@ -821,6 +832,14 @@ void rd_gpu_quit(void) {
         SDL_ReleaseGPUGraphicsPipeline(dev, resolve_pipe);
         resolve_pipe = NULL;
     }
+    if (retro_pipe != NULL) {
+        SDL_ReleaseGPUGraphicsPipeline(dev, retro_pipe);
+        retro_pipe = NULL;
+    }
+    release(&retro_tex);
+    SDL_ReleaseGPUShader(dev, retro_vs);
+    SDL_ReleaseGPUShader(dev, retro_ps);
+    retro_vs = retro_ps = NULL;
     SDL_ReleaseGPUShader(dev, full_vs);
     SDL_ReleaseGPUShader(dev, resolve_ps);
     full_vs = resolve_ps = NULL;
@@ -2286,12 +2305,75 @@ static void fill(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* rp, int layer, in
     }
 }
 
+/* the frame (the game's 640 by 480) through the retro filters, into retro_tex; NULL when it can't */
+static SDL_GPUTexture* retro_pass(SDL_GPUCommandBuffer* cmd) {
+    SDL_GPUColorTargetInfo ct;
+    SDL_GPUTextureSamplerBinding tb;
+    SDL_GPURenderPass* rp;
+    float u[8];
+    int w = retro_ask.w > 0 ? retro_ask.w : 2 * RD_WIDTH, h = retro_ask.h > 0 ? retro_ask.h : 2 * RD_HEIGHT;
+    if (retro_tex == NULL || w != retro_w || h != retro_h) {
+        release(&retro_tex);
+        retro_tex = make_texture(SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, w, h, 1,
+                                 SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET);
+        retro_w = retro_tex != NULL ? w : 0, retro_h = retro_tex != NULL ? h : 0;
+    }
+    if (retro_tex == NULL) {
+        return NULL;
+    }
+    /* post_filter.c's arithmetic: the dark line's and the mask's brightnesses, of 256 */
+    u[0] = (float)retro_ask.scaler;
+    u[1] = (float)(256 - 256 * retro_ask.scanlines / 100) / 256.0f;
+    u[2] = (float)(retro_ask.size < 1 ? 1 : retro_ask.size);
+    u[3] = (float)(256 - 256 * 65 * retro_ask.mask / 10000) / 256.0f;
+    u[4] = (float)w, u[5] = (float)h;
+    u[6] = 0.28f * (float)retro_ask.curve / 100.0f;
+    u[7] = (float)((retro_ask.scanlines > 0 ? 1 : 0) + (retro_ask.mask > 0 ? 2 : 0));
+    memset(&ct, 0, sizeof ct);
+    ct.texture = retro_tex;
+    ct.load_op = SDL_GPU_LOADOP_DONT_CARE;
+    ct.store_op = SDL_GPU_STOREOP_STORE;
+    rp = SDL_BeginGPURenderPass(cmd, &ct, 1, NULL);
+    if (rp == NULL) {
+        return NULL;
+    }
+    tb.texture = frame_tex[0], tb.sampler = point;
+    SDL_BindGPUGraphicsPipeline(rp, retro_pipe);
+    SDL_BindGPUFragmentSamplers(rp, 0, &tb, 1);
+    SDL_PushGPUFragmentUniformData(cmd, 0, u, sizeof u);
+    SDL_DrawGPUPrimitives(rp, 3, 1, 0, 0);
+    SDL_EndGPURenderPass(rp);
+    return retro_tex;
+}
+
+bool rd_gpu_retro_ok(void) {
+    return retro_pipe != NULL;
+}
+
+void rd_gpu_retro(const RD_RETRO* r) {
+    retro_ask = *r;
+}
+
+bool rd_gpu_retro_shown(void) {
+    return retro_shown != 0;
+}
+
 /* the frame, filtered to out_tex when the window is smaller */
 static SDL_GPUTexture* finish(SDL_GPUCommandBuffer* cmd) {
     SDL_GPUColorTargetInfo ct;
     SDL_GPUTextureSamplerBinding tb;
     SDL_GPURenderPass* rp;
     float ratio[4];
+    retro_shown = 0;
+    /* the scalers read the game's own pixels: the frame has to be drawn at 640 by 480 for them */
+    if (retro_ask.on && retro_pipe != NULL &&
+        ((retro_ask.scaler != 2 && retro_ask.scaler != 3) || (frame_w == RD_WIDTH && frame_h == RD_HEIGHT))) {
+        SDL_GPUTexture* t = retro_pass(cmd);
+        if (t != NULL) {
+            retro_shown = 1;
+            return t;
+        }
+    }
     if (out_tex == NULL) {
         return frame_tex[0];
     }
@@ -2601,7 +2683,7 @@ bool rd_gpu_read_view(uint32_t* argb) {
     int w, h, i;
     const uint8_t* p;
     rd_gpu_frame_size(&w, &h);
-    p = download(out_tex != NULL ? out_tex : frame_tex[0], w, h);
+    p = download(retro_shown ? retro_tex : out_tex != NULL ? out_tex : frame_tex[0], w, h);
     if (p == NULL) {
         return false;
     }

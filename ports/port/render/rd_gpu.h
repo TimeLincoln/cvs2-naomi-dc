@@ -35,6 +35,20 @@ void rd_gpu_frame_size(int* w, int* h);     /* that texture's */
 /* the last frame as ARGB, at 640 by 480 / at rd_gpu_frame_size's: waits for the GPU */
 bool rd_gpu_read(uint32_t* argb);
 bool rd_gpu_read_view(uint32_t* argb);
+
+/* The retro filters (sdl/post_filter.c) made on the GPU from the frame into a texture w by h. The scalers need the frame
+   drawn at the game's 640 by 480 (rd_gpu_view's resolution 1 and aa 1); scanlines, the mask and the bulge alone work on
+   a frame of any size. Where the device has no shader for them (Direct3D 12:
+   DXBC isn't built yet) rd_gpu_retro_ok says no */
+typedef struct {
+    int on;             /* 0: the frame as it is */
+    int scaler;         /* 2 2xSaI, 3 xBR, else the pixels as they are (post_filter.h's PF_SCALER_*) */
+    int scanlines, size, mask, curve;   /* post_filter.h's PF_SETTINGS */
+    int w, h;           /* the filtered texture's size */
+} RD_RETRO;
+bool rd_gpu_retro_ok(void);
+void rd_gpu_retro(const RD_RETRO* r);       /* from the next frame */
+bool rd_gpu_retro_shown(void);              /* the last frame came out of it */
 void rd_gpu_quit(void);
 
 #endif
