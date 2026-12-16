@@ -269,11 +269,13 @@ void surv_team_fight_end( PLAYER_WORK *w, int match_won )
 	if( w->pl_enemy_flag ) return ;
 	slot = w->team_order[w->team_no] ;
 	if( slot < 0 || slot > 2 ) return ;
-	now = w->damage_new * 1000 / w->damage_max ;
+	/* the fighter's vitality and bonus are added before the division: apart, each loses its fraction and a full one
+	   came out at 999 of 1000 */
+	now = ( w->damage_new + ( match_won ? w->recover_damage : 0 ) ) * 1000 / w->damage_max ;
 	add = match_won ? w->recover_damage * 1000 / w->damage_max : 0 ;
-	surv_hp[slot] = now ;
+	surv_hp[slot] = now > 1000 ? 1000 : now ;
 	for( i = 0 ; i < 3 ; i ++ ){
-		if( w->team_pl_type[i] < 0 || ( surv_lost & ( 1 << surv_orig[i] ) ) ) continue ;
+		if( i == slot || w->team_pl_type[i] < 0 || ( surv_lost & ( 1 << surv_orig[i] ) ) ) continue ;
 		surv_hp[i] += add ;
 		if( surv_hp[i] > 1000 ) surv_hp[i] = 1000 ;
 	}
@@ -1438,7 +1440,7 @@ static void gd_context_set( void )
 		for( i = 0 ; i < 3 ; i ++ ) if( surv_lost & ( 1 << i ) ) gd_ctx.fallen ++ ;
 		s = gd_front_slot( pl ) ;
 		if( s >= 0 ) gd_ctx.front_hurt = surv_hp[s] < 1000 ;
-	} else gd_ctx.front_hurt = pl->keep_damage_new < pl->damage_max ;
+	} else gd_ctx.front_hurt = pl->keep_damage_new < gd_ctx.vit_max ;	/* the fighter's own maximum is cleared by now */
 	host_log( "groove draft: %s, vitality %d of %d, carried %d, front slot %d, surv_hp %d %d %d, front_hurt %d, fallen %d",
 		surv_team ? "ratio" : "single", pl->damage_new, pl->damage_max, pl->keep_damage_new, surv_team ? gd_front_slot( pl ) : -1,
 		surv_hp[0], surv_hp[1], surv_hp[2], gd_ctx.front_hurt, gd_ctx.fallen ) ;
@@ -1472,7 +1474,7 @@ static void gd_heal_front( PLAYER_WORK *pl )
 	int s ;
 
 	if( !surv_team ){
-		pl->keep_damage_new = pl->damage_max ;
+		pl->keep_damage_new = gd_ctx.vit_max ;
 		return ;
 	}
 	s = gd_front_slot( pl ) ;
