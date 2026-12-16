@@ -191,13 +191,13 @@ static const char* group(int a) {
 static int row_line(int a) {
     int i, line = 1;
     if (a < 0) {
-        return a == ROW_PLAYER ? 2 : 4;
+        return a == ROW_PLAYER ? 2 : 5;     /* a line between them: the player, then the controller's box */
     }
     if (a < ACTIONS) {
-        return 7 + a;
+        return 8 + a;
     }
     if (a == ROW_DEFAULTS) {
-        return 8 + ACTIONS;
+        return 9 + ACTIONS;
     }
     for (i = a >= ROW_SOUND ? ROW_SOUND : ROW_RENDERER; i <= a && i < ROWS; i++) {
         line += group(i) == NULL ? 0 : group(i)[0] != 0 ? 2 : 1;
@@ -1171,15 +1171,15 @@ static void draw_controls(int n) {
     draw_text(0, 2, "<", LOOK_ARROW);
     draw_text(2, 2, line, LOOK_VALUE);
     draw_text(11, 2, ">", LOOK_ARROW);
-    look_box(dst, dst_w, dst_h, BOX_LEFT, line_mid(3), box_right(), line_mid(5), LOOK_TIMING, "CONTROLLER");
+    look_box(dst, dst_w, dst_h, BOX_LEFT, line_mid(4), box_right(), line_mid(6), LOOK_TIMING, "CONTROLLER");
     if (row == ROW_PAD && !news_on) {
-        row_bar(4, LOOK_TIMING);
+        row_bar(5, LOOK_TIMING);
     }
-    draw_text(1, 4, "PAD", row == ROW_PAD && !news_on ? LOOK_VALUE : LOOK_LABEL);
-    draw_text(VALUE, 4, "<", LOOK_ARROW);
+    draw_text(1, 5, "PAD", row == ROW_PAD && !news_on ? LOOK_VALUE : LOOK_LABEL);
+    draw_text(VALUE, 5, "<", LOOK_ARROW);
     snprintf(line, sizeof line, "%.34s", pad != NULL ? SDL_GetGamepadName(pad) : "NO CONTROLLER");
-    draw_text(VALUE + 2, 4, line, row == ROW_PAD && !news_on ? LOOK_PICK : LOOK_VALUE);
-    draw_text(VALUE + 3 + (int)strlen(line), 4, ">", LOOK_ARROW);
+    draw_text(VALUE + 2, 5, line, row == ROW_PAD && !news_on ? LOOK_PICK : LOOK_VALUE);
+    draw_text(VALUE + 3 + (int)strlen(line), 5, ">", LOOK_ARROW);
     look_box(dst, dst_w, dst_h, BOX_LEFT, line_mid(row_line(0) - 1), box_right(), line_mid(row_line(ACTIONS - 1) + 1),
              LOOK_CONTROLS, "KEYS AND BUTTONS");
     for (a = 0; a <= ROW_DEFAULTS; a++) {
@@ -1222,7 +1222,7 @@ void menu_draw(uint32_t* frame, int w, int h) {
     /* the last line, the help's second: the same on every tab. A tab with more rows than fit scrolls */
     n = row_line(ROWS) > row_line(ROW_SOUND - 1) ? row_line(ROWS) + 3 : row_line(ROW_SOUND - 1) + 3;
     fit = (h - TOP - 7 * SCALE) / CH;
-    fit = fit > ACTIONS + 11 ? fit : ACTIONS + 11;      /* CONTROLS doesn't scroll: the lines close up instead */
+    fit = fit > ACTIONS + 12 ? fit : ACTIONS + 12;      /* CONTROLS doesn't scroll: the lines close up instead */
     n = n < fit ? n : fit;
     line_h = (h - TOP - 7 * SCALE) / n < CH ? (h - TOP - 7 * SCALE) / n : CH;
     look_back(frame, w, h);     /* so the menu reads over anything */
