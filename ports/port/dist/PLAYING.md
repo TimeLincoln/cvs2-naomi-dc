@@ -94,8 +94,7 @@ alone.
 
 ### Renderer (`renderer`)
 
-- `gpu` (default): the graphics card draws the game at your screen's resolution, so it's sharp. Needs Vulkan or
-  Direct3D 12.
+- `gpu` (default): the graphics card draws the game at your screen's resolution, so it's sharp. Needs Vulkan.
 - `gl`: OpenGL (2.1 is enough), for an older card. Also sharp, but without the `aa`, `sprites` and `hud` settings.
 - `soft`: the CPU draws the game at the arcade's own 640 by 480. For a PC whose graphics card can't run it. You'll
   want four or more CPU cores.
@@ -239,13 +238,12 @@ curve     = 0        # 0-100, screen curvature
 xBR-style corner blend (not xBRZ). Scanlines, the mask and curvature can be
 combined with any of them. The lines and stripes follow the game's own 640x480 frame, not the window's.
 
-With the `gpu` renderer (Vulkan or Direct3D 12) and with the `gl` renderer, the graphics card makes the filters. The
+With the `gpu` and `gl` renderers, the graphics card makes the filters. The
 picture is the size `resolution` gives, 1280x960 at least. The 2xSaI and xBR scalers need the game's own pixels, so with
 one of them the game is drawn at 640x480 first (and `aa` isn't used); with the scaler off, `sharp` or none, scanlines,
 the mask and the curve work on the picture at the full `resolution` and `aa`. F1's PICTURE skips 1x while a filter is
 on, and turning a filter on moves a 1x picture to auto. With the `soft` renderer the filters are made on the CPU: the
-picture is the 640x480 game frame scaled 2x, and `resolution` isn't used. (`CVS2_RETRO_DX=0` puts Direct3D 12 on the CPU
-filters too: its shader hasn't been checked against them yet.)
+picture is the 640x480 game frame scaled 2x, and `resolution` isn't used.
 `CVS2_FILTER_CHECK=n` logs, every nth frame, how much the card's picture differs from the CPU's (1280x960 only; by
 1 level at most, from rounding).
 

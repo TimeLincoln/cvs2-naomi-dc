@@ -91,7 +91,7 @@ Both versions run at the Dreamcast's speed by default (59.94 frames a second), w
 A timer paces the game, and vsync only lines each frame up with a refresh. If vsync would hold the game back, it's
 turned off and the log says so.
 
-The picture is drawn on the GPU through SDL_GPU (Direct3D 12 or Vulkan) at the biggest whole multiple of 640 by 480
+The picture is drawn on the GPU through SDL_GPU (Vulkan) at the biggest whole multiple of 640 by 480
 that fits the window, with CvS2's background and diamonds in the borders. Whole multiples keep every pixel of the
 game's art the same size. If SDL_GPU can't start, the game falls back to OpenGL (without `aa` or the sprite and HUD
 modes), and then to software at 640 by 480.

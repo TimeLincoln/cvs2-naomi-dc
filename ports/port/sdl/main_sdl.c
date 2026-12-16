@@ -1538,9 +1538,14 @@ static void first_size(int* w, int* h) {
 static int open_gpu(void) {
     /* Vulkan first: Direct3D 12 makes each new texture and buffer on its own, and a hyper combo's can stall a
        frame by 20 ms or more, enough to run the sound dry */
+#ifdef _WIN32
+    /* Vulkan only on Windows: a PC without a Vulkan driver gets OpenGL (the filters made by a shader there too) */
+    static const char* const drivers[] = { "vulkan" };
+#else
     static const char* const drivers[] = { "vulkan", NULL };
+#endif
     int i;
-    for (i = 0; i < 2; i++) {
+    for (i = 0; i < (int)(sizeof drivers / sizeof drivers[0]); i++) {
         gpu = SDL_CreateGPUDevice(RD_GPU_SHADER_FORMATS | SDL_GPU_SHADERFORMAT_DXIL | SDL_GPU_SHADERFORMAT_SPIRV |
                                       SDL_GPU_SHADERFORMAT_MSL, false, drivers[i]);
         if (gpu != NULL) {
