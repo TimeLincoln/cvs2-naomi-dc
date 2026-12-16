@@ -159,6 +159,10 @@ The timer, gauges, text and menus:
   driver. With another card, set `on` if your display has it turned on, or `off` if it doesn't.
 - `vsync` (or F1's VSYNC): `auto` (default), `on`, or `off` to stop waiting for the display. With it off the picture
   may tear.
+- `early = on` (or F1's EARLY FRAME): a key or button pressed while the game waits for its next frame shows that frame
+  at once, and the next one, which has the press, right after it, so the press shows up to a frame sooner. The game's
+  speed stays the same. Off by default, and not available with vsync on or in netplay. Sticks aren't watched, only
+  keys, buttons and the D-pad.
 - `rate` (or F1's RATE): how fast the game runs. The sound follows it. Not changeable during netplay.
   - `dc` (default): the Dreamcast's speed.
   - `arcade`: the arcade board's speed, a touch slower.

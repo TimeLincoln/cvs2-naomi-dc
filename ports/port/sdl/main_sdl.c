@@ -343,6 +343,9 @@ static void sync_snap(void);
 #endif
 static double pace_slow;    /* netplay: each frame this much longer (or shorter), to keep in step with the other side */
 static int pace_skip;       /* a frame run outside the schedule: no wait, not shown */
+static int early_run;       /* EARLY FRAME: the wait was cut short by an input; the next frame is shown at once */
+static int early_ok(void);
+static int early_input(void);
 
 #ifdef CVS2_NETPLAY
 /* tests: CVS2_NET_FIXED=1 keeps in step as a front at a fixed rate must (the MiSTer's), with frames left out or run
@@ -385,7 +388,7 @@ static void pace_init(void) {
 /* sleep most of the way, then spin the last 2 ms; 1 when the frame is a whole frame late (behind after a stall) */
 static int pace(void) {
     double freq = (double)SDL_GetPerformanceFrequency(), step, now;
-    int late;
+    int late, early;
     snd_set_rate(frame_rate);   /* again after a restart, which puts the sound's statics back */
     if (pace_skip) {
         return 1;
@@ -408,12 +411,25 @@ static int pace(void) {
         } else if (now > next_at + step * 4) {
             next_at += floor((now - next_at) / step) * step;
         }
+        if (early_run) {
+            /* the frame the input made is shown at once, and takes this slot: the frame after it waits the longer */
+            early_run = 0;
+            next_at += step;
+            return 0;
+        }
 #ifdef CVS2_SDL3
         sync_snap();
 #endif
     }
+    early = !netting() && early_ok();
     while (now < next_at) {
         double left_ms = (next_at - now) * 1000 / freq;
+        /* EARLY FRAME: an input during the wait shows this frame now, and the next (which has it) at once; at most
+           one slot ahead of the schedule, so that the game's speed stays the rate's */
+        if (early && next_at - now <= step && early_input()) {
+            early_run = 1;
+            break;
+        }
 #ifdef CVS2_NETPLAY
         if (netting()) {
             static double polled;
@@ -425,7 +441,7 @@ static int pace(void) {
         }
 #endif
         if (left_ms > 2) {
-            SDL_Delay((Uint32)(left_ms - 2));
+            SDL_Delay(early ? 1 : (Uint32)(left_ms - 2));     /* EARLY FRAME looks for an input every millisecond */
         }
         now = (double)SDL_GetPerformanceCounter();
     }
@@ -664,6 +680,36 @@ int vsync_now(void) {
     return vsync_on;
 #else
     return 1;
+#endif
+}
+
+/* EARLY FRAME (cvs2.cfg's early = on): not with vsync (a frame waits for its refresh), nor in netplay, a script or a menu */
+static int early_ok(void) {
+#ifdef CVS2_SDL3
+    return config_on("early") == 1 && vsync_on != 1 && sync_mode != SYNC_LOCKED && !test_run && !hunting && !paused &&
+           !menu_active();
+#else
+    return 0;
+#endif
+}
+
+/* a key, button or hat pressed or let go in the queue (not a key's repeat; the sticks' axes, which never settle, aren't
+   looked at); the events stay for the loop's own reading */
+static int early_input(void) {
+#ifdef CVS2_SDL3
+    SDL_Event e[32];
+    int i, n;
+    SDL_PumpEvents();
+    n = SDL_PeepEvents(e, 32, SDL_PEEKEVENT, SDL_EVENT_KEY_DOWN, SDL_EVENT_KEY_UP);
+    for (i = 0; i < n; i++) {
+        if (!e[i].key.repeat) {
+            return 1;
+        }
+    }
+    return SDL_PeepEvents(e, 1, SDL_PEEKEVENT, SDL_EVENT_GAMEPAD_BUTTON_DOWN, SDL_EVENT_GAMEPAD_BUTTON_UP) > 0 ||
+           SDL_PeepEvents(e, 1, SDL_PEEKEVENT, SDL_EVENT_JOYSTICK_HAT_MOTION, SDL_EVENT_JOYSTICK_BUTTON_UP) > 0;
+#else
+    return 0;
 #endif
 }
 

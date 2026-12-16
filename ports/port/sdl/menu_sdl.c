@@ -65,8 +65,8 @@ enum {
 enum { CHEATS = 5 };
 enum {
     ROW_DEFAULTS = ACTIONS, ROW_RENDERER, ROW_PICTURE, ROW_SPRITES, ROW_HUD, ROW_SCALE, ROW_FULL, ROW_RATE, ROW_VSYNC,
-    ROW_VRR, ROW_SCALER, ROW_SCANLINES, ROW_SCANSIZE, ROW_MASK, ROW_CURVE, ROW_HITBOXES, ROW_FRAMEDATA, ROW_INPUTS,
-    ROW_SOUND, ROW_OUTPUT, ROW_MODE, ROW_VOLUME, ROW_FREEPLAY, ROW_UNLOCK, ROW_GAME,
+    ROW_VRR, ROW_EARLY, ROW_SCALER, ROW_SCANLINES, ROW_SCANSIZE, ROW_MASK, ROW_CURVE, ROW_HITBOXES, ROW_FRAMEDATA,
+    ROW_INPUTS, ROW_SOUND, ROW_OUTPUT, ROW_MODE, ROW_VOLUME, ROW_FREEPLAY, ROW_UNLOCK, ROW_GAME,
 #ifdef CVS2_ARCADE
     ROW_REGION,
 #endif
@@ -156,6 +156,9 @@ static int netting(void) {
 static int row_off(int a) {
     if (a == ROW_RATE) {
         return netting();
+    }
+    if (a == ROW_EARLY) {     /* a frame waits for its refresh with vsync, and netplay's frames keep their times */
+        return netting() || vsync_now() == 1;
     }
 #ifdef CVS2_ARCADE
     if (a == ROW_REGION) {
@@ -572,6 +575,8 @@ static const char* setting(int a, char* buf, size_t size) {
         snprintf(buf, size, "%s%s%s", word("vrr", three, 3), word("vrr", three, 3) != three[0] ? ""
                  : vrr_now() == 1 ? " (ON)" : vrr_now() == 0 ? " (OFF)" : "",
                  fullscreen_kind() == FULL_EXCLUSIVE ? "" : "  (EXCLUSIVE ONLY)");
+    } else if (a == ROW_EARLY) {
+        snprintf(buf, size, "%s", config_on("early") == 1 ? "ON" : "OFF");
     } else if (a == ROW_FREEPLAY) {
         snprintf(buf, size, "%s", host_freeplay ? "ON" : "OFF");
     } else if (a == ROW_GAME) {
@@ -711,6 +716,7 @@ static const char* row_name(int a) {
     case ROW_RATE: return "RATE";
     case ROW_VSYNC: return "VSYNC";
     case ROW_VRR: return "VRR";
+    case ROW_EARLY: return "EARLY FRAME";
     case ROW_SOUND: return "LIMIT";
     case ROW_OUTPUT: return "OUTPUT";
     case ROW_MODE: return "MODE";
@@ -842,7 +848,8 @@ void menu_draw(uint32_t* frame, int w, int h) {
             if (a == ROW_TEST) {
                 draw_text(col, ln, row_off(a) ? "F2  (ARCADE ONLY)" : "F2", color);
             } else if (row_off(a)) {     /* free play and the region; the rate in netplay */
-                draw_text(col, ln, a == ROW_RATE ? "NETPLAY'S" : "ARCADE ONLY", color);
+                draw_text(col, ln, a == ROW_RATE || (a == ROW_EARLY && netting()) ? "NETPLAY'S"
+                                           : a == ROW_EARLY ? "OFF WITH VSYNC" : "ARCADE ONLY", color);
             } else if (a < ROW_TEST) {
                 snprintf(line, sizeof line, "< %s >%s", setting(a, one, sizeof one), row_new(a) ? "  (NEW)" : "");
                 draw_text(col, ln, line, color);
@@ -1023,6 +1030,8 @@ static void act(int up, int down, int left, int right, int enter, int reset, int
     } else if ((left || right || enter) && (row == ROW_VSYNC || row == ROW_VRR)) {
         turn_word(row == ROW_VSYNC ? "vsync" : "vrr", three, 3, left ? -1 : 1);
         pacing_changed();
+    } else if ((left || right || enter) && row == ROW_EARLY && !row_off(row)) {
+        config_set("early", config_on("early") == 1 ? "off" : "on");
     } else if ((left || right || enter) && row == ROW_FREEPLAY) {
         change_freeplay();
     } else if ((left || right || enter) && row == ROW_SOUND) {
