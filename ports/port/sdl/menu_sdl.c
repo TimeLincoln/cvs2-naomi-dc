@@ -352,6 +352,15 @@ static void change_video(int a, int way) {
         config_set(a == ROW_SCANLINES ? "scanlines" : a == ROW_MASK ? "mask" : "curve", value);
     }
     filter_load();
+#ifdef CVS2_SDL3
+    /* a filter doubles the picture at least: the picture was 1x, it is auto now (the arcade's 1x isn't a choice with one on) */
+    if (pf_active(filter_get()) && renderer_kind() != RENDERER_SOFT && gpu_picture() >= 0 &&
+        strcmp(gpu_pictures[gpu_picture()].resolution, "1") == 0) {
+        config_set("resolution", "auto");
+        config_set("aa", "1");
+        view_settings();
+    }
+#endif
 }
 
 /* the sound's limiter (aica.c), at once, kept in cvs2.cfg as sound_limit; off by default, the board's mix exactly */
@@ -648,8 +657,7 @@ static const char* setting(int a, char* buf, size_t size) {
             w = RD_WIDTH, h = RD_HEIGHT;
         }
         snprintf(buf, size, "%s: %d by %d%s", i >= 0 ? gpu_pictures[i].name : "cvs2.cfg's", w, h,
-                 aa_off ? "  (AA GPU ONLY)"
-                 : i >= 0 && strcmp(gpu_pictures[i].resolution, "1") == 0 && pf_active(filter_get()) ? "  (OFF WITH FILTERS)" : "");
+                 aa_off ? "  (AA GPU ONLY)" : "");
     } else {
         snprintf(buf, size, "%s", picture());
     }
