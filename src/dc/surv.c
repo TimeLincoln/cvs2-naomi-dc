@@ -1596,6 +1596,7 @@ int groove_draft_main( void )
 		bg_set( 0 ) ;
 		light_set( 0 ) ;
 		fog_init( 0 ) ;
+		nfInit( 0 ) ;	/* the font: the fight leaves it off, and its letters have no textures until it starts */
 		scene_load( SCENE_COMMON ) ;
 		sel_item00_set() ;
 		gd_state = 1 ;
