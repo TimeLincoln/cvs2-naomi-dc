@@ -1333,6 +1333,14 @@ void host_scene_sprite( int scene, int texture, int slot )
 	scene_sprites( scene, texture, slot, 1 ) ;
 }
 
+/* a lettering style's texture made, from the screens' textures (port/nl/cvs_fonts.c) */
+void host_style_load( int style )
+{
+	extern void host_style_build( int style, void ( *read )( int scene, int texture, int slot ) ) ;
+
+	host_style_build( style, host_scene_sprite ) ;
+}
+
 /* the menu of two's bars: the choices' bars of menu_model_set01, two of them, without labels (their names are text) */
 static void menu_model_set02( void )
 {
