@@ -54,6 +54,7 @@ typedef struct {
     int guard_max;      /* and its guard's */
     int fallen;         /* members fallen (a ratio team) */
     int front_hurt;     /* 1 when the front member isn't at full vitality */
+    int abilities;      /* 1 when the game side applies the ability and gauge cards; 0, and they are not dealt */
 } GR_CONTEXT;
 
 #define GR_OFFER_SIZE 3
@@ -83,6 +84,12 @@ int gr_effective(const GR_CARD* c, const GR_CONTEXT* ctx);   /* 0: dealt, but gr
 int gr_pick(const GR_CARD* c, const GR_CONTEXT* ctx);        /* applies a card; 0 and nothing done when ineffective */
 int gr_reroll(GR_OFFER* out, const GR_CONTEXT* ctx, int* score);   /* 0 when the score is below the cost; else the cost is taken */
 void gr_card_text(const GR_CARD* c, char* out, int size);    /* e.g. "DAMAGE +10%" */
+/* a card's face for the draft screen: a title ("DAMAGE"), a big value ("+10%", empty for the other kinds), two lines of
+   what it does (each at most 17 characters, the second may be empty), and its colour as 0xRRGGBB. Uppercase ASCII. */
+#define GR_FACE_LEN 24
+void gr_card_face(const GR_CARD* c, char* title, char* value, char* line1, char* line2);
+uint32_t gr_card_colour(const GR_CARD* c);
+
 
 /* ---- the run's state ---- */
 uint32_t gr_mult(int family);       /* a family's multiplier in thousandths (1000 = none) */

@@ -52,6 +52,10 @@ extern void patch_version_disp( void ) ;	/* the version, at the top right */
 extern void Replay_record( void ) ;	/* the replay's recording started */
 extern void replay_play_init( void ) ;	/* and its playing */
 extern void SurvivalDemoMain( void ) ;	/* survival's next match */
+#if defined( HOST_PORT ) && defined( TARGET_DC )
+extern int groove_draft_main( void ) ;	/* src/dc/surv.c: Groove Survival's draft, nonzero while it holds the frame */
+extern Sint8 gd_run, gd_pending ;
+#endif
 extern int Replay_demo_cut( void ) ;	/* Start or a button on a side that may pause */
 extern void suv_stage_set( PLAYER_WORK *pl ) ;	/* survival's next fighter */
 extern void SurvivalClearDemo( void ) ;	/* survival's end */
@@ -344,6 +348,10 @@ static void surv_vs_ratio_disp( void )
 static void start_demo( void )
 {
 	PLAYER_WORK *pl_w ;
+
+#if defined( HOST_PORT ) && defined( TARGET_DC )
+	if( groove_draft_main() ) return ;	/* Groove Survival: a won fight's cards, before the next screen */
+#endif
 
 #ifdef TARGET_DC
 	if( Sys->cs_mode_flag == HOME_SURVIVAL && !surv_team ){	/* a ratio team's: the arcade's versus screen */
@@ -1201,6 +1209,9 @@ static void body_exit( void )
 			}
 			if( Sys->vs_flag || player_work[Sys->win_player].pl_enemy_flag || !Sys->complete_flag ) Sys->complete_cnt = 0 ;
 			Sys->cpu_here_flag = 0 ;
+#if defined( HOST_PORT ) && defined( TARGET_DC )
+			if( gd_run && !player_work[Sys->win_player].pl_enemy_flag ) gd_pending = 1 ;	/* the person won: a draft comes */
+#endif
 			next_stage_set( &player_work[Sys->win_player] ) ;
 #ifdef CVS2_REV2
 			if( Sys->entry_flag && !Sys->back_load_flag ) load_player_face( 1 << ( 1 - Sys->win_player ) ) ;

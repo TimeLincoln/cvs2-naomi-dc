@@ -190,12 +190,17 @@ static Sint16 surv_age ;	/* the frames since the menu of two opened */
 static void menu_model_set02( void ) ;
 static void surv_two_disp( void ) ;
 static void ex_label_load( void ) ;
+extern void groove_run_begin( void ) ;
+extern void groove_run_end( void ) ;
 extern void font_scale_set( Float s ) ;
 #endif
 
 /* the menu started, with its music */
 void cs_main_menu00( void )
 {
+#ifdef HOST_PORT
+	groove_run_end() ;	/* a run of cards ends at the menu, so no card reaches another mode */
+#endif
 	Sys->r_no_1 = 1 ;
 	Sys->cnt_7 = 1 ;
 }
@@ -481,6 +486,12 @@ void cs_main_menu31( void )
 					Sys->r_no_1 = 6 ;
 					Sys->cnt_0 = 60 ;
 					Sys->cs_player_flag = side ;
+#ifdef HOST_PORT
+					if( Sys->cs_mode_flag == HOME_SURVIVAL ){	/* Survival EX: a run of cards begins; the plain survival has none */
+						if( surv_groove ) groove_run_begin() ;
+						else groove_run_end() ;
+					}
+#endif
 				}
 			}
 		}

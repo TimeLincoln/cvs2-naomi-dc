@@ -27,7 +27,7 @@ static int failed;
     } while (0)
 
 static GR_CONTEXT ctx(int mode, int gauge) {
-    GR_CONTEXT c = { mode, gauge, 14400, 48, 1, 1 };
+    GR_CONTEXT c = { mode, gauge, 14400, 48, 1, 1, 1 };
     return c;
 }
 

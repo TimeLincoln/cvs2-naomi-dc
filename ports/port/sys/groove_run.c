@@ -238,7 +238,7 @@ void gr_offer(GR_OFFER* out, const GR_CONTEXT* ctx) {
         return;
     }
     /* an offer has an ability or a gauge in one slot about one time in ten, and (a ratio team's) a revive two in ten */
-    if (rnd_below(100) < 10) {
+    if (ctx->abilities && rnd_below(100) < 10) {
         slot = (int)rnd_below(GR_OFFER_SIZE);
         out->card[slot] = ability_card();
         fixed[slot] = 1;
@@ -325,6 +325,94 @@ void gr_card_text(const GR_CARD* c, char* out, int size) {
         break;
     }
 }
+
+
+/* ---- a card's face for the draft screen ---- */
+
+void gr_card_face(const GR_CARD* c, char* title, char* value, char* line1, char* line2) {
+    static const char* const family[GR_FAMILIES] = {
+        "DAMAGE", "VITALITY", "DEFENSE", "GAUGE GAIN", "GUARD", "CHIP DAMAGE", "CHIP DEFENSE", "COMBO", "HEALING",
+    };
+    static const char* const fam1[GR_FAMILIES] = {
+        "YOUR HITS DEAL", "BIGGER VITALITY", "YOU TAKE LESS", "HITS FILL THE", "BIGGER GUARD", "YOUR CHIP DAMAGE", "CHIP DAMAGE YOU",
+        "COMBO HITS FROM", "HEALING AFTER",
+    };
+    static const char* const fam2[GR_FAMILIES] = {
+        "MORE DAMAGE", "MAXIMUM", "DAMAGE", "GAUGE FASTER", "MAXIMUM", "IS LARGER", "TAKE IS LESS", "THE 2ND DEAL MORE", "A ROUND IS LARGER",
+    };
+    static const char* const ability[GR_ABILITIES] = {
+        "BLOCKING", "JUST DEFEND", "CHAIN COMBO", "AIR CHAIN", "SUPER CANCEL", "CANCEL ANY MOVE", "DASH", "RUN", "ROLL",
+        "DODGE", "COUNTER ATTACK", "COUNTER MOVE", "AIR GUARD", "SMALL JUMP", "LATE GET UP", "TACTICAL RECOVERY",
+    };
+    static const char* const gauge[GR_GAUGES] = { "C", "A", "P", "S", "N", "K" };
+    title[0] = value[0] = line1[0] = line2[0] = 0;
+    switch (c->kind) {
+    case GRK_PERCENT:
+        snprintf(title, GR_FACE_LEN, "%s", family[c->a]);
+        snprintf(value, GR_FACE_LEN, "%s%d%%", c->a == GR_REDUCTION || c->a == GR_CHIP_RED ? "-" : "+", gr_value_pct[c->b]);
+        snprintf(line1, GR_FACE_LEN, "%s", fam1[c->a]);
+        snprintf(line2, GR_FACE_LEN, "%s", fam2[c->a]);
+        break;
+    case GRK_GAUGE_NEXT:
+        snprintf(title, GR_FACE_LEN, "FULL GAUGE");
+        snprintf(line1, GR_FACE_LEN, "NEXT ROUND STARTS");
+        snprintf(line2, GR_FACE_LEN, "WITH A FULL GAUGE");
+        break;
+    case GRK_GAUGE_EVERY:
+        snprintf(title, GR_FACE_LEN, "FULL GAUGE");
+        snprintf(line1, GR_FACE_LEN, "EVERY ROUND STARTS");
+        snprintf(line2, GR_FACE_LEN, "WITH A FULL GAUGE");
+        break;
+    case GRK_REVIVE:
+        snprintf(title, GR_FACE_LEN, "REVIVE TEAM");
+        snprintf(line1, GR_FACE_LEN, "THE FALLEN RETURN");
+        snprintf(line2, GR_FACE_LEN, "AT FULL VITALITY");
+        break;
+    case GRK_HEAL_FRONT:
+        snprintf(title, GR_FACE_LEN, "HEAL");
+        snprintf(line1, GR_FACE_LEN, "THE FRONT MEMBER");
+        snprintf(line2, GR_FACE_LEN, "AT FULL VITALITY");
+        break;
+    case GRK_ABILITY:
+        snprintf(title, GR_FACE_LEN, "ABILITY");
+        snprintf(line1, GR_FACE_LEN, "%s", c->a >= 0 && c->a < GR_ABILITIES ? ability[c->a] : "?");
+        snprintf(line2, GR_FACE_LEN, "GROOVE EDIT");
+        break;
+    case GRK_GAUGE:
+        snprintf(title, GR_FACE_LEN, "GAUGE");
+        snprintf(line1, GR_FACE_LEN, "%s GAUGE", c->a >= 0 && c->a < GR_GAUGES ? gauge[c->a] : "?");
+        snprintf(line2, GR_FACE_LEN, "REPLACES YOUR OWN");
+        break;
+    default:
+        snprintf(title, GR_FACE_LEN, "?");
+        break;
+    }
+}
+
+uint32_t gr_card_colour(const GR_CARD* c) {
+    static const uint32_t family[GR_FAMILIES] = {
+        0xe03030,   /* damage: red */
+        0x30b040,   /* vitality: green */
+        0x3070e0,   /* defense: blue */
+        0xe0c020,   /* gauge gain: yellow */
+        0xe08020,   /* guard: orange */
+        0xa040d0,   /* chip damage: purple */
+        0x20c0c0,   /* chip defense: cyan */
+        0xe060a0,   /* combo: pink */
+        0x90d030,   /* healing: lime */
+    };
+    switch (c->kind) {
+    case GRK_PERCENT: return family[c->a >= 0 && c->a < GR_FAMILIES ? c->a : 0];
+    case GRK_GAUGE_NEXT: return 0xd0a040;
+    case GRK_GAUGE_EVERY: return 0xf0d060;
+    case GRK_REVIVE: return 0xf0f0f0;
+    case GRK_HEAL_FRONT: return 0x40d0a0;
+    case GRK_ABILITY: return 0xc040c0;
+    case GRK_GAUGE: return 0x8060a0;
+    default: return 0x808080;
+    }
+}
+
 
 /* ---- what the fight code asks ---- */
 
@@ -471,7 +559,7 @@ int gr_env_start(void) {
     };
     const char* cards = getenv("CVS2_GROOVE_CARDS");
     const char* seed = getenv("CVS2_GROOVE_SEED");
-    GR_CONTEXT ctx = { GRM_RATIO, 0, 0, 0, 0, 1 };
+    GR_CONTEXT ctx = { GRM_RATIO, 0, 0, 0, 0, 1, 1 };
     const char* p;
     if (cards == NULL) {
         return 0;
