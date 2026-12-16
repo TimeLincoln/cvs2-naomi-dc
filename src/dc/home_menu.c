@@ -1365,19 +1365,25 @@ static void surv_two_disp( void )
 		spr.base_color = Sys->battle_type == i ? 0 : ( Sint32 )0xff808080 ;
 		spr.offset_color = 0 ;
 		nlSprPut( &spr ) ;
-		if( i == 1 ){	/* the baked EX of the Groove Edit scene's EXIT (texture x 94 to 139, y 89 to 119, its white rows 92 to 116: 25 high),
-				   scaled to the word's 15: 15 / 25 of the word's 1.3 */
+		if( i == 1 ){	/* the baked EX of the Groove Edit scene's EXIT (texture x 94 on, y 89 to 121; its white rows 92 to 116: 25 high),
+				   scaled to the word's 15: 15 / 25 of the word's 1.3. The I of EXIT leans into the X, so it is cut in strips
+				   of 4 rows, each ending at its row's I-free edge: a diagonal cut */
+			static const Sint16 ex_edge[8] = { 140, 140, 140, 139, 139, 137, 136, 136 } ;	/* the strips' right edges, from y 89 */
 			const float k = 1.3f * 15.0f / 25.0f ;
+			Sint8 g ;
+
 			spr.sprno = EX_SLOT ;
 			spr.u0 = 94.0f / 256.0f ;
-			spr.u1 = 139.0f / 256.0f ;
-			spr.v0 = 89.0f / 256.0f ;
-			spr.v1 = 119.0f / 256.0f ;
-			spr.zm_x = k * ( 139.0f - 94.0f ) / 256.0f ;
-			spr.zm_y = k * ( 119.0f - 89.0f ) / 256.0f ;
 			spr.x = 514.0f ;
-			spr.y = 163.0f + i * 68.0f + 1.3f - 3.0f * k ;
-			nlSprPut( &spr ) ;
+			for( g = 0 ; g < 8 ; g ++ ){
+				spr.u1 = ex_edge[g] / 256.0f ;
+				spr.v0 = ( 89.0f + g * 4.0f ) / 256.0f ;
+				spr.v1 = ( 93.0f + g * 4.0f ) / 256.0f ;
+				spr.zm_x = k * ( ex_edge[g] - 94.0f ) / 256.0f ;
+				spr.zm_y = k * 4.0f / 256.0f ;
+				spr.y = 163.0f + i * 68.0f + 1.3f - 3.0f * k + g * 4.0f * k ;
+				nlSprPut( &spr ) ;
+			}
 		}
 	}
 }
