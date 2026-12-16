@@ -34,14 +34,22 @@ static int family_weight(void) {
     return n;
 }
 
-static struct {
+static struct run_state {
     int active;
     uint32_t rng;
     uint32_t mult[GR_FAMILIES];
     unsigned ability;
     int gauge;
     int gauge_next, gauge_every, gauge_new;
-} run;
+} runs[2];
+static int cur, versus, pair_attacker, pair_defender;
+#define run runs[cur]
+
+static struct {
+    GR_CARD card[GR_VS_POOL];
+    int taken[GR_VS_POOL];
+    int n, pick, picks, loser;
+} table;
 
 static uint32_t rnd(void) {         /* xorshift32 */
     uint32_t x = run.rng;
@@ -65,7 +73,9 @@ unsigned gr_abilities_with(unsigned owned);
 
 void gr_run_start(uint32_t seed, int gauge_type, unsigned ability_mask) {
     int i;
-    memset(&run, 0, sizeof run);
+    memset(runs, 0, sizeof runs);
+    memset(&table, 0, sizeof table);
+    cur = versus = 0;
     run.active = 1;
     run.rng = seed != 0 ? seed : 0x2545f491u;
     for (i = 0; i < GR_FAMILIES; i++) {
@@ -76,7 +86,9 @@ void gr_run_start(uint32_t seed, int gauge_type, unsigned ability_mask) {
 }
 
 void gr_run_end(void) {
-    memset(&run, 0, sizeof run);
+    memset(runs, 0, sizeof runs);
+    memset(&table, 0, sizeof table);
+    cur = versus = 0;
 }
 
 int gr_active(void) {
@@ -558,13 +570,14 @@ int gr_hit_damage(int dm, int attacker_player, int defender_player, int combo_hi
         }
     }
     if (attacker_player) {
-        out = scaled(out, run.mult[GR_DAMAGE], INT_TOP);
+        const struct run_state* a = &runs[versus ? pair_attacker : cur];
+        out = scaled(out, a->mult[GR_DAMAGE], INT_TOP);
         if (combo_hit >= 2) {
-            out = scaled(out, run.mult[GR_COMBO], INT_TOP);
+            out = scaled(out, a->mult[GR_COMBO], INT_TOP);
         }
     }
     if (defender_player) {
-        out = scaled(out, run.mult[GR_REDUCTION], INT_TOP);
+        out = scaled(out, runs[versus ? pair_defender : cur].mult[GR_REDUCTION], INT_TOP);
     }
     note("hit damage", dm, out);
     return out;
@@ -576,10 +589,10 @@ int gr_chip(int dm, int attacker_player, int defender_player) {
         return dm;
     }
     if (attacker_player) {
-        out = scaled(out, run.mult[GR_CHIP], INT_TOP);
+        out = scaled(out, runs[versus ? pair_attacker : cur].mult[GR_CHIP], INT_TOP);
     }
     if (defender_player) {
-        out = scaled(out, run.mult[GR_CHIP_RED], INT_TOP);
+        out = scaled(out, runs[versus ? pair_defender : cur].mult[GR_CHIP_RED], INT_TOP);
     }
     if (out < 100) {
         out = 100;      /* the game's own floor for a chip hit */
@@ -648,6 +661,108 @@ int gr_gauge_fill_now(void) {
         return 1;
     }
     return 0;
+}
+
+/* ---- EX VERSUS ---- */
+
+void gr_vs_start(uint32_t seed) {
+    gr_run_start(seed, -1, 0);
+    runs[1] = runs[0];
+    runs[1].rng = runs[0].rng ^ 0x5bd1e995u;
+    versus = 1;
+}
+
+int gr_versus(void) {
+    return versus;
+}
+
+void gr_side(int side) {
+    cur = versus ? side & 1 : 0;
+}
+
+void gr_pair(int attacker, int defender) {
+    pair_attacker = attacker & 1;
+    pair_defender = defender & 1;
+}
+
+/* a side's state, for what may still be taken: a fight's maximums aren't known yet, and no gauge is chosen */
+static GR_CONTEXT vs_context(void) {
+    GR_CONTEXT c = { GRM_ALL, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0 };
+    c.gauge_type = run.gauge >= 0 ? run.gauge : 0;
+    return c;
+}
+
+int gr_vs_turn(void) {
+    static const int order[GR_VS_PICKS] = { 0, 1, 1, 0, 0, 1 };
+    if (!versus || table.pick >= table.picks) {
+        return -1;
+    }
+    return table.loser >= 0 ? table.loser : order[table.pick];
+}
+
+void gr_vs_deal(int loser) {
+    int i, j, tries;
+    if (!versus) {
+        return;
+    }
+    memset(&table, 0, sizeof table);
+    table.loser = loser;
+    table.n = loser < 0 ? GR_VS_POOL : GR_OFFER_SIZE;
+    table.picks = loser < 0 ? GR_VS_PICKS : 1;
+    cur = 0;
+    for (i = 0; i < table.n; i++) {
+        /* the draft's table has two abilities or gauges; a loser's choice has one a time in four */
+        const int special = loser < 0 ? i == 2 || i == 5 : i == 1 && rnd_below(4) == 0;
+        for (tries = 0; tries < 200; tries++) {
+            const GR_CARD c = special ? ability_card() : main_card();
+            int dup = c.kind == GRK_HEAL_FRONT;
+            for (j = 0; j < i; j++) {
+                /* one card a family on the table, so it offers a spread */
+                dup |= same_card(&table.card[j], &c) || (c.kind == GRK_PERCENT && table.card[j].kind == GRK_PERCENT && table.card[j].a == c.a);
+            }
+            table.card[i] = c;
+            if (!dup) {
+                break;
+            }
+        }
+    }
+}
+
+int gr_vs_count(void) {
+    return table.n;
+}
+
+const GR_CARD* gr_vs_card(int i) {
+    return &table.card[i >= 0 && i < table.n ? i : 0];
+}
+
+int gr_vs_taken(int i) {
+    return i >= 0 && i < table.n ? table.taken[i] : 0;
+}
+
+int gr_vs_ok(int i) {
+    const int side = gr_vs_turn();
+    GR_CONTEXT c;
+    if (side < 0 || i < 0 || i >= table.n || table.taken[i]) {
+        return 0;
+    }
+    cur = side;
+    c = vs_context();
+    return gr_effective(&table.card[i], &c);
+}
+
+int gr_vs_take(int i) {
+    const int side = gr_vs_turn();
+    GR_CONTEXT c;
+    if (!gr_vs_ok(i)) {
+        return 0;
+    }
+    cur = side;
+    c = vs_context();
+    gr_pick(&table.card[i], &c);
+    table.taken[i] = side + 1;
+    table.pick++;
+    return 1;
 }
 
 /* ---- a run from the environment ---- */

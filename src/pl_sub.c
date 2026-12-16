@@ -776,6 +776,7 @@ void pl_type_set( PLAYER_WORK *w )
 	}
 	w->power_up_flag = 0 ;
 #ifdef HOST_PORT
+	gr_side( w->pl_id ) ;
 	if( w->pl_enemy_flag == 0 && gr_gauge_fill_now() ) groove_gauge_fill( w ) ;	/* Groove Endless: a round that starts with a full gauge */
 #endif
 #ifdef TARGET_DC
@@ -891,6 +892,7 @@ void pl_type_set( PLAYER_WORK *w )
 		break ;
 	}
 #ifdef HOST_PORT
+	gr_side( w->pl_id ) ;
 	if( w->pl_enemy_flag == 0 ) w->damage_max = gr_vitality( w->damage_max ) ;	/* Groove Endless's vitality cards: the bar shows the same size */
 	if( w->pl_enemy_flag == 0 ) gr_note_vit( w->team_no >= 0 && w->team_no < 3 ? w->team_order[w->team_no] : -1, w->damage_max ) ;	/* the draft's offer reads the size from here: the fight clears the fighter */
 #endif
@@ -1930,6 +1932,7 @@ static void groove_cards_set( PLAYER_WORK *w )
 		| ( w->roll_flag == -1 ) << 9 | ( w->gc_attack_ok == 1 ) << 10 | ( w->gc_roll_ok == 1 ) << 11
 		| ( w->air_guard_flag == 1 ) << 12 | ( w->small_jump_flag == 1 ) << 13 | ( w->down_delay_flag == 1 ) << 14
 		| ( w->down_escape_ok == 1 ) << 15 ;
+	gr_side( w->pl_id ) ;
 	gr_note_groove( own, w->gauge_type ) ;
 	if( !gr_active() ) return ;
 	has = gr_abilities_with( own ) ;

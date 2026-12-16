@@ -2462,6 +2462,7 @@ void kezuri_calc( PLAYER_WORK *at_w, HIT_DATA *atck_ad )
 			dm_buff = 0 ;
 		}
 #ifdef HOST_PORT
+		gr_pair( at_w->pl_id, at_w->vs_player->pl_id ) ;
 		dm_buff = gr_chip( dm_buff, !at_w->pl_enemy_flag, !at_w->vs_player->pl_enemy_flag ) ;	/* Groove Endless's chip cards */
 #endif
 	}
@@ -2524,6 +2525,7 @@ void atck_calc( PLAYER_WORK *w )
 	if( w->oricom_flag ) dm_buff = dm_buff * 80 / 100 ;
 	if( w->pl_type == PL_VEGA ) dm_buff = dm_buff * 95 / 100 ;
 #ifdef HOST_PORT
+	gr_pair( w->pl_id, em->pl_id ) ;
 	dm_buff = gr_hit_damage( dm_buff, !w->pl_enemy_flag, !em->pl_enemy_flag, em->dm_dm_cnt ) ;	/* Groove Endless's damage, reduction and combo cards, before the floor below */
 #endif
 	if( dm_buff ){
@@ -2814,6 +2816,7 @@ void super_add( PLAYER_WORK *w, Sint16 super_buff )
 	if( Sys->game_demo_flag && Sys->time_over_flag && w->win_flag && w->pl_dead_vc && em->pl_dead_vc && w->oricom_flag && Sys->here_busy_flag ) return ;
 #endif
 #ifdef HOST_PORT
+	gr_side( w->pl_id ) ;
 	super_buff = gr_gauge_gain( super_buff, !w->pl_enemy_flag, w->gauge_type ) ;	/* Groove Endless's gauge gain cards */
 #endif
 	if( super_buff > 0 ){

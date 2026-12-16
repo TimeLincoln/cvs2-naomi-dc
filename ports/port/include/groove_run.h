@@ -132,4 +132,21 @@ int gr_gauge_gain(int gain, int attacker_player, int gauge_type);
 int gr_heal(int heal, int damage_max);     /* at most damage_max */
 int gr_gauge_fill_now(void);        /* 1 when this round's start gets a full gauge (takes the "next round" card's turn) */
 
+/* ---- EX VERSUS: a run a side ---- */
+/* In a versus run each side has its own cards. gr_side chooses whose the calls above read (nothing outside versus);
+   the damage and chip calls take both, told by gr_pair before them. */
+void gr_vs_start(uint32_t seed);
+int gr_versus(void);
+void gr_side(int side);
+void gr_pair(int attacker, int defender);
+#define GR_VS_POOL 8        /* the snake draft's table: sides 0 1 1 0 0 1 */
+#define GR_VS_PICKS 6
+void gr_vs_deal(int loser);         /* loser < 0: the snake draft's table; else GR_OFFER_SIZE cards for that side */
+int gr_vs_turn(void);               /* the side to pick, -1 when nothing is being picked */
+int gr_vs_count(void);              /* cards on the table */
+const GR_CARD* gr_vs_card(int i);
+int gr_vs_taken(int i);             /* the side + 1 that has it, 0 on the table */
+int gr_vs_ok(int i);                /* the side to pick may take it */
+int gr_vs_take(int i);              /* 0 when it may not */
+
 #endif

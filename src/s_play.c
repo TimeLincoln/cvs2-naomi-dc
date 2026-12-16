@@ -1876,6 +1876,7 @@ static Sint16 recover_hp_calc_s( register PLAYER_WORK *pl )
 		}
 	}
 #ifdef HOST_PORT
+	gr_side( pl->pl_id ) ;
 	if( !pl->pl_enemy_flag ) ret_hp = gr_heal( ret_hp, pl->damage_max ) ;	/* Groove Endless's round heal cards */
 #endif
 	return ret_hp ;

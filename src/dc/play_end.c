@@ -26,6 +26,8 @@ static void dc15_mv( PLAYER_WORK *w ) ;
 
 #ifdef HOST_PORT
 extern int vs_set_to, vs_set_wins[2], vs_set_winner ;	/* home_menu.c */
+extern int vs_draft_main( void ) ;	/* surv.c: EX's cards */
+extern int gr_versus( void ) ;
 #endif
 
 /* after a versus match: each side's wins and their rate, and continue, save the replay, or exit */
@@ -62,6 +64,12 @@ void VersusResult( void )
 		break ;
 	case 2 :
 		if( joy_ok_ck_each( 0 ) || joy_ok_ck_each( 1 ) ){
+#ifdef HOST_PORT
+			if( end_cursor == 1 && gr_versus() ){	/* a replay would play without the cards */
+				CpSnd_cm_sd_Req( 0x94, 8 ) ;
+				break ;
+			}
+#endif
 			Sys->r_no_4 ++ ;
 			screen_fade_set( -1, 30, SCREEN_FADE_OUT ) ;
 			CpSnd_cm_sd_Req( 0x92, 8 ) ;
@@ -94,6 +102,7 @@ void VersusResult( void )
 				Sys->r_no_1 = Sys->r_no_2 = Sys->r_no_3 = Sys->r_no_4 = Sys->r_no_5 = Sys->r_no_6 = Sys->r_no_7 = 0 ;
 				return ;
 			}
+			if( vs_draft_main() ) return ;	/* EX: the loser's card before the select */
 #endif
 			ToSelect() ;
 			break ;

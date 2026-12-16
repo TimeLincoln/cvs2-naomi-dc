@@ -1672,6 +1672,7 @@ Float host_credit_font_text( Float x, Float y, Float z, const char *str, Float h
 }
 
 /* a centred line, its capitals made smaller where it would be wider than most */
+extern int joy_ok_ck_each( Sint8 id ) ;
 static void gd_line( Float cx, Float y, const char *s, Float height, Float most, Uint32 argb )
 {
 	Float w = host_font_width( s, height ), h = height ;
@@ -1842,6 +1843,162 @@ int groove_draft_main( void )
 		return 0 ;
 	}
 	gd_disp() ;
+	Work_move( 5 ) ;
+	GameTransSet( scene_disp_e ) ;
+	return 1 ;
+}
+
+/* ---- EX VERSUS's draft: a snake draft of three cards a side before the first match, and a set's loser takes one more
+   after each match lost. The cards and their effects are the runs' (groove_run.c, a run a side) ---- */
+extern int vs_set_to, vs_set_wins[2] ;	/* home_menu.c */
+static Sint8 vd_pending ;	/* 0 none, 1 the draft, 2 the loser's choice */
+static Sint8 vd_loser, vd_state, vd_cur, vd_wait ;
+static Sint16 vd_hold ;
+
+void vs_ex_begin( void )
+{
+	gr_vs_start( ( Uint32 )( host_clock_us() >> 3 ) ^ ( Uint32 )Sys->game_timer * 2654435761u ) ;
+	vd_pending = 1 ;
+	vd_loser = -1 ;
+	vd_state = 0 ;
+}
+
+/* a match of a set was lost */
+void vs_ex_lost( int side )
+{
+	if( !gr_versus() ) return ;
+	vd_pending = 2 ;
+	vd_loser = side ;
+	vd_state = 0 ;
+}
+
+/* the first card from n on, round the table, that the side to pick may take */
+static Sint8 vd_free( int n )
+{
+	int i, count = gr_vs_count() ;
+
+	for( i = 0 ; i < count ; i ++ ) if( gr_vs_ok( ( n + i ) % count ) ) return ( n + i ) % count ;
+	return n ;
+}
+
+static void vd_card_disp( int n, Float x0, Float y0 )
+{
+	static const char *const who[2] = { "PLAYER 1", "PLAYER 2" } ;
+	char title[GR_FACE_LEN], value[GR_FACE_LEN], l1[GR_FACE_LEN], l2[GR_FACE_LEN] ;
+	const GR_CARD *c = gr_vs_card( n ) ;
+	Float x1 = x0 + 142.0f, y1 = y0 + 154.0f, cx = x0 + 71.0f ;
+	int taken = gr_vs_taken( n ), turn = gr_vs_turn() ;
+	int ok = taken || turn < 0 || gr_vs_ok( n ), sel = n == vd_cur && vd_state == 2 && turn >= 0 ;
+	Uint32 rgb = ok ? gr_card_colour( c ) : 0x707070, edge ;
+
+	gr_card_face( c, title, value, l1, l2 ) ;
+	edge = 0xff000000 | rgb ;
+	if( sel ) gd_box( x0 - 6.0f, y0 - 6.0f, x1 + 6.0f, y1 + 6.0f, 3.4f, 0xffffffff ) ;
+	gd_box( x0 - 3.0f, y0 - 3.0f, x1 + 3.0f, y1 + 3.0f, 3.3f, edge ) ;
+	gd_box( x0, y0, x1, y1, 3.2f, taken ? 0xff303030 : 0xf0181008 ) ;
+	gd_box( x0, y0, x1, y0 + 28.0f, 3.1f, edge ) ;
+	gd_line( cx, y0 + 7.0f, title, 15.0f, 134.0f, 0 ) ;
+	if( value[0] ) gd_line( cx, y0 + 38.0f, value, 28.0f, 134.0f, 0 ) ;
+	gd_line( cx, y0 + 78.0f, l1, 13.0f, 134.0f, 0 ) ;
+	if( l2[0] ) gd_line( cx, y0 + 98.0f, l2, 13.0f, 134.0f, 0 ) ;
+	if( taken ) gd_line( cx, y0 + 126.0f, who[taken - 1], 19.0f, 134.0f, taken == 1 ? 0xffff4040 : 0xff40a0ff ) ;
+}
+
+static void vd_disp( void )
+{
+	char buf[64] ;
+	int turn = gr_vs_turn(), count = gr_vs_count(), i ;
+
+	if( turn < 0 ) sprintf( buf, "READY" ) ;
+	else if( vd_loser >= 0 ) sprintf( buf, "PLAYER %d TAKES A CARD", turn + 1 ) ;
+	else sprintf( buf, "PLAYER %d PICKS", turn + 1 ) ;
+	gd_line( 320.0f, 24.0f, buf, 28.0f, 560.0f, turn == 0 ? 0xffff4040 : turn == 1 ? 0xff40a0ff : 0 ) ;
+	for( i = 0 ; i < count ; i ++ ){
+		if( count > GR_OFFER_SIZE ) vd_card_disp( i, 22.0f + ( i % 4 ) * 151.0f, 66.0f + ( i / 4 ) * 170.0f ) ;
+		else vd_card_disp( i, 97.0f + i * 151.0f, 150.0f ) ;
+	}
+	gd_box( 40.0f, 408.0f, 600.0f, 440.0f, 3.2f, 0xb0000000 ) ;
+	if( vs_set_to ) sprintf( buf, "FIRST TO %d   %d - %d", vs_set_to, vs_set_wins[0], vs_set_wins[1] ) ;
+	else sprintf( buf, "THREE CARDS EACH" ) ;
+	gd_line( 320.0f, 415.0f, buf, 18.0f, 540.0f, 0 ) ;
+}
+
+/* The draft, run in place of the next screen while cards are to be taken: nonzero while it holds the frame */
+int vs_draft_main( void )
+{
+	int turn ;
+	Uint16 sw ;
+
+	if( vd_state == 0 ){
+		if( !vd_pending ) return 0 ;
+		if( !gr_versus() ){
+			vd_pending = 0 ;
+			return 0 ;
+		}
+		if( LoadBusyCheck() ) return 1 ;
+		gr_vs_deal( vd_loser ) ;
+		vd_cur = vd_free( 0 ) ;
+		vd_wait = 0 ;
+		vd_hold = 0 ;
+		screen_fade_set( -1, 16, SCREEN_FADE_IN ) ;
+		Palette_Init() ;
+		Texture_Init() ;
+		Work_init_all() ;
+		camera_init( 0 ) ;
+		bg_set( 0 ) ;
+		light_set( 0 ) ;
+		fog_init( 0 ) ;
+		nfInit( 0 ) ;
+		scene_file_set( SCENE_COMMON ) ;	/* from the menu it isn't in memory yet; the wipe draws from it */
+		sel_item00_set() ;
+		host_font_load() ;
+		vd_state = 1 ;
+	}
+	switch( vd_state ){
+	case 1 :
+		if( screen_fade_ck() ) break ;
+		vd_state = 2 ;
+	case 2 :
+		turn = gr_vs_turn() ;
+		if( turn < 0 ){		/* the last pick shown a moment */
+			if( ++ vd_hold >= 90 ){
+				vd_state = 3 ;
+				screen_fade_set( -1, 24, SCREEN_FADE_OUT ) ;
+			}
+			break ;
+		}
+		if( vd_wait > 0 ){
+			vd_wait -- ;
+			break ;
+		}
+		/* each side picks with its own pad */
+		if( joy_ok_ck_each( turn ) ){
+			if( gr_vs_take( vd_cur ) ){
+				cs_snd_ok( 0 ) ;
+				vd_cur = vd_free( vd_cur ) ;
+				vd_wait = 16 ;
+			} else menu_se_ng( 0 ) ;
+			break ;
+		}
+		sw = Psw[turn].on | Psw[turn].repeat ;
+		if( sw & ( KEY_LEFT | KEY_RIGHT | KEY_UP | KEY_DOWN ) ){
+			int count = gr_vs_count() ;
+			int step = sw & KEY_LEFT ? count - 1 : sw & KEY_RIGHT ? 1 : count > GR_OFFER_SIZE ? 4 : 0 ;
+
+			if( step ){
+				vd_wait = 8 ;
+				cs_snd_cur( 0 ) ;
+				vd_cur = ( vd_cur + step ) % count ;
+			}
+		}
+		break ;
+	case 3 :
+		if( screen_fade_ck() ) break ;
+		vd_state = 0 ;
+		vd_pending = 0 ;
+		return 0 ;
+	}
+	vd_disp() ;
 	Work_move( 5 ) ;
 	GameTransSet( scene_disp_e ) ;
 	return 1 ;

@@ -304,7 +304,39 @@ static void abilities(void) {
     gr_run_end();
 }
 
+static void vs(void) {
+    static const int order[GR_VS_PICKS] = { 0, 1, 1, 0, 0, 1 };
+    GR_CARD dmg = { GRK_PERCENT, GR_DAMAGE, 8 };
+    GR_CONTEXT c = ctx(GRM_ALL, 0);
+    int i, k, held;
+    for (k = 1; k < 200; k++) {
+        gr_vs_start((uint32_t)k);
+        gr_vs_deal(-1);
+        CHECK(gr_vs_count() == GR_VS_POOL, "the table");
+        for (i = 0; i < GR_VS_PICKS; i++) {
+            CHECK(gr_vs_turn() == order[i], "snake order at %d", i);
+            for (held = 0; held < GR_VS_POOL && !gr_vs_take(held); held++) {
+            }
+            CHECK(held < GR_VS_POOL, "a card to take at %d, seed %d", i, k);
+        }
+        CHECK(gr_vs_turn() == -1, "drafted");
+        gr_vs_deal(1);
+        CHECK(gr_vs_count() == GR_OFFER_SIZE && gr_vs_turn() == 1, "the loser's choice");
+        gr_run_end();
+    }
+    gr_vs_start(7);
+    gr_side(0);
+    gr_pick(&dmg, &c);
+    gr_pair(0, 1);
+    CHECK(gr_hit_damage(1000, 1, 1, 0) == 1200, "side 0 hits harder");
+    gr_pair(1, 0);
+    CHECK(gr_hit_damage(1000, 1, 1, 0) == 1000, "side 1 doesn't");
+    gr_run_end();
+    CHECK(!gr_versus() && gr_hit_damage(1000, 1, 1, 0) == 1000, "ended");
+}
+
 int main(void) {
+    vs();
     odds();
     eligibility();
     picks();
