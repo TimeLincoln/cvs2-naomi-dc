@@ -135,7 +135,7 @@ void VersusResult( void )
 
 		if( vs_set_winner ) sprintf( line, "PLAYER %d WINS THE SET  %d - %d", vs_set_winner, vs_set_wins[0], vs_set_wins[1] ) ;
 		else sprintf( line, "FIRST TO %d   %d - %d", vs_set_to, vs_set_wins[0], vs_set_wins[1] ) ;
-		GTrPrint( vs_set_winner ? 88 : 208, 160, 16, "%s", line ) ;
+		GTrPrint( vs_set_winner ? 122 : 220, 444, 16, "%s", line ) ;
 	}
 #endif
 	GTrPrint( 126, 192, 16, "TOTAL WIN" ) ;
