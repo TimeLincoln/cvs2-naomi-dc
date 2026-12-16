@@ -354,7 +354,7 @@ static uint32_t pressed(void) {
 }
 
 /* the buttons where the 3DS has them: SQUARE, TRIANGLE and L the light, medium and heavy punch, CROSS, CIRCLE and R
-   the kicks; SELECT on its own is a coin, SELECT+START the other version, SELECT+TRIANGLE the options, SELECT+CROSS
+   the kicks; SELECT on its own is a coin, SELECT+START the options, SELECT+TRIANGLE the other version, SELECT+CROSS
    quits */
 static void read_input(void) {
     static const struct {
@@ -389,14 +389,14 @@ static void read_input(void) {
         coin_req = 0;
     }
     if (held & PSP_CTRL_SELECT) {
-        if (down & PSP_CTRL_START) {
-            switch_req = 1;
+        if ((held & PSP_CTRL_START) && (down & (PSP_CTRL_START | PSP_CTRL_SELECT))) {
+            options_req = 1;        /* whichever of the two went down last */
         }
         if (down & PSP_CTRL_CROSS) {
             quit_req = 1;
         }
         if (down & PSP_CTRL_TRIANGLE) {
-            options_req = 1;
+            switch_req = 1;
         }
         if (held & (PSP_CTRL_START | PSP_CTRL_CROSS | PSP_CTRL_TRIANGLE)) {
             select_used = 1;

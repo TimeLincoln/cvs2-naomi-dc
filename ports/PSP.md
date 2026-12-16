@@ -45,14 +45,15 @@ Switches for `env.txt`:
 | Square Triangle L    | light, medium, heavy punch        |
 | Cross Circle R       | light, medium, heavy kick         |
 | START                | start                             |
-| SELECT + TRIANGLE    | options (the game stops)          |
+| SELECT + START       | options (the game stops)          |
+| SELECT + TRIANGLE    | the other version                  |
 | SELECT + CROSS       | quit                              |
 
 The buttons are the Dreamcast pad's X Y L A B R, in that order.
 
 ## Settings
 
-SELECT + TRIANGLE opens the options over the game, for the CPU clock, the screen and the volume. START goes back to
+SELECT + START opens the options over the game, for the CPU clock, the screen and the volume. START goes back to
 the game.
 
 Settings are kept in `cvs2.cfg`, one `key = value` per line. The first start writes every setting into it, commented
