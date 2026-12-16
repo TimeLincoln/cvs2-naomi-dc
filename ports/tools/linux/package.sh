@@ -1,6 +1,6 @@
 #!/bin/sh
 # usage: tools/linux/package.sh VERSION BUILD OUTDIR   (in Dockerfile's toolchain)
-# The Linux package: OUTDIR/cvs2-linux-VERSION.tar.gz, as the Windows zip with CvS2-VERSION-i686.AppImage in place of
+# The Linux package: OUTDIR/cvs2-linux-VERSION.tar.gz, as the Windows zip with CvS2-i686.AppImage in place of
 # the executables (cvs2, libSDL3.so.0 and libxkbcommon.so.0 in it, with cvs2.desktop and the icon; cvs2-relay beside it,
 # relay.sh's static 64-bit one from BUILD/relay), and its .sha256. The game keeps its
 # data, cvs2.cfg and saves beside the AppImage ($APPIMAGE, port/sdl/start.c).
@@ -30,8 +30,9 @@ chmod 644 "$app/cvs2.desktop" "$app/libSDL3.so.0" "$app/libxkbcommon.so.0"
 t=${SOURCE_DATE_EPOCH:-0}
 env -u SOURCE_DATE_EPOCH mksquashfs "$app" "$stage/app.squashfs" -root-owned -noappend -comp zstd -all-time "$t" -mkfs-time "$t" \
     -quiet > /dev/null
-cat /opt/runtime-i686 "$stage/app.squashfs" > "$s/CvS2-$v-i686.AppImage"
-chmod 755 "$s/CvS2-$v-i686.AppImage"
+# no version in its name: an update writes over it in place, so shortcuts to it keep working
+cat /opt/runtime-i686 "$stage/app.squashfs" > "$s/CvS2-i686.AppImage"
+chmod 755 "$s/CvS2-i686.AppImage"
 mkdir -p "$s/roms/cvs2" "$s/disc"
 touch "$s/roms/cvs2/PUT gdl-0007a.chd OR gdl-0008.chd AND cvs2gd.zip HERE.txt" "$s/disc/PUT THE JAPANESE DISC HERE (AN IMAGE OR ITS FILES).txt"
 lic=$port/LICENSE; [ -f "$lic" ] || lic=${CVS2_DECOMP:-$port/..}/LICENSE    # the public tree has it at its root

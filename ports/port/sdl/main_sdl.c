@@ -32,6 +32,8 @@
 #include "front_art.h"
 #include "menu_font.h"
 #include "post_filter.h"
+#include "menu_look.h"
+#include "update_check.h"
 #include "hunt.h"
 #include "naomi_state.h"
 #ifdef CVS2_NETPLAY
@@ -1950,7 +1952,15 @@ static void present_over(void (*draw)(uint32_t* frame, int w, int h), uint32_t c
 }
 
 static void present_menu(void) {
-    present_over(menu_draw, 0xF0000000u);     /* a sixteenth shows, as menu_draw darkens it */
+    present_over(menu_draw, LOOK_CLEAR);      /* a sixteenth shows, as menu_draw darkens and tints it */
+}
+
+void menu_mouse_event(SDL_Event* e) {
+#ifdef CVS2_SDL3
+    SDL_ConvertEventToRenderCoordinates(renderer, e);
+#else
+    (void)e;    /* SDL2 gives it in the logical size already */
+#endif
 }
 
 static void present_paused(void) {
@@ -2170,6 +2180,36 @@ static int screen_window(void) {
         screen_font = front_font_load();
     }
     return 1;
+}
+
+/* a long one-time job's screen (start.c): its text on the start screens' ground, a bar and how far it is. Drawn at
+   most about twenty times a second; the window keeps answering meanwhile. No window is opened for it in a test run */
+void sdl_progress(const char* text, uint32_t done, uint32_t total) {
+    enum { BAR_X = 80, BAR_W = RD_WIDTH - 160, BAR_H = 24 };
+    static Uint64 drawn;
+    Uint64 now = SDL_GetTicks();
+    unsigned pct = total > 0 ? (unsigned)((uint64_t)done * 100 / total) : 0;
+    SDL_Event e;
+    char line[16];
+    int x, y, lit;
+    while (SDL_PollEvent(&e)) {
+        screen_nav(&e, &x, &y);     /* the window's keys and the controllers; the job goes on */
+    }
+    if ((done > 0 && done < total && now - drawn < 50) || (window == NULL && getenv("CVS2_FRAMES") != NULL) ||
+        !screen_window()) {
+        return;
+    }
+    drawn = now;
+    y = screen_back(text, BAR_H + 56) + 10;
+    front_shade(screen_plot, NULL, BAR_X - 16, y, BAR_W + 32, BAR_H + 46);
+    front_box(screen_plot, NULL, BAR_X, y + 8, BAR_W, BAR_H, 0x181420, FRONT_YELLOW, 2);
+    lit = total > 0 ? (int)((uint64_t)(BAR_W - 8) * (done < total ? done : total) / total) : 0;
+    if (lit > 0) {
+        front_box(screen_plot, NULL, BAR_X + 4, y + 12, lit, BAR_H - 8, FRONT_YELLOW, FRONT_YELLOW, 0);
+    }
+    snprintf(line, sizeof line, "%u OF 100", pct);     /* the game's font has no percent sign */
+    screen_centred(y + BAR_H + 14, line, 0xFFFFFF);
+    screen_show();
 }
 
 /* one of two boxes: 0 or 1, or -1 for back */
@@ -2424,6 +2464,8 @@ int main(int argc, char** argv) {
     host_keep_start();
     rd_begin_frame();
     state_test_on();
+    update_tidy();
+    update_start();
 #ifdef CVS2_NETPLAY
     if (!net_connect(window, net_ui)) {
         if (!net_ui || net_quit_asked()) {
@@ -2496,6 +2538,14 @@ int main(int argc, char** argv) {
         if (pause_req) {
             pause_req = 0;
             pause_ask();
+        }
+        if (!test_run && !netting() && !menu_active() && update_note_due()) {
+            /* a newer release: UPDATE NOW, LATER or DON'T REMIND ME; CVS2_UPDATE_NOW=1 (tests) picks the first */
+            menu_open_update(getenv("CVS2_UPDATE_NOW") != NULL && atoi(getenv("CVS2_UPDATE_NOW")) != 0);
+        }
+        if (update_status(NULL, NULL) == UPDATE_READY) {
+            quit = 1;   /* the new one is in: this one closes as ever, saves and all, then starts it */
+            continue;
         }
         switch (menu_take_ask()) {
         case MENU_ASK_TEST:
@@ -2709,6 +2759,7 @@ int main(int argc, char** argv) {
         close_renderer();
     }
     SDL_Quit();
+    update_relaunch(argv);
 #ifdef CVS2_NETPLAY
     net_relaunch_go(argv);
 #endif

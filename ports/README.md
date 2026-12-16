@@ -160,8 +160,9 @@ buttons are its X Y L A B R. A `gamecontrollerdb.txt` next to the executable add
 | F11, Alt+Enter               | full screen, `desktop` or `exclusive` (F1's FULL SCREEN)          |
 | Escape                       | quit                                                              |
 
-The F1 menu has four tabs; Tab or a shoulder button changes the tab, and Shift+Tab goes back. On CONTROLS, Enter sets a
-control from the next key or button you press, Delete puts its default back, and Escape closes the menu. SETTINGS has
+The F1 menu has four tabs; Tab or a shoulder button changes the tab, and Shift+Tab goes back. The mouse works too. On
+CONTROLS, Enter sets that control and then each one below it from the keys or buttons you press in turn (F2 or holding
+Back skips one, Escape or holding Start finishes), Delete puts its default back, and Escape closes the menu. SETTINGS has
 the sound, the arcade's free play, unlock all, the Dreamcast's language, the arcade disc, the test program and a
 restart. DISPLAY has the renderer, the picture, scaling and full screen, and the game's speed, vsync and VRR, all
 taking effect at once. NETPLAY hosts or joins a game. `cvs2.cfg` keeps the controls one per
@@ -169,6 +170,10 @@ line (`p1 b1 = key:A, pad:x`), along with the settings and the window size.
 
 F2 runs the arcade's own test program (the game's settings, its book-keeping and the board's tests). Its EXIT goes
 back to the game.
+
+Once a day the game checks GitHub for a newer release. When there is one, it offers to update itself at the start,
+and F1 shows it too; the release is checked against its signature before it's installed. `update_check = off` turns
+the check off (PLAYING.md's Updates has the rest).
 
 - `freeplay = on` (or F1's FREE PLAY): arcade free play, straight away
 - `unlock = all` (or F1's UNLOCK on the Dreamcast): open the hidden fighters. On the arcade that's the four it never
@@ -183,7 +188,7 @@ the arcade's settings and book-keeping as `eeprom.bin` and `backup.bin`. The US 
 
 This is the PC build for Linux, for a Steam Machine or any x86-64 system with 32-bit libraries. It's built as `i686`
 like on Windows. `sh tools/linux/build.sh VERSION OUTDIR` builds the release in `tools/linux/Dockerfile`'s image and
-writes `cvs2-linux-VERSION.tar.gz`: the Windows zip's files, with `CvS2-VERSION-i686.AppImage` as the program. Run
+writes `cvs2-linux-VERSION.tar.gz`: the Windows zip's files, with `CvS2-i686.AppImage` as the program. Run
 from an AppImage, the game keeps its data, `cvs2.cfg` and saves in the AppImage's folder. The package also has
 `cvs2-relay`, the netplay relay as one static 64-bit file (`tools/linux/relay.sh VERSION OUTDIR` builds it alone).
 

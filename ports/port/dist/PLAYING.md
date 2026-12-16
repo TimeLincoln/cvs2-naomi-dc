@@ -14,6 +14,9 @@ Add the zip with the PIC, `cvs2gd.zip` (or `cvs2.zip`). It's the same for both d
 `cvs2`, `cvs2mf` or `cvs2gd` folder in there, the way MAME keeps it. A decrypted `SNKGD_SL.BIN` (`SNKGD_SL_0008.BIN`
 for the US disc) works too.
 
+The first time, the game decrypts the CHD into a `.BIN` file beside it, with a progress bar. That takes a few
+seconds to a minute, and only happens once.
+
 **The Dreamcast.** Put your own Japanese disc (T-1249M) in a `disc` folder beside the executable. Any of these work,
 and the game reads them as they are:
 
@@ -46,9 +49,14 @@ game's own window, so it works with a controller in Steam's Game Mode.
 - 5: coin. 9: service.
 - F1: the menu, on tabs. On a pad, hold the right shoulder and press Back, or press Start and Back together.
   Tab, or a shoulder button on a pad, changes the tab. Shift+Tab goes back. Escape (B on a pad) closes the menu.
-  - CONTROLS: press Enter on a control and then the key or button you want. Delete puts it back to its default.
+  The mouse works too: click a tab or a row, click a value to change it (the `<` goes back, a right click too), or
+  turn the wheel over it.
+  - CONTROLS: press Enter on a control, then press the key or button you want for it, and then for each control
+    below it in turn, down to COIN. F2 skips one, Escape or F1 finishes. On a pad, hold Back until the row says
+    SKIP, or Start until it says FINISH, and let go (a quick press sets them like any other button). Delete puts a
+    control back to its default.
     DEFAULT CONTROLS puts back all of one player's.
-  - SETTINGS: the sound, free play, UNLOCK ALL, REGION, the test menu and a restart. A setting marked `*` takes
+  - SETTINGS: the sound, free play, UNLOCK ALL, REGION, the test menu, REMIND ME and a restart. A setting marked `*` takes
     effect from the next start. Change one and it shows (NEW), and RESTART THE GAME becomes RESTART TO TAKE THE
     CHANGES.
   - DISPLAY: the renderer, the picture, the scale and full screen, and the game's speed (RATE), VSYNC and VRR. These
@@ -457,6 +465,24 @@ audio_exclusive = on
   lag behind. If exclusive mode is refused because an ASIO host is running at another sample rate, set the output to
   the same rate (Windows' Sound settings, the output's Properties, Advanced).
 
+## Updates
+
+On PC and Linux, the game checks GitHub once a day for a newer release. If there is one, it asks when the game
+starts: UPDATE NOW, LATER, or DON'T REMIND ME. F1 also shows it at the top right on every tab, with UPDATE NOW,
+whatever you picked. Press up from a tab's top row to reach it, or click it.
+
+UPDATE NOW downloads the release, checks its signature, installs it over this copy, and restarts the game. Your
+settings and saves stay as they are. If anything goes wrong, nothing is changed. The signature is made with a key
+that only the maintainer holds, not GitHub, so a package changed on GitHub after it was signed won't install.
+
+The game can't update itself in a folder it can't write to, or on Linux when it isn't run from its AppImage. Then
+UPDATE NOW offers the releases page instead.
+
+- F1's REMIND ME (or `update_remind = off` in `cvs2.cfg`) turns off the question at the start. F1 still shows a new
+  release.
+- `update_check = off` stops the daily check altogether. The check asks GitHub over HTTPS, so GitHub sees your IP
+  address, as with any web page. Its answer is kept in `update_check.txt` beside the executable.
+
 ## Saves
 
 These sit beside the executable:
@@ -467,7 +493,7 @@ These sit beside the executable:
 
 ## Linux and a Steam Machine
 
-The Linux build is one file, `CvS2-VERSION-i686.AppImage`. It's a 32-bit program, so it needs the system's 32-bit C
+The Linux build is one file, `CvS2-i686.AppImage`. It's a 32-bit program, so it needs the system's 32-bit C
 library, FUSE, and the 32-bit Vulkan driver (or the OpenGL one, for GL). SteamOS and Steam install them. Unpack it in
 a folder you can write to, like your home folder. The game data, `cvs2.cfg` and the saves all go beside the AppImage.
 

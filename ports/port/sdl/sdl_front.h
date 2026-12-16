@@ -55,9 +55,11 @@ static inline uint64_t thread_id(void) {
 #define SDL_EVENT_GAMEPAD_ADDED SDL_CONTROLLERDEVICEADDED
 #define SDL_EVENT_GAMEPAD_REMOVED SDL_CONTROLLERDEVICEREMOVED
 #define SDL_EVENT_GAMEPAD_BUTTON_DOWN SDL_CONTROLLERBUTTONDOWN
+#define SDL_EVENT_GAMEPAD_BUTTON_UP SDL_CONTROLLERBUTTONUP
 #define SDL_EVENT_GAMEPAD_AXIS_MOTION SDL_CONTROLLERAXISMOTION
 #define SDL_EVENT_MOUSE_MOTION SDL_MOUSEMOTION
 #define SDL_EVENT_MOUSE_BUTTON_DOWN SDL_MOUSEBUTTONDOWN
+#define SDL_EVENT_MOUSE_WHEEL SDL_MOUSEWHEEL
 #define gdevice cdevice
 #define gbutton cbutton
 #define gaxis caxis
@@ -160,5 +162,6 @@ static inline int key_held(SDL_Scancode k) {
 int sdl_ask(const char* text);
 int sdl_ask_english(const char* text);   /* the English patch: 1 install, 0 Japanese, -1 not now */
 void sdl_stop(const char* text);
+void sdl_progress(const char* text, uint32_t done, uint32_t total);     /* a one-time job's screen, with a bar */
 
 #endif

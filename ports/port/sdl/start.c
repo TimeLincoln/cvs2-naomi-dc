@@ -292,6 +292,13 @@ static const struct {
     { "log", "on", ON_PC, NEEDS_ANY,
       "The log of each run, cvs2.log, for a bug report: on or off. Off writes no log and no crash dump, and leaves the\n"
       "old ones as they are. Saves and settings are still saved" },
+    { "update_check", "on", ON_PC, NEEDS_ANY,
+      "Whether a newer release is out: on or off. At most once a day, at the start, it asks GitHub for the latest\n"
+      "release's version (GitHub sees your IP address). A newer one shows in F1 with UPDATE NOW. Nothing is downloaded\n"
+      "unless you pick that; then the release's package is checked against its signature before it's used" },
+    { "update_remind", "on", ON_PC, NEEDS_ANY,
+      "The note at the start when a newer release is out (UPDATE NOW, LATER, DON'T REMIND ME): on or off. F1 shows a\n"
+      "newer one either way (F1's REMIND ME sets it too)" },
     { "log", "on", ON_3DS | ON_PSP, NEEDS_ANY,
       "The log of each run, cvs2.log, for a bug report: on or off. Off writes no log and leaves the old one as it is.\n"
       "Saves and settings are still saved" },
@@ -792,13 +799,15 @@ static void unpack_progress(uint32_t done, uint32_t total) {
     mister_unpacking(unpacking, done, total);
 }
 #elif !defined(__3DS__) && !defined(__PSP__)
-/* the window's title says how far it is, and the window keeps answering */
+static char progress_text[600];     /* the screen's text, for the job under way */
+
+/* a screen with a bar, and the window's title, say how far it is; the window keeps answering */
 static void unpack_progress(uint32_t done, uint32_t total) {
     static uint32_t shown = ~0u;
     uint32_t pct = total > 0 ? (uint32_t)((uint64_t)done * 100 / total) : 0;
     SDL_Window* w = SDL_GetKeyboardFocus();
     char title[100];
-    SDL_PumpEvents();
+    sdl_progress(progress_text, done, total);
     if (pct != shown && w != NULL) {
         shown = pct;
         snprintf(title, sizeof title, "Capcom vs. SNK 2: unpacking the disc's files, %u%%", (unsigned)pct);
@@ -1017,6 +1026,10 @@ static int unpack_disc(const char* dir) {
     unpacking = image != NULL ? image : "";
     err = dc_image_unpack(dir, unpack_progress);
 #else
+    snprintf(progress_text, sizeof progress_text,
+             "ONE-TIME DISC UNPACK\n\nThe Dreamcast disc's files are unpacked once, from %s into %s, so the game "
+             "can read them quickly.\n\nIt takes a moment, and happens only once.",
+             image != NULL ? image : "its image", dir);
     err = dc_image_unpack(dir, unpack_progress);
     if (SDL_GetKeyboardFocus() != NULL) {
         SDL_SetWindowTitle(SDL_GetKeyboardFocus(), "Capcom vs. SNK 2");
@@ -1077,7 +1090,7 @@ static void eng_progress(uint32_t done, uint32_t total) {
 #else
     SDL_Window* w = SDL_GetKeyboardFocus();
     char title[100];
-    SDL_PumpEvents();
+    sdl_progress(progress_text, done, total);
     if (w != NULL) {
         snprintf(title, sizeof title, "Capcom vs. SNK 2: installing the English patch, %u%%",
                  (unsigned)(total > 0 ? (uint64_t)done * 100 / total : 0));
@@ -1100,6 +1113,11 @@ static const char* eng_install(const char* dir, const char* dcp) {
     err = dc_eng_install(dir, dcp, unpack_progress);
     unpack_screen(NULL);
 #else
+#ifndef CVS2_MISTER
+    snprintf(progress_text, sizeof progress_text,
+             "INSTALLING THE ENGLISH PATCH\n\nDerek Pascarella's English patch 1.2 is applied to the disc's files, "
+             "into %s.\n\nIt takes a few seconds.", dc_eng_pack_name);
+#endif
     err = dc_eng_install(dir, dcp, eng_progress);
 #ifndef CVS2_MISTER
     if (SDL_GetKeyboardFocus() != NULL) {
@@ -1200,12 +1218,14 @@ static void image_progress(uint32_t done, uint32_t total) {
     mister_unpacking("SNKGD_SL.BIN", done * 64, total * 64);     /* 64 KB blocks */
 }
 #else
+static char image_text[2600];   /* the screen's text */
+
 static void image_progress(uint32_t done, uint32_t total) {
     static uint32_t shown = ~0u;
     uint32_t pct = total > 0 ? (uint32_t)((uint64_t)done * 100 / total) : 0;
     SDL_Window* w = SDL_GetKeyboardFocus();
     char title[100];
-    SDL_PumpEvents();
+    sdl_progress(image_text, done, total);
     if (pct != shown && w != NULL) {
         shown = pct;
         snprintf(title, sizeof title, "Capcom vs. SNK 2: unpacking the arcade disc, %u%%", (unsigned)pct);
@@ -1283,12 +1303,22 @@ static int unpack_arcade(void) {
     snprintf(sd_image, sizeof sd_image, "%s/%s", own_dir, name);
 #endif
     if (!is_file(sd_image)) {
+#ifndef CVS2_MISTER
+        snprintf(image_text, sizeof image_text,
+                 "ONE-TIME DECRYPTION\n\nThe arcade disc's game is decrypted once, from its CHD into %s, so the "
+                 "game can read it quickly.\n\nIt takes a moment, and happens only once.", arc_image);
+#endif
         host_log("unpacking the CHD into %s", arc_image);
         if (naomi_rom_make_image(path[ARCADE], arc_image, image_progress)) {
             path[ARCADE] = warm(arc_image);
             return 1;
         }
         host_log("unpacking the CHD into %s", sd_image);
+#ifndef CVS2_MISTER
+        snprintf(image_text, sizeof image_text,
+                 "ONE-TIME DECRYPTION\n\nThe arcade disc's game is decrypted once, from its CHD into %s, so the "
+                 "game can read it quickly.\n\nIt takes a moment, and happens only once.", sd_image);
+#endif
 #ifdef CVS2_MISTER
         make_dir("roms");
         make_dir(SD_IMAGE_DIR);
