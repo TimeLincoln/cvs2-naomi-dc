@@ -1523,9 +1523,58 @@ static const Uint8 letter_tbl['Z' - '!' + 1][4] = {
 	{ 4, 27, 172, 193 }, { 33, 52, 172, 193 }, { 65, 81, 172, 193 }, { 89, 108, 172, 193 },
 } ;
 
+/* and the same characters in the home menu's tile style, built from the menu's words and these (port/nl/nl_tex.c) */
+#define MENU_SLOT	3041	/* the menu's labels */
+#define MENU_LETTER_SLOT	3042
+extern int nl_menu_font( int dst, int menu, int rank, const Uint8 ( *rank_box )[4], Uint8 ( *box )[4] ) ;
+static Uint8 menu_letter_tbl['Z' - '!' + 1][4] ;
+static Sint8 menu_letters ;	/* built */
+
 void host_font_load( void )
 {
 	host_scene_sprites( SCENE_RANKING, LETTER_SLOT, 1 ) ;
+	host_scene_sprites( SCENE_HOME_MENU, MENU_SLOT, 1 ) ;
+	menu_letters = nl_menu_font( MENU_LETTER_SLOT, MENU_SLOT, LETTER_SLOT, letter_tbl, menu_letter_tbl ) ;
+}
+
+/* a line in the menu's style, from its left x and its capitals' top y; height is the capitals' black body (11 in the
+   texture), argb 0 for white, else the outline's colour. Returns the line's width; z 0 to only measure */
+Float host_menu_font_text( Float x, Float y, Float z, const char *str, Float height, Uint32 argb )
+{
+	Float k = height / 11.0f, at = x ;
+	NLsprarg spr ;
+	const Uint8 *g ;
+	char ch ;
+
+	if( !menu_letters ) return 0.0f ;
+	memset( &spr, 0, sizeof spr ) ;
+	spr.sprno = MENU_LETTER_SLOT ;
+	spr.z = z ;
+	spr.trnsl = 1.0f ;
+	spr.listType = -1 ;
+	spr.attr = NLSPR_DISP_LT | NLSPR_BILINEAR | ( argb ? 0x20000 : 0 ) ;
+	spr.base_color = ( Sint32 )argb ;
+	for( ; *str ; str ++ ){
+		ch = *str >= 'a' && *str <= 'z' ? *str - ( 'a' - 'A' ) : *str ;
+		if( ch < '!' || ch > 'Z' || menu_letter_tbl[ch - '!'][1] == 0 ){
+			at += 6.0f * k ;
+			continue ;
+		}
+		g = menu_letter_tbl[ch - '!'] ;
+		if( z != 0.0f ){
+			spr.u0 = g[0] / 256.0f ;
+			spr.u1 = g[1] / 256.0f ;
+			spr.v0 = g[2] / 128.0f ;
+			spr.v1 = g[3] / 128.0f ;
+			spr.zm_x = k * ( g[1] - g[0] ) / 256.0f ;
+			spr.zm_y = k * ( g[3] - g[2] ) / 128.0f ;
+			spr.x = at - 2.0f * k ;
+			spr.y = y - 3.0f * k ;
+			nlSprPut( &spr ) ;
+		}
+		at += ( g[1] - g[0] - 4 + 2 ) * k ;
+	}
+	return at - x ;
 }
 
 /* a glyph, or NULL for a space and what the texture hasn't (lower case is drawn as capitals) */

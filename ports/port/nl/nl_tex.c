@@ -1562,3 +1562,175 @@ void nlLoadCorePaletteData(void) {
 
 void nlFreePaletteAll(void) {
 }
+
+/* A letter texture in the home menu's tile style (black with a white outline), '!' to 'Z', for the game's text there.
+   The nineteen letters the tiles' words have are cut from the menu's label texture; the rest are shaped from the
+   ranking screen's letters, at the menu's size. Both sources are textures already loaded from the player's disc; the
+   boxes in and out are (left, right, top, bottom) with y down, as a sprite's v */
+#define MF_W 256
+#define MF_H 128
+#define MF_CELL 20
+#define MF_COLS 12
+#define MF_BODY 11      /* a capital's black body; its top is 3 down the cell, the outline 2 around */
+
+/* slot's texel at (x, y), y down, as ARGB8888; 0 where it can't be read */
+static uint32_t mf_texel(int slot, int x, int y) {
+    const RD_TEXTURE* t = &nl_tex[slot].tex;
+    uint16_t v;
+    if (x < 0 || y < 0 || x >= t->width || y >= t->height) {
+        return 0;
+    }
+    v = ((const uint16_t*)t->texels)[(t->height - 1 - y) * t->width + x];
+    if (t->format == RD_ARGB4444) {
+        return (uint32_t)(v >> 12) * 17u << 24 | (uint32_t)(v >> 8 & 15) * 17u << 16 | (uint32_t)(v >> 4 & 15) * 17u << 8 |
+               (uint32_t)(v & 15) * 17u;
+    }
+    return (v & 0x8000u ? 0xff000000u : 0) | (uint32_t)(v >> 10 & 31) << 19 | (uint32_t)(v >> 5 & 31) << 11 |
+           (uint32_t)(v & 31) << 3;
+}
+
+static int mf_black(uint32_t c) {
+    return c >> 24 > 128 && (c >> 16 & 255) + (c >> 8 & 255) + (c & 255) < 200;
+}
+
+static int mf_white(uint32_t c) {
+    return c >> 24 > 128 && (c >> 16 & 255) + (c >> 8 & 255) + (c & 255) > 380;
+}
+
+int nl_menu_font(int dst, int menu, int rank, const uint8_t (*rank_box)[4], uint8_t (*box)[4]) {
+    /* a black pixel of each letter the tiles' words have (two for M and W, which come apart), in the label texture */
+    static const struct {
+        char ch;
+        uint8_t x, y, x2, y2;
+    } seeds[] = {
+        { 'A', 15, 16 }, { 'C', 35, 16 }, { 'D', 55, 16 }, { 'E', 66, 16 }, { 'G', 74, 72 }, { 'I', 133, 18 },
+        { 'K', 243, 72 }, { 'L', 160, 18 }, { 'M', 20, 32, 28, 32 }, { 'N', 45, 72 }, { 'O', 35, 32 },
+        { 'P', 121, 126 }, { 'R', 23, 16 }, { 'S', 90, 18 }, { 'T', 5, 72 }, { 'U', 100, 18 }, { 'V', 121, 18 },
+        { 'W', 208, 72, 213, 72 }, { 'Y', 151, 126 },
+    };
+    static uint16_t atlas[MF_W * MF_H];
+    static uint8_t body[32][32], stack[32 * 32][2];
+    const int slots[2] = { menu, rank };
+    NLthd thd = { MF_W, MF_H, KM_RECTANGLE << 8 | RD_ARGB4444, atlas, 0 };
+    int i, c, x, y, rank_top = 99, rank_bottom = 0, k_body;
+
+    for (i = 0; i < 2; i++) {
+        const NL_TEX* t = &nl_tex[slots[i]];
+        if (!t->loaded || t->later != 0 || t->tex.unpack != NULL ||
+            (t->tex.format != RD_ARGB4444 && t->tex.format != RD_ARGB1555)) {
+            return 0;
+        }
+    }
+    /* the ranking's A, its white body's rows: what a capital measures there */
+    for (y = rank_box['A' - '!'][2]; y < rank_box['A' - '!'][3]; y++) {
+        for (x = rank_box['A' - '!'][0]; x < rank_box['A' - '!'][1]; x++) {
+            if (mf_white(mf_texel(rank, x, y))) {
+                rank_top = y < rank_top ? y : rank_top;
+                rank_bottom = y + 1 > rank_bottom ? y + 1 : rank_bottom;
+            }
+        }
+    }
+    if (rank_bottom <= rank_top) {
+        return 0;
+    }
+    k_body = rank_bottom - rank_top;
+    memset(atlas, 0, sizeof atlas);
+    for (c = 0; c < 'Z' - '!' + 1; c++) {
+        const int cx = c % MF_COLS * MF_CELL, cy = c / MF_COLS * MF_CELL;
+        int left = 32, right = 0, top = 32, bottom = 0;
+        size_t s;
+        memset(body, 0, sizeof body);       /* 0 to 255: how much of the cell's pixel is the letter's body */
+        for (s = 0; s < sizeof seeds / sizeof seeds[0] && seeds[s].ch != '!' + c; s++) {
+        }
+        if (s < sizeof seeds / sizeof seeds[0]) {
+            /* the letter's own black pixels, from its seeds */
+            const int ox = seeds[s].x - 10, oy = seeds[s].y - 10;
+            int n = 0, part;
+            for (part = 0; part < 2; part++) {
+                const int sx = part ? seeds[s].x2 : seeds[s].x, sy = part ? seeds[s].y2 : seeds[s].y;
+                if (sx != 0 && mf_black(mf_texel(menu, sx, sy)) && !body[sy - oy][sx - ox]) {
+                    body[sy - oy][sx - ox] = 255;
+                    stack[n][0] = (uint8_t)(sx - ox), stack[n][1] = (uint8_t)(sy - oy), n++;
+                }
+            }
+            while (n > 0) {
+                const int px = stack[n - 1][0], py = stack[n - 1][1];
+                static const int8_t step[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+                int d;
+                n--;
+                for (d = 0; d < 4; d++) {
+                    const int qx = px + step[d][0], qy = py + step[d][1];
+                    if (qx >= 0 && qy >= 0 && qx < 28 && qy < 28 && !body[qy][qx] && mf_black(mf_texel(menu, ox + qx, oy + qy))) {
+                        body[qy][qx] = 255;
+                        stack[n][0] = (uint8_t)qx, stack[n][1] = (uint8_t)qy, n++;
+                    }
+                }
+            }
+        } else {
+            /* the ranking glyph's white, at the menu's size, its place against the capitals' top kept */
+            const uint8_t* g = rank_box[c];
+            const int row_top = rank_top + (g[2] + 6) / 28 * 28 - rank_box['A' - '!'][2] / 28 * 28;
+            const float k = (float)MF_BODY / (float)k_body;
+            for (y = 0; y < 28; y++) {
+                for (x = 0; x < 28; x++) {
+                    int hit = 0, a, b;
+                    for (b = 0; b < 4; b++) {
+                        for (a = 0; a < 4; a++) {
+                            const float fx = (float)g[0] + ((float)(x - 4) + ((float)a + 0.5f) / 4.0f) / k;
+                            const float fy = (float)row_top + ((float)(y - 8) + ((float)b + 0.5f) / 4.0f) / k;
+                            hit += fx >= (float)g[0] && fx < (float)g[1] && fy >= (float)g[2] && fy < (float)g[3] &&
+                                   mf_white(mf_texel(rank, (int)fx, (int)fy));
+                        }
+                    }
+                    body[y][x] = (uint8_t)(hit * 255 / 16);
+                }
+            }
+        }
+        /* where the body lies; a capital's top is where the seed's word has it, or row 8 */
+        for (y = 0; y < 28; y++) {
+            for (x = 0; x < 28; x++) {
+                if (body[y][x] > 64) {
+                    left = x < left ? x : left, right = x + 1 > right ? x + 1 : right;
+                    top = y < top ? y : top, bottom = y + 1 > bottom ? y + 1 : bottom;
+                }
+            }
+        }
+        if (right <= left) {
+            memset(box[c], 0, 4);
+            continue;
+        }
+        if (s == sizeof seeds / sizeof seeds[0]) {
+            top = 8;            /* commas, hyphens and the like keep their height in the line */
+        }
+        for (y = 0; y < MF_CELL; y++) {
+            for (x = 0; x < MF_CELL; x++) {
+                const int bx = left + x - 2, by = top + y - 3;
+                float edge = 0.0f, fill = 0.0f;
+                int dx, dy;
+                if (bx >= 0 && by >= 0 && bx < 32 && by < 32) {
+                    fill = body[by][bx] / 255.0f;
+                }
+                for (dy = -3; dy <= 3; dy++) {
+                    for (dx = -3; dx <= 3; dx++) {
+                        const int qx = bx + dx, qy = by + dy, d2 = dx * dx + dy * dy;
+                        float a;
+                        if (qx < 0 || qy < 0 || qx >= 32 || qy >= 32 || d2 > 9) {
+                            continue;
+                        }
+                        a = body[qy][qx] / 255.0f * (d2 <= 5 ? 1.0f : 0.35f);
+                        edge = a > edge ? a : edge;
+                    }
+                }
+                if (edge > 0.0f) {
+                    const int v = (int)(15.0f * (1.0f - fill) + 0.5f), a = (int)(15.0f * edge + 0.5f);
+                    atlas[(MF_H - 1 - (cy + y)) * MF_W + cx + x] = (uint16_t)(a << 12 | v << 8 | v << 4 | v);
+                }
+            }
+        }
+        box[c][0] = (uint8_t)cx;
+        box[c][1] = (uint8_t)(cx + (right - left + 4 < MF_CELL ? right - left + 4 : MF_CELL));
+        box[c][2] = (uint8_t)cy;
+        box[c][3] = (uint8_t)(cy + MF_CELL);
+    }
+    return nl_tex_load(&nl_tex[dst], &thd);
+}
