@@ -1330,7 +1330,7 @@ void menu_draw(uint32_t* frame, int w, int h) {
     for (p = 0, x = LEFT + 8; p < PAGES; p++) {
         tab_left[p] = x - 6;
         tab_right[p] = look_tab(frame, w, h, x, TOP, page_names[p], page_accents[p], p == page);
-        x = tab_right[p] + 18;
+        x = tab_right[p] + 14;
     }
     tabs_next = x - 8;
     menu_text(frame, w, h, tabs_next, TOP, ">", LOOK_PICK, SCALE);
