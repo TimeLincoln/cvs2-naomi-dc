@@ -1363,6 +1363,7 @@ extern void cs_snd_ok( int side ) ;
 extern void menu_se_ng( int side ) ;
 extern void cs_snd_can( int side ) ;
 extern unsigned long long host_clock_us( void ) ;
+extern void host_log( const char *fmt, ... ) ;
 
 void groove_run_begin( void ) ;
 void groove_run_end( void ) ;
@@ -1402,6 +1403,21 @@ void groove_run_end( void )
 	gd_state = 0 ;
 }
 
+/* a ratio run's front member for the next match: the one who fought goes on (team_no, where the team's order has them), or the first
+   still in if that one has fallen; -1 for none */
+static int gd_front_slot( PLAYER_WORK *pl )
+{
+	int i, s ;
+
+	s = pl->team_no >= 0 && pl->team_no < 3 ? pl->team_order[pl->team_no] : -1 ;
+	if( s >= 0 && s < 3 && !surv_fallen( pl, s ) ) return s ;
+	for( i = 0 ; i < 3 ; i ++ ){
+		s = pl->team_order[i] ;
+		if( s >= 0 && s < 3 && !surv_fallen( pl, s ) ) return s ;
+	}
+	return -1 ;
+}
+
 /* the offer's context, from the person's fighter and, in a ratio run, its team */
 static void gd_context_set( void )
 {
@@ -1417,13 +1433,12 @@ static void gd_context_set( void )
 	gd_ctx.abilities = 0 ;	/* the ability and gauge cards are not applied yet, so they are not dealt */
 	if( surv_team ){
 		for( i = 0 ; i < 3 ; i ++ ) if( surv_lost & ( 1 << i ) ) gd_ctx.fallen ++ ;
-		for( i = 0 ; i < 3 ; i ++ ){
-			s = pl->team_order[i] ;
-			if( s < 0 || s > 2 || surv_fallen( pl, s ) ) continue ;
-			gd_ctx.front_hurt = surv_hp[s] < 1000 ;
-			break ;
-		}
+		s = gd_front_slot( pl ) ;
+		if( s >= 0 ) gd_ctx.front_hurt = surv_hp[s] < 1000 ;
 	} else gd_ctx.front_hurt = pl->keep_damage_new < pl->damage_max ;
+	host_log( "groove draft: %s, vitality %d of %d, carried %d, front slot %d, surv_hp %d %d %d, front_hurt %d, fallen %d",
+		surv_team ? "ratio" : "single", pl->damage_new, pl->damage_max, pl->keep_damage_new, surv_team ? gd_front_slot( pl ) : -1,
+		surv_hp[0], surv_hp[1], surv_hp[2], gd_ctx.front_hurt, gd_ctx.fallen ) ;
 }
 
 /* a ratio run's fallen return, everyone at full vitality: those already taken out of the team come back last */
@@ -1451,18 +1466,14 @@ static void gd_revive( PLAYER_WORK *pl )
 /* the front member is at full vitality */
 static void gd_heal_front( PLAYER_WORK *pl )
 {
-	int i, s ;
+	int s ;
 
 	if( !surv_team ){
 		pl->keep_damage_new = pl->damage_max ;
 		return ;
 	}
-	for( i = 0 ; i < 3 ; i ++ ){
-		s = pl->team_order[i] ;
-		if( s < 0 || s > 2 || surv_fallen( pl, s ) ) continue ;
-		surv_hp[s] = 1000 ;
-		return ;
-	}
+	s = gd_front_slot( pl ) ;
+	if( s >= 0 ) surv_hp[s] = 1000 ;
 }
 
 /* a card taken: the engine counts it; what it does to the team is done here */
