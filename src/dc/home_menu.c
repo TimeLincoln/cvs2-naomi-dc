@@ -9,6 +9,10 @@
 #include "shinobi.h"
 
 extern void *memset( void *s, int c, unsigned long n ) ;
+#ifdef HOST_PORT
+#include "font.h"
+extern char *strcpy( char *s1, const char *s2 ) ;
+#endif
 extern int CS_SoftResetCheck( int game ) ;
 extern void CS_PauseInit( void ) ;
 extern void nfInit( int mode ) ;
@@ -172,6 +176,19 @@ static Sint8 mode_down[9] = { 3, 4, 6, 7, 8, 2, 5, 0, 1 } ;
 static Sint8 mode_right[9] = { 1, 2, 0, 4, 6, 7, 3, 8, 5 } ;
 static Sint8 mode_left[9] = { 2, 0, 1, 6, 3, 8, 4, 5, 7 } ;
 
+#ifdef HOST_PORT
+/* Groove Survival: the Survival tile opens a menu of two (Survival, Groove Survival), then the three choices as before */
+Sint8 surv_groove ;
+Sint8 surv_step ;	/* 0 in the menu of two, 1 in the menu of three */
+#define SURV_BAR_TWO	9	/* a bar's type (id 5's, else 0) in the menu of two, and */
+#define SURV_BAR_THREE	8	/* in the menu of three: it slides out once its step is over */
+const char *const surv_kind_name[2] = { "SURVIVAL", "GROOVE SURVIVAL" } ;
+static Sint16 surv_age ;	/* the frames since the menu of two opened */
+static void menu_model_set02( void ) ;
+static void surv_two_disp( void ) ;
+extern void font_scale_set( Float s ) ;
+#endif
+
 /* the menu started, with its music */
 void cs_main_menu00( void )
 {
@@ -296,6 +313,14 @@ void cs_main_menu03( void )
 			Sys->battle_type = 0 ;
 			Sys->cnt_3 = 30 ;
 			Sys->cnt_4 = 1 ;
+#ifdef HOST_PORT
+			if( Sys->cs_mode_flag == HOME_SURVIVAL ){
+				surv_step = 0 ;
+				Sys->battle_type = surv_groove ;
+				menu_model_set02() ;
+				break ;
+			}
+#endif
 			menu_model_set01() ;
 			break ;
 		case HOME_NETWORK:
@@ -340,6 +365,9 @@ void cs_main_menu31( void )
 
 	Rnd() ;
 	dc00_mes_disp() ;
+#ifdef HOST_PORT
+	if( Sys->cs_mode_flag == HOME_SURVIVAL && surv_step == 0 ) surv_two_disp() ;
+#endif
 	if( mode_pad_enable_sub() ){
 		Sys->r_no_1 = 3 ;
 		Sys->cnt_3 = 30 ;
@@ -351,6 +379,38 @@ void cs_main_menu31( void )
 	key = Psw[0].repeat | Psw[1].repeat | Psw[0].on | Psw[1].on ;
 	if( Sys->cnt_3 == 0 ){
 		Sys->cnt_4 = 1 ;
+#ifdef HOST_PORT
+		if( Sys->cs_mode_flag == HOME_SURVIVAL ){
+			if( surv_step == 0 ){
+				/* the menu of two: up and down choose, decide opens the three choices, cancel leaves as the others do */
+				if( !joy_cancel_ck() ){
+					if( key & ( KEY_UP | KEY_DOWN ) ){
+						Sys->cnt_3 = 8 ;
+						CpSnd_cm_sd_Req( 0x90, 8 ) ;
+						Sys->battle_type = ( Sys->battle_type + 1 ) % 2 ;
+						surv_groove = Sys->battle_type ;
+						return ;
+					}
+					if( ( side = cs_menu_in_check() ) ){
+						CpSnd_cm_sd_Req( 0x92, 8 ) ;
+						surv_groove = Sys->battle_type ;
+						surv_step = 1 ;
+						Sys->battle_type = 0 ;
+						Sys->cnt_3 = 30 ;
+						menu_model_set01() ;
+					}
+					return ;
+				}
+			} else if( joy_cancel_ck() ){
+				CpSnd_cm_sd_Req( 0x93, 8 ) ;
+				surv_step = 0 ;
+				Sys->battle_type = surv_groove ;
+				Sys->cnt_3 = 30 ;
+				menu_model_set02() ;
+				return ;
+			}
+		}
+#endif
 		if( joy_cancel_ck() ){
 			Sys->r_no_1 = 3 ;
 			switch( Sys->cs_mode_flag ){
@@ -962,7 +1022,11 @@ void cs_menu_005( PLAYER_WORK *w )
 		dm09_pos_add( &w->pos, &w->spd, &w->acc ) ;
 		break ;
 	case 2:
+#ifdef HOST_PORT
+		if( Sys->cnt_1 == 0 || ( w->type == SURV_BAR_TWO && surv_step != 0 ) || ( w->type == SURV_BAR_THREE && surv_step == 0 ) ){
+#else
 		if( Sys->cnt_1 == 0 ){
+#endif
 			w->routine_0 ++ ;
 			w->acc = w->pos ;
 			w->acc.x = 150.0f ;
@@ -1180,6 +1244,9 @@ void menu_model_set01( void )
 		w->col.r = 1.0f ;
 		w->col.g = 0.168f ;
 		w->col.b = 0.0f ;
+#ifdef HOST_PORT
+		if( Sys->cs_mode_flag == HOME_SURVIVAL ) w->type = SURV_BAR_THREE ;
+#endif
 		if( ( nw = Pull_work( NULL, 3, 0 ) ) == NULL ) return ;
 		nw->jmp_addr = cs_menu_move ;
 		nw->in_screen = 0 ;
@@ -1202,3 +1269,53 @@ void menu_model_set01( void )
 		}
 	}
 }
+
+#ifdef HOST_PORT
+/* the menu of two's bars: the choices' bars of menu_model_set01, two of them, without labels (their names are text) */
+static void menu_model_set02( void )
+{
+	static VEC3 home_sub_pos2[2] = {
+		{ 150.0f, 13.0f, -74.985f }, { 150.0f, 0.0f, -74.985f },
+	} ;
+	PLAYER_WORK *w ;
+	int i ;
+
+	surv_age = 0 ;
+	for( i = 0 ; i < 2 ; i ++ ){
+		if( ( w = Pull_work( NULL, 3, 0 ) ) == NULL ) return ;
+		w->jmp_addr = cs_menu_move ;
+		w->in_screen = 0 ;
+		w->draw_type |= OBJ_POS | OBJ_FADE ;
+		w->rate_x = 7 ;
+		w->obj_no = w->rate_x ;
+		w->obj = scene_head->obj[( Sint16 )w->rate_x] ;
+		w->id = 5 ;
+		w->type = SURV_BAR_TWO ;
+		w->type0 = i ;
+		w->pos = home_sub_pos2[i] ;
+		w->rot = op_p3_tbl[1] ;
+		w->col.r = 1.0f ;
+		w->col.g = 0.168f ;
+		w->col.b = 0.0f ;
+	}
+}
+
+/* the two names, on their bars: white on the one chosen, grey on the other */
+static void surv_two_disp( void )
+{
+	Sint8 i ;
+	char buf[24] ;
+
+	if( surv_age < 40 ){	/* the bars slide in first */
+		surv_age ++ ;
+		if( surv_age < 32 ) return ;
+	}
+	for( i = 0 ; i < 2 ; i ++ ){
+		font_col_set( Sys->battle_type == i ? FONT_WHITE : FONT_GREY ) ;
+		strcpy( buf, surv_kind_name[i] ) ;
+		font_scale_set( 1.5f ) ;
+		font_print( 320.0f, 138.0f + i * 56.0f, 11.91f, buf ) ;
+		font_scale_set( 1.0f ) ;
+	}
+}
+#endif
