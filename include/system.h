@@ -271,6 +271,9 @@ extern Uint8 surv_lost ;	/* the fallen, by the slot each began the run in */
 extern Sint8 surv_orig[3] ;	/* the slot each member of the team now began the run in */	/* the ratio team's members lost, a bit for each (by its place in team_pl_type) */
 extern Sint16 surv_hp[3] ;	/* and what is left of each one's vitality, in thousandths */
 void surv_team_start( void ) ;
+#ifdef HOST_PORT
+extern Sint8 surv_groove ;	/* Groove Survival (dc/home_menu.c): 1 when the mode menu's first survival choice was Groove Survival, 0 for Survival; kept until the next choice */
+#endif
 #endif
 
 /* Sys->game_status: what the machine is doing */

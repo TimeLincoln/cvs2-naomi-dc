@@ -8,15 +8,19 @@ extern unsigned long strlen( const char *s ) ;
 extern void font_col_set( Uint32 col ) ;
 
 void dc00_mes_disp( void ) ;
+#ifdef HOST_PORT
+extern const char *const surv_kind_name[2] ;	/* home_menu.c's */
+extern Sint8 surv_step ;
+#endif
 
 /* the ratio endless choice's help: the Japanese, and in the English patch's language (the patch has no line for it); kept here,
    not in home_menu's literals, which the patch's text is matched to */
 static char *surv_team_help[2] = {
 	"\x83\x8c\x83\x56\x83\x49\x83\x60\x81\x5b\x83\x80\x82\xc5\x81\x41\x96\xb3\x8c\xc0\x82\xc9\x90\xed\x82\xa2\x91\xb1\x82\xaf\x82\xdc\x82\xb7\x81\x42",
-	"\x93\x7c\x82\xb3\x82\xea\x82\xbd\x92\x87\x8a\xd4\x82\xcd\x81\x41\x96\xdf\x82\xc1\x82\xc4\x82\xab\x82\xdc\x82\xb9\x82\xf1\x81\x42",
+	"\x81\x40",	/* one line: the second is a full-width space */
 } ;
 #ifdef HOST_PORT
-static char *surv_team_help_en[2] = { "Fight endless ratio teams.", "Fallen members are lost." } ;
+static char *surv_team_help_en[2] = { "Fight endless ratio teams.", "" } ;
 #endif
 
 /* the help, each line centred */
@@ -64,6 +68,18 @@ void dc00_mes_disp( void )
 			break ;
 		}
 	} else mes = home_help[Sys->cs_mode_flag] ;
+#ifdef HOST_PORT
+	if( Sys->cs_mode_flag == HOME_SURVIVAL && Sys->cnt_1 != 0 && Sys->cnt_4 != 0 ){
+		/* Groove Survival's menus: the type in capitals on the first line, then one line of help */
+		static char *two_help[1] = { "Pick a card between fights." } ;
+		strcpy( buf, surv_kind_name[surv_step == 0 ? Sys->battle_type : surv_groove] ) ;
+		font_print( 320 - ( int )strlen( buf ) / 2 * 10, 378.0f, 11.91f, buf ) ;
+		if( surv_step == 0 ) strcpy( buf, Sys->battle_type ? two_help[0] : home_help[1][1] ) ;
+		else strcpy( buf, mes[0] ) ;
+		font_print( 320 - ( int )strlen( buf ) / 2 * 10, 406.0f, 11.91f, buf ) ;
+		return ;
+	}
+#endif
 	strcpy( buf, mes[0] ) ;
 	font_print( 320 - ( int )strlen( buf ) / 2 * 10, 378.0f, 11.91f, buf ) ;
 	strcpy( buf, mes[1] ) ;

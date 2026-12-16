@@ -9,6 +9,13 @@
 #include "shinobi.h"
 
 extern void *memset( void *s, int c, unsigned long n ) ;
+#ifdef HOST_PORT
+#include "font.h"
+extern void *host_temp_alloc( unsigned long size ) ;
+extern void host_temp_free( void *p ) ;
+extern void host_log( const char *fmt, ... ) ;
+extern char *strcpy( char *s1, const char *s2 ) ;
+#endif
 extern int CS_SoftResetCheck( int game ) ;
 extern void CS_PauseInit( void ) ;
 extern void nfInit( int mode ) ;
@@ -172,9 +179,28 @@ static Sint8 mode_down[9] = { 3, 4, 6, 7, 8, 2, 5, 0, 1 } ;
 static Sint8 mode_right[9] = { 1, 2, 0, 4, 6, 7, 3, 8, 5 } ;
 static Sint8 mode_left[9] = { 2, 0, 1, 6, 3, 8, 4, 5, 7 } ;
 
+#ifdef HOST_PORT
+/* Groove Survival: the Survival tile opens a menu of two (Survival, Groove Survival), then the three choices as before */
+Sint8 surv_groove ;
+Sint8 surv_step ;	/* 0 in the menu of two, 1 in the menu of three */
+#define SURV_BAR_TWO	9	/* a bar's type (id 5's, else 0) in the menu of two, and */
+#define SURV_BAR_THREE	8	/* in the menu of three: it slides out once its step is over */
+const char *const surv_kind_name[2] = { "SURVIVAL", "SURVIVAL EX" } ;
+static Sint16 surv_age ;	/* the frames since the menu of two opened */
+static void menu_model_set02( void ) ;
+static void surv_two_disp( void ) ;
+static void ex_label_load( void ) ;
+extern void groove_run_begin( void ) ;
+extern void groove_run_end( void ) ;
+extern void font_scale_set( Float s ) ;
+#endif
+
 /* the menu started, with its music */
 void cs_main_menu00( void )
 {
+#ifdef HOST_PORT
+	groove_run_end() ;	/* a run of cards ends at the menu, so no card reaches another mode */
+#endif
 	Sys->r_no_1 = 1 ;
 	Sys->cnt_7 = 1 ;
 }
@@ -296,6 +322,15 @@ void cs_main_menu03( void )
 			Sys->battle_type = 0 ;
 			Sys->cnt_3 = 30 ;
 			Sys->cnt_4 = 1 ;
+#ifdef HOST_PORT
+			if( Sys->cs_mode_flag == HOME_SURVIVAL ){
+				surv_step = 0 ;
+				Sys->battle_type = surv_groove ;
+				ex_label_load() ;
+				menu_model_set02() ;
+				break ;
+			}
+#endif
 			menu_model_set01() ;
 			break ;
 		case HOME_NETWORK:
@@ -340,6 +375,9 @@ void cs_main_menu31( void )
 
 	Rnd() ;
 	dc00_mes_disp() ;
+#ifdef HOST_PORT
+	if( Sys->cs_mode_flag == HOME_SURVIVAL && surv_step == 0 ) surv_two_disp() ;
+#endif
 	if( mode_pad_enable_sub() ){
 		Sys->r_no_1 = 3 ;
 		Sys->cnt_3 = 30 ;
@@ -351,6 +389,38 @@ void cs_main_menu31( void )
 	key = Psw[0].repeat | Psw[1].repeat | Psw[0].on | Psw[1].on ;
 	if( Sys->cnt_3 == 0 ){
 		Sys->cnt_4 = 1 ;
+#ifdef HOST_PORT
+		if( Sys->cs_mode_flag == HOME_SURVIVAL ){
+			if( surv_step == 0 ){
+				/* the menu of two: up and down choose, decide opens the three choices, cancel leaves as the others do */
+				if( !joy_cancel_ck() ){
+					if( key & ( KEY_UP | KEY_DOWN ) ){
+						Sys->cnt_3 = 8 ;
+						CpSnd_cm_sd_Req( 0x90, 8 ) ;
+						Sys->battle_type = ( Sys->battle_type + 1 ) % 2 ;
+						surv_groove = Sys->battle_type ;
+						return ;
+					}
+					if( ( side = cs_menu_in_check() ) ){
+						CpSnd_cm_sd_Req( 0x92, 8 ) ;
+						surv_groove = Sys->battle_type ;
+						surv_step = 1 ;
+						Sys->battle_type = 0 ;
+						Sys->cnt_3 = 30 ;
+						menu_model_set01() ;
+					}
+					return ;
+				}
+			} else if( joy_cancel_ck() ){
+				CpSnd_cm_sd_Req( 0x93, 8 ) ;
+				surv_step = 0 ;
+				Sys->battle_type = surv_groove ;
+				Sys->cnt_3 = 30 ;
+				menu_model_set02() ;
+				return ;
+			}
+		}
+#endif
 		if( joy_cancel_ck() ){
 			Sys->r_no_1 = 3 ;
 			switch( Sys->cs_mode_flag ){
@@ -416,6 +486,12 @@ void cs_main_menu31( void )
 					Sys->r_no_1 = 6 ;
 					Sys->cnt_0 = 60 ;
 					Sys->cs_player_flag = side ;
+#ifdef HOST_PORT
+					if( Sys->cs_mode_flag == HOME_SURVIVAL ){	/* Survival EX: a run of cards begins; the plain survival has none */
+						if( surv_groove ) groove_run_begin() ;
+						else groove_run_end() ;
+					}
+#endif
 				}
 			}
 		}
@@ -962,7 +1038,11 @@ void cs_menu_005( PLAYER_WORK *w )
 		dm09_pos_add( &w->pos, &w->spd, &w->acc ) ;
 		break ;
 	case 2:
+#ifdef HOST_PORT
+		if( Sys->cnt_1 == 0 || ( w->type == SURV_BAR_TWO && surv_step != 0 ) || ( w->type == SURV_BAR_THREE && surv_step == 0 ) ){
+#else
 		if( Sys->cnt_1 == 0 ){
+#endif
 			w->routine_0 ++ ;
 			w->acc = w->pos ;
 			w->acc.x = 150.0f ;
@@ -1180,6 +1260,9 @@ void menu_model_set01( void )
 		w->col.r = 1.0f ;
 		w->col.g = 0.168f ;
 		w->col.b = 0.0f ;
+#ifdef HOST_PORT
+		if( Sys->cs_mode_flag == HOME_SURVIVAL ) w->type = SURV_BAR_THREE ;
+#endif
 		if( ( nw = Pull_work( NULL, 3, 0 ) ) == NULL ) return ;
 		nw->jmp_addr = cs_menu_move ;
 		nw->in_screen = 0 ;
@@ -1202,3 +1285,119 @@ void menu_model_set01( void )
 		}
 	}
 }
+
+#ifdef HOST_PORT
+/* The Groove Edit scene's labels texture (its EXIT, EX1, EX2), read into a temporary buffer and kept in spare
+   texture slots from EX_SLOT, for the EX after SURVIVAL: a cut-out of its baked EX */
+#define EX_SLOT	3000
+extern int nl_tex_offset ;
+static void ex_label_load( void )
+{
+	const Sint16 *file = &scene_file_tbl[SCENE_GROOVE_EDIT * 2] ;
+	Uint32 size0 = stream_tbl[file[0]].size, size1 = stream_tbl[file[1]].size ;
+	Uint8 *comp = ( Uint8 * )host_temp_alloc( size1 + 4096 ), *buf = ( Uint8 * )host_temp_alloc( 0x500000 + size0 + 4096 ) ;
+	SCENE_HEAD *head ;
+	int i, was = nl_tex_offset ;
+
+	if( comp != NULL && buf != NULL ){
+		file_load( file[1], comp, 1 ) ;
+		lz_unpack16( ( Sint16 * )comp, ( Uint16 * )buf ) ;
+		file_load( file[0], buf + 0x500000, 1 ) ;
+		obj_file_reloc( buf + 0x500000, buf ) ;
+		head = ( SCENE_HEAD * )( buf + 0x500000 ) ;
+		nlSetCommonTextureOffset( EX_SLOT ) ;
+		for( i = 0 ; head->thd[i].width ; i ++ ){
+			host_log( "EXLOAD tex %d: %d x %d type %d", i, head->thd[i].width, head->thd[i].height, head->thd[i].type ) ;
+			nlSpriteLoadTextureOnce( head->thd, NULL, i ) ;
+		}
+		nlSetCommonTextureOffset( was ) ;
+	}
+	host_temp_free( comp ) ;
+	host_temp_free( buf ) ;
+}
+
+/* the menu of two's bars: the choices' bars of menu_model_set01, two of them, without labels (their names are text) */
+static void menu_model_set02( void )
+{
+	static VEC3 home_sub_pos2[2] = {
+		{ 150.0f, 8.0f, -74.985f }, { 150.0f, -8.0f, -74.985f },	/* survival's original two: equally far above and below the diamond's centre */
+	} ;
+	PLAYER_WORK *w ;
+	int i ;
+
+	surv_age = 0 ;
+	for( i = 0 ; i < 2 ; i ++ ){
+		if( ( w = Pull_work( NULL, 3, 0 ) ) == NULL ) return ;
+		w->jmp_addr = cs_menu_move ;
+		w->in_screen = 0 ;
+		w->draw_type |= OBJ_POS | OBJ_FADE ;
+		w->rate_x = 7 ;
+		w->obj_no = w->rate_x ;
+		w->obj = scene_head->obj[( Sint16 )w->rate_x] ;
+		w->id = 5 ;
+		w->type = SURV_BAR_TWO ;
+		w->type0 = i ;
+		w->pos = home_sub_pos2[i] ;
+		w->rot = op_p3_tbl[1] ;
+		w->col.r = 1.0f ;
+		w->col.g = 0.168f ;
+		w->col.b = 0.0f ;
+	}
+}
+
+/* the two names, on their bars: the baked word SURVIVAL (a rectangle of the menu's labels texture, which the models draw
+   from this slot), with EX after the second; bright on the one chosen, dim on the other */
+#define SURV_LABEL_SLOT	2192	/* the menu scene's first texture (scene offset 2192): the tile and option labels, 256 x 256 */
+static void surv_two_disp( void )
+{
+	NLsprarg spr ;
+	Sint8 i ;
+
+	if( surv_age < 40 ){	/* the bars slide in first */
+		surv_age ++ ;
+		if( surv_age < 32 ) return ;
+	}
+	memset( &spr, 0, sizeof spr ) ;
+	for( i = 0 ; i < 2 ; i ++ ){
+		/* the word's rectangle in the texture, in pixels: x 104 to 196, y 202 to 220 (its letters 15 high, white rows 203 to 217) */
+		spr.sprno = SURV_LABEL_SLOT ;
+		spr.u0 = 104.0f / 256.0f ;
+		spr.u1 = 196.0f / 256.0f ;
+		spr.v0 = 202.0f / 256.0f ;
+		spr.v1 = 220.0f / 256.0f ;
+		spr.zm_x = 1.3f * ( 196.0f - 104.0f ) / 256.0f ;
+		spr.zm_y = 1.3f * ( 220.0f - 202.0f ) / 256.0f ;
+		/* centred between the diamond's edge (x 240) and the screen's (640), x 440: the word is 119.6 wide, with the EX 161.9;
+		   and on the bar's middle (the bars are 31 high from y 162 and 230): the letters' middle is 11 below the sprite's top */
+		spr.x = i == 0 ? 380.2f : 359.0f ;
+		spr.y = 166.0f + i * 68.0f ;
+		spr.z = 11.91f ;
+		spr.trnsl = 1.0f ;
+		spr.listType = -1 ;
+		spr.attr = NLSPR_DISP_LT | NLSPR_BILINEAR | ( Sys->battle_type == i ? 0 : 0x20000 ) ;
+		spr.base_color = Sys->battle_type == i ? 0 : ( Sint32 )0xff808080 ;
+		spr.offset_color = 0 ;
+		nlSprPut( &spr ) ;
+		if( i == 1 ){	/* the baked EX of the Groove Edit scene's EXIT (texture x 94 on, y 89 to 121; its white rows 92 to 116: 25 high),
+				   scaled to the word's 15: 15 / 25 of the word's 1.3. The I of EXIT leans into the X, so it is cut in strips
+				   of 4 rows, each ending at its row's I-free edge: a diagonal cut */
+			static const Sint16 ex_edge[8] = { 140, 140, 140, 139, 139, 137, 136, 136 } ;	/* the strips' right edges, from y 89 */
+			const float k = 1.3f * 15.0f / 25.0f ;
+			Sint8 g ;
+
+			spr.sprno = EX_SLOT ;
+			spr.u0 = 94.0f / 256.0f ;
+			spr.x = 359.0f + 126.0f ;
+			for( g = 0 ; g < 8 ; g ++ ){
+				spr.u1 = ex_edge[g] / 256.0f ;
+				spr.v0 = ( 89.0f + g * 4.0f ) / 256.0f ;
+				spr.v1 = ( 93.0f + g * 4.0f ) / 256.0f ;
+				spr.zm_x = k * ( ex_edge[g] - 94.0f ) / 256.0f ;
+				spr.zm_y = k * 4.0f / 256.0f ;
+				spr.y = 166.0f + i * 68.0f + 1.3f - 3.0f * k + g * 4.0f * k ;
+				nlSprPut( &spr ) ;
+			}
+		}
+	}
+}
+#endif

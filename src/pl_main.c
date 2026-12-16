@@ -2,6 +2,9 @@
    fighter's start, its move by routine, its guard, and the commands' works cleared. */
 #include "player.h"
 #include "pl2d_def.h"
+#ifdef HOST_PORT
+#include "groove_run.h"	/* Groove Endless's cards (port/sys/groove_run.c): each hook below is inert until a run starts */
+#endif
 
 extern void *memset( void *s, int c, unsigned long n ) ;
 
@@ -282,6 +285,10 @@ void gc_init( PLAYER_WORK *w )
 	w->guard_max = 48 ;
 	if( w->blocking_flag == 1 ) w->guard_max = w->guard_max * 80 / 100 ;
 	if( w->just_defence_ok == 1 ) w->guard_max = w->guard_max * 90 / 100 ;
+#ifdef HOST_PORT
+	if( w->pl_enemy_flag == 0 ) w->guard_max = gr_guard( w->guard_max ) ;	/* Groove Endless's guard cards */
+	if( w->pl_enemy_flag == 0 ) gr_note_guard( w->team_no >= 0 && w->team_no < 3 ? w->team_order[w->team_no] : -1, w->guard_max ) ;
+#endif
 	w->guard_point = w->guard_max ;
 	w->guard_rec_timer = 0 ;
 }

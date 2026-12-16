@@ -5,6 +5,12 @@
 #include "player.h"
 #include "pl05_def.h"
 #include "pl08_def.h"
+#ifdef HOST_PORT
+#include "groove_run.h"	/* Groove Endless's cards (port/sys/groove_run.c): each hook below is inert until a run starts */
+#endif
+#ifdef HOST_PORT
+static void groove_gauge_fill( PLAYER_WORK *w ) ;
+#endif
 
 extern const Sint8 sp_gauge_tbl[16], sp_gauge_tbl2[16] ;	/* the charge's frames for each level, and the same once weak */
 extern const Uint8 pl_delta_tbl[] ;	/* 1 for each character that jumps off the walls */
@@ -765,6 +771,9 @@ void pl_type_set( PLAYER_WORK *w )
 		break ;
 	}
 	w->power_up_flag = 0 ;
+#ifdef HOST_PORT
+	if( w->pl_enemy_flag == 0 && gr_gauge_fill_now() ) groove_gauge_fill( w ) ;	/* Groove Endless: a round that starts with a full gauge */
+#endif
 #ifdef TARGET_DC
 	if( Sys->super_type[w->pl_id] == 1 ){
 		switch( w->gauge_type ){
@@ -877,6 +886,10 @@ void pl_type_set( PLAYER_WORK *w )
 		w->damage_max = w->damage_max * 140 / 100 ;
 		break ;
 	}
+#ifdef HOST_PORT
+	if( w->pl_enemy_flag == 0 ) w->damage_max = gr_vitality( w->damage_max ) ;	/* Groove Endless's vitality cards: the bar shows the same size */
+	if( w->pl_enemy_flag == 0 ) gr_note_vit( w->team_no >= 0 && w->team_no < 3 ? w->team_order[w->team_no] : -1, w->damage_max ) ;	/* the draft's offer reads the size from here: the fight clears the fighter */
+#endif
 	w->pinch_vital = w->damage_max * 30 / 100 ;
 	if( Sys->game_status == PLAY_DEMO ) w->damage_new = w->pinch_vital ;
 	w->pl_touroku_flag = 0 ;
@@ -1898,3 +1911,36 @@ void oricom_jatck_ck( PLAYER_WORK *w )
 		pl_jatck_set( w ) ;
 	}
 }
+
+#ifdef HOST_PORT
+/* a full gauge, by the groove: the same top-ups as the cheats' (s_play.c's cheat_apply) */
+static void groove_gauge_fill( PLAYER_WORK *w )
+{
+	switch( w->gauge_type ){
+	case 0 :
+		super_calc( w, 168 ) ;
+		break ;
+	case 1 :
+		super_calc( w, 144 ) ;
+		break ;
+	case 2 :
+		super_calc( w, 192 ) ;
+		break ;
+	case 3 :
+		if( w->sp_gauge != 100 ){
+			super_calc( w, 100 ) ;
+			sp_gauge_up( w ) ;
+		}
+		break ;
+	case 4 :
+		if( !w->power_up_flag ) super_calc( w, 216 ) ;
+		break ;
+	case 5 :
+		if( w->sp_gauge != 72 ){
+			super_calc( w, 72 ) ;
+			sp_gauge_up( w ) ;
+		}
+		break ;
+	}
+}
+#endif
