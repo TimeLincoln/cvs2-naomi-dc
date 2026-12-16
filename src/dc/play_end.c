@@ -24,6 +24,10 @@ static void dc15_model_set( void ) ;
 static void dc15_model_set2( void ) ;
 static void dc15_mv( PLAYER_WORK *w ) ;
 
+#ifdef HOST_PORT
+extern int vs_set_to, vs_set_wins[2], vs_set_winner ;	/* home_menu.c */
+#endif
+
 /* after a versus match: each side's wins and their rate, and continue, save the replay, or exit */
 void VersusResult( void )
 {
@@ -82,6 +86,15 @@ void VersusResult( void )
 	case 4 :
 		switch( end_cursor ){
 		case 0 :
+#ifdef HOST_PORT
+			if( vs_set_winner ){	/* the set is won: back to the mode menu */
+				sdStreamStopN() ;
+				Sys->game_status = PLAY_TEST ;
+				Sys->r_no_0 = 3 ;
+				Sys->r_no_1 = Sys->r_no_2 = Sys->r_no_3 = Sys->r_no_4 = Sys->r_no_5 = Sys->r_no_6 = Sys->r_no_7 = 0 ;
+				return ;
+			}
+#endif
 			ToSelect() ;
 			break ;
 		case 1 :
@@ -116,6 +129,15 @@ void VersusResult( void )
 		dc15_model_set() ;
 		break ;
 	}
+#ifdef HOST_PORT
+	if( vs_set_to ){
+		char line[40] ;
+
+		if( vs_set_winner ) sprintf( line, "PLAYER %d WINS THE SET  %d - %d", vs_set_winner, vs_set_wins[0], vs_set_wins[1] ) ;
+		else sprintf( line, "FIRST TO %d   %d - %d", vs_set_to, vs_set_wins[0], vs_set_wins[1] ) ;
+		GTrPrint( vs_set_winner ? 88 : 208, 160, 16, "%s", line ) ;
+	}
+#endif
 	GTrPrint( 126, 192, 16, "TOTAL WIN" ) ;
 	GTrPrint( 380, 192, 16, "TOTAL WIN" ) ;
 	games = Sys->battle_cnt ;

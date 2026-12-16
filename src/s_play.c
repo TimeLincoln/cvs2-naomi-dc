@@ -63,6 +63,9 @@ extern void suv_stage_set( PLAYER_WORK *pl ) ;	/* survival's next fighter */
 extern void SurvivalClearDemo( void ) ;	/* survival's end */
 extern void VersusResult( void ) ;	/* play_end.c: the versus mode's results, after a match */
 extern void ReplayResult( void ) ;	/* and a replay's end */
+#ifdef HOST_PORT
+extern void vs_set_count( int side ) ;	/* home_menu.c: VERSUS's sets */
+#endif
 extern Uint8 rp_from_end ;	/* the replay mode's list came from a replay's end, and goes back to it */
 #endif
 #ifdef CVS2_REV2
@@ -1157,6 +1160,9 @@ static void body_exit( void )
 			Sys->battle_cnt ++ ;
 			if( Sys->battle_cnt > 99 ) Sys->battle_cnt = 99 ;
 			if( Sys->stage_clr_flag != 3 ) Sys->win_player = Sys->stage_clr_flag & 1 ? 0 : 1 ;
+#ifdef HOST_PORT
+			vs_set_count( Sys->stage_clr_flag != 3 ? Sys->win_player : -1 ) ;
+#endif
 			replay_net_end() ;
 			return ;
 		case HOME_NETWORK :

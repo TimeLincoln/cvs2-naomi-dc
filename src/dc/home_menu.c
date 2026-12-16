@@ -2,6 +2,7 @@
    network's choice, each mode started, and the sides' decide and cancel buttons; and its works: the
    frame, the grid, the covers and the cursor, the pieces that follow the cursor and the picture of the
    mode it is on, and a mode's choices slid in and out beside it as they open. */
+#include "../../ports/port/include/cvs_fonts.h"
 #include "dc.h"
 #include "scr.h"
 #include "player.h"
@@ -201,9 +202,38 @@ extern void groove_run_end( void ) ;
 extern void font_scale_set( Float s ) ;
 #endif
 
+#ifdef HOST_PORT
+/* VERSUS's sets: before the kinds of team, single match or set, then the set's length, each on the tile's bars */
+extern void host_font_load( void ) ;
+extern Float host_menu_font_text( Float x, Float y, Float z, const char *str, Float height, Uint32 argb ) ;
+extern void host_style_load( int style ) ;
+extern float host_style_text( int style, float x, float y, float z, const char *str, float height, unsigned argb ) ;
+#define VS_BAR		20	/* a VERSUS bar's type: this and its step */
+#define VS_TEAMS	2	/* the step of the kinds of team */
+static Sint8 vs_step ;
+static Sint8 vs_is_set ;	/* the choices last made, kept through the run */
+static Sint8 vs_length ;
+static const Sint8 vs_first_to[3] = { 3, 5, 10 } ;
+int vs_set_to ;			/* the wins the running set needs, 0 for single matches */
+int vs_set_wins[2] ;
+int vs_set_winner ;		/* a side + 1 once the set is won */
+static void vs_bars_set( int n ) ;
+static void vs_bars_disp( void ) ;
+
+/* a VERSUS match is over: side won it (-1: a draw) */
+void vs_set_count( int side )
+{
+	if( !vs_set_to || vs_set_winner || side < 0 || side > 1 ) return ;
+	if( ++ vs_set_wins[side] >= vs_set_to ) vs_set_winner = side + 1 ;
+}
+#endif
+
 /* the menu started, with its music */
 void cs_main_menu00( void )
 {
+#ifdef HOST_PORT
+	vs_set_to = vs_set_winner = vs_set_wins[0] = vs_set_wins[1] = 0 ;
+#endif
 #ifdef HOST_PORT
 	groove_run_end() ;	/* a run of cards ends at the menu, so no card reaches another mode */
 #endif
@@ -329,6 +359,13 @@ void cs_main_menu03( void )
 			Sys->cnt_3 = 30 ;
 			Sys->cnt_4 = 1 ;
 #ifdef HOST_PORT
+			if( Sys->cs_mode_flag == HOME_VERSUS ){
+				vs_step = 0 ;
+				Sys->battle_type = vs_is_set ;
+				host_style_load( CVS_FONT_TITLE ) ;
+				vs_bars_set( 2 ) ;
+				break ;
+			}
 			if( EX_MODE( Sys->cs_mode_flag ) ){
 				surv_step = 0 ;
 				Sys->battle_type = EX_CHOSEN ;
@@ -384,6 +421,7 @@ void cs_main_menu31( void )
 	dc00_mes_disp() ;
 #ifdef HOST_PORT
 	if( EX_MODE( Sys->cs_mode_flag ) && surv_step == 0 ) surv_two_disp() ;
+	if( Sys->cs_mode_flag == HOME_VERSUS && vs_step < VS_TEAMS ) vs_bars_disp() ;
 #endif
 	if( mode_pad_enable_sub() ){
 		Sys->r_no_1 = 3 ;
@@ -397,6 +435,51 @@ void cs_main_menu31( void )
 	if( Sys->cnt_3 == 0 ){
 		Sys->cnt_4 = 1 ;
 #ifdef HOST_PORT
+		if( Sys->cs_mode_flag == HOME_VERSUS && vs_step < VS_TEAMS ){
+			int n = vs_step ? 3 : 2 ;
+
+			if( !joy_cancel_ck() ){
+				if( key & ( KEY_UP | KEY_DOWN ) ){
+					Sys->cnt_3 = 8 ;
+					CpSnd_cm_sd_Req( 0x90, 8 ) ;
+					Sys->battle_type = ( Sys->battle_type + ( key & KEY_UP ? n - 1 : 1 ) ) % n ;
+					return ;
+				}
+				if( ( side = cs_menu_in_check() ) ){
+					CpSnd_cm_sd_Req( 0x92, 8 ) ;
+					Sys->cnt_3 = 30 ;
+					if( vs_step == 0 ){
+						vs_is_set = Sys->battle_type ;
+						if( vs_is_set ){
+							vs_step = 1 ;
+							Sys->battle_type = vs_length ;
+							vs_bars_set( 3 ) ;
+							return ;
+						}
+					} else vs_length = Sys->battle_type ;
+					vs_step = VS_TEAMS ;
+					Sys->battle_type = 0 ;
+					menu_model_set01() ;
+				}
+				return ;
+			}
+			if( vs_step == 1 ){
+				CpSnd_cm_sd_Req( 0x93, 8 ) ;
+				vs_step = 0 ;
+				Sys->battle_type = vs_is_set ;
+				Sys->cnt_3 = 30 ;
+				vs_bars_set( 2 ) ;
+				return ;
+			}
+			/* the first step: cancel leaves as the others do */
+		} else if( Sys->cs_mode_flag == HOME_VERSUS && joy_cancel_ck() ){
+			CpSnd_cm_sd_Req( 0x93, 8 ) ;
+			vs_step = vs_is_set ? 1 : 0 ;
+			Sys->battle_type = vs_is_set ? vs_length : vs_is_set ;
+			Sys->cnt_3 = 30 ;
+			vs_bars_set( vs_step ? 3 : 2 ) ;
+			return ;
+		}
 		if( EX_MODE( Sys->cs_mode_flag ) ){
 			if( surv_step == 0 ){
 				/* the menu of two: up and down choose, decide opens the three choices, cancel leaves as the others do */
@@ -575,6 +658,10 @@ void cs_main_menu05( void )
 			Sys->event_flag = 1 ;
 			Sys->continue_on = 0 ;
 			sdStreamStopN() ;
+#ifdef HOST_PORT
+			vs_set_to = vs_is_set ? vs_first_to[vs_length] : 0 ;
+			vs_set_winner = vs_set_wins[0] = vs_set_wins[1] = 0 ;
+#endif
 			GameEntrance( 3 ) ;
 			break ;
 		case HOME_TRAINING:
@@ -1046,7 +1133,8 @@ void cs_menu_005( PLAYER_WORK *w )
 		break ;
 	case 2:
 #ifdef HOST_PORT
-		if( Sys->cnt_1 == 0 || ( w->type == SURV_BAR_TWO && surv_step != 0 ) || ( w->type == SURV_BAR_THREE && surv_step == 0 ) ){
+		if( Sys->cnt_1 == 0 || ( w->type == SURV_BAR_TWO && surv_step != 0 ) || ( w->type == SURV_BAR_THREE && surv_step == 0 )
+		 || ( w->type >= VS_BAR && w->type - VS_BAR != vs_step ) ){
 #else
 		if( Sys->cnt_1 == 0 ){
 #endif
@@ -1269,6 +1357,7 @@ void menu_model_set01( void )
 		w->col.b = 0.0f ;
 #ifdef HOST_PORT
 		if( EX_MODE( Sys->cs_mode_flag ) ) w->type = SURV_BAR_THREE ;
+		if( Sys->cs_mode_flag == HOME_VERSUS ) w->type = VS_BAR + VS_TEAMS ;
 #endif
 		if( ( nw = Pull_work( NULL, 3, 0 ) ) == NULL ) return ;
 		nw->jmp_addr = cs_menu_move ;
@@ -1435,6 +1524,56 @@ static void surv_two_disp( void )
 				nlSprPut( &spr ) ;
 			}
 		}
+	}
+}
+
+/* VERSUS's bars for a step: two or three, without the models' labels */
+static const float vs_bar_y[2][3] = { { 8.0f, -8.0f, 0.0f }, { 13.0f, 0.0f, -13.0f } } ;
+
+static void vs_bars_set( int count )
+{
+	PLAYER_WORK *w ;
+	int i ;
+
+	surv_age = 0 ;
+	for( i = 0 ; i < count ; i ++ ){
+		if( ( w = Pull_work( NULL, 3, 0 ) ) == NULL ) return ;
+		w->jmp_addr = cs_menu_move ;
+		w->in_screen = 0 ;
+		w->draw_type |= OBJ_POS | OBJ_FADE ;
+		w->rate_x = 7 ;
+		w->obj_no = w->rate_x ;
+		w->obj = scene_head->obj[( Sint16 )w->rate_x] ;
+		w->id = 5 ;
+		w->type = VS_BAR + vs_step ;
+		w->type0 = i ;
+		w->pos.x = 150.0f ;
+		w->pos.y = vs_bar_y[count == 3][i] ;
+		w->pos.z = -74.985f ;
+		w->rot = op_p3_tbl[1] ;
+		w->col.r = 1.0f ;
+		w->col.g = 0.168f ;
+		w->col.b = 0.0f ;
+	}
+}
+
+/* their names in the tiles' lettering */
+static void vs_bars_disp( void )
+{
+	static const char *const name[2][3] = { { "SINGLE MATCH", "SET MATCH", "" }, { "FIRST TO 3", "FIRST TO 5", "FIRST TO 10" } } ;
+	int n = vs_step ? 3 : 2, i ;
+
+	if( surv_age < 40 ){	/* the bars slide in first */
+		surv_age ++ ;
+		if( surv_age < 32 ) return ;
+	}
+	for( i = 0 ; i < n ; i ++ ){
+		const char *str = name[vs_step][i] ;
+		Float width = host_style_text( CVS_FONT_TITLE, 0.0f, 0.0f, 0.0f, str, 18.0f, 0 ) ;
+		/* each bar's middle: the screen is 4.25 pixels a unit, its middle row 211 */
+		Float y = 211.0f - vs_bar_y[n == 3][i] * 4.25f - 9.0f ;
+
+		host_style_text( CVS_FONT_TITLE, 440.0f - width * 0.5f, y, 11.91f, str, 18.0f, Sys->battle_type == i ? 0xffffffff : 0xff909090 ) ;
 	}
 }
 #endif
