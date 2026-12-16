@@ -1549,6 +1549,8 @@ static void gd_disp( void )
 	sprintf( buf, "FIGHTS WON %d", pl->surv_win_cnt ) ;
 	gd_text( 320.0f, 76.0f, 3.0f, buf, 1.0f ) ;
 	for( i = 0, x = 42.0f ; i < GR_OFFER_SIZE ; i ++, x += 190.0f ) gd_card_disp( i, x ) ;
+	/* a translucent black bar behind the lines below, for their reading on the fire */
+	gd_box( 40.0f, 368.0f, 600.0f, 434.0f, 3.2f, 0xb0000000 ) ;
 	/* the score as the game shows it: the thousands, a point, then three digits (854.633) */
 	sprintf( buf, "GP %s%d.%03d", pl->gp_point < 0 ? "-" : "", ( int )( ( pl->gp_point < 0 ? -pl->gp_point : pl->gp_point ) / 1000 ),
 		( int )( ( pl->gp_point < 0 ? -pl->gp_point : pl->gp_point ) % 1000 ) ) ;
