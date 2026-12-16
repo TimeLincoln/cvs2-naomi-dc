@@ -1641,8 +1641,7 @@ int groove_draft_main( void )
 			screen_fade_set( 0, 24, SCREEN_WIPE_OUT_A ) ;
 		} else if( shot_ok_ck() ){
 			if( gr_effective( &gd_offer.card[gd_cur], &gd_ctx ) ){
-				gd_take( &gd_offer.card[gd_cur] ) ;
-				gd_picked = gd_cur ;
+				gd_picked = gd_cur ;	/* taken once faded out: its effect would redraw the cards' values on the way */
 				gd_state = 3 ;
 				screen_fade_set( 0, 24, SCREEN_WIPE_OUT_A ) ;
 			} else menu_se_ng( 0 ) ;
@@ -1670,6 +1669,7 @@ int groove_draft_main( void )
 		break ;
 	case 3 :
 		if( screen_fade_ck() ) break ;
+		if( gd_picked >= 0 ) gd_take( &gd_offer.card[gd_picked] ) ;
 		gd_state = 0 ;
 		gd_pending = 0 ;
 		return 0 ;
