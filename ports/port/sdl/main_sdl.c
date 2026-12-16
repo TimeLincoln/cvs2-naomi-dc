@@ -343,6 +343,7 @@ static void sync_snap(void);
 #endif
 static double pace_slow;    /* netplay: each frame this much longer (or shorter), to keep in step with the other side */
 static int pace_skip;       /* a frame run outside the schedule: no wait, not shown */
+static unsigned early_count;   /* the frames shown early, for the log */
 static int early_run;       /* EARLY FRAME: the wait was cut short by an input; the next frame is shown at once */
 static int early_ok(void);
 static int early_input(void);
@@ -428,6 +429,7 @@ static int pace(void) {
            one slot ahead of the schedule, so that the game's speed stays the rate's */
         if (early && next_at - now <= step && early_input()) {
             early_run = 1;
+            early_count++;
             break;
         }
 #ifdef CVS2_NETPLAY
@@ -2570,6 +2572,9 @@ int main(int argc, char** argv) {
 #endif
     diag_at(DIAG_EXIT);
     host_log("exit: asked for, after %u frames shown", presented);
+    if (early_count > 0) {
+        host_log("pacing: EARLY FRAME showed %u frames early", early_count);
+    }
     frames_report();
     diag_stop();
     state_test_report();
