@@ -337,13 +337,14 @@ void netmenu_draw(uint32_t* frame, int w, int h, int lh, int foot) {
     int i, d;
     dst = frame, dst_w = w, dst_h = h, line_h = lh;
     look_box(dst, w, h, LEFT - 10, line_mid(2), w - 10, line_mid(lines[ROW_JOIN] + 2), LOOK_NETPLAY, "PLAY");
-    look_box(dst, w, h, LEFT - 10, line_mid(8), w - 10, line_mid(lines[ROW_DELAY] + 1), LOOK_NETPLAY, "OPTIONS");
+    look_box(dst, w, h, LEFT - 10, line_mid(8), w - 10, line_mid(lines[ROW_DELAY] + 1), LOOK_SCREEN, "OPTIONS");
     for (i = 0; i < ROWS; i++) {
         if (i == row && !menu_news_chosen()) {
+            uint32_t accent = i >= ROW_MODE ? LOOK_SCREEN : LOOK_NETPLAY;      /* its box's */
             look_fill(dst, w, h, LEFT - 6, TOP + lines[i] * line_h - 2, w - 14,
-                      TOP + (lines[i] + (i == ROW_JOIN ? 2 : 1)) * line_h - 3, LOOK_NETPLAY & 0xFFFFFFu, 96);
+                      TOP + (lines[i] + (i == ROW_JOIN ? 2 : 1)) * line_h - 3, accent & 0xFFFFFFu, 96);
             look_fill(dst, w, h, LEFT - 6, TOP + lines[i] * line_h - 2, LEFT - 4,
-                      TOP + (lines[i] + (i == ROW_JOIN ? 2 : 1)) * line_h - 3, LOOK_NETPLAY & 0xFFFFFFu, 255);
+                      TOP + (lines[i] + (i == ROW_JOIN ? 2 : 1)) * line_h - 3, accent & 0xFFFFFFu, 255);
         }
         text_at(1, lines[i], names[i], i == row && !menu_news_chosen() ? LOOK_VALUE : LOOK_LABEL);
     }

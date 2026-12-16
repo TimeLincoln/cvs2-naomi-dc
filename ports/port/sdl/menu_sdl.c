@@ -75,8 +75,8 @@ enum {
 #ifdef CVS2_US
     ROW_DISC,
 #endif
-    ROW_CHEAT_FIRST,
-    ROW_TEST = ROW_CHEAT_FIRST + CHEATS, ROW_RESTART, ROW_UPDATE, ROW_DONE, ROW_EXIT, ROWS
+    ROW_TEST, ROW_RESTART, ROW_CHEAT_FIRST,
+    ROW_UPDATE = ROW_CHEAT_FIRST + CHEATS, ROW_DONE, ROW_EXIT, ROWS
 };
 static const struct {
     const char* name;
@@ -134,6 +134,11 @@ static int arcade(void) {
     return strstr(game_title(), "Arcade") != NULL;
 }
 
+/* the rows with a value to turn, between its arrows: the rest are done, not set */
+static int has_value(int a) {
+    return a != ROW_TEST && a != ROW_RESTART && a != ROW_DONE && a != ROW_EXIT;
+}
+
 /* each tab's rows: from its first to the next tab's first */
 static int page_first(int p) {
     return p == PAGE_CONTROLS ? ROW_PLAYER : p == PAGE_DISPLAY ? ROW_RENDERER : ROW_SOUND;
@@ -177,7 +182,7 @@ static const char* group(int a) {
            : a == ROW_FREEPLAY     ? "GAME"
            : a == ROW_CHEAT_FIRST  ? "CHEATS (OFF IN NETPLAY)"
            : a == ROW_UPDATE       ? "UPDATES"
-           : a == ROW_TEST || a == ROW_DONE ? ""
+           : a == ROW_DONE         ? ""
                                    : NULL;
 }
 
@@ -189,10 +194,10 @@ static int row_line(int a) {
         return a == ROW_PLAYER ? 2 : 4;
     }
     if (a < ACTIONS) {
-        return 6 + a;
+        return 7 + a;
     }
     if (a == ROW_DEFAULTS) {
-        return 7 + ACTIONS;
+        return 8 + ACTIONS;
     }
     for (i = a >= ROW_SOUND ? ROW_SOUND : ROW_RENDERER; i <= a && i < ROWS; i++) {
         line += group(i) == NULL ? 0 : group(i)[0] != 0 ? 2 : 1;
@@ -617,7 +622,7 @@ static const char* setting(int a, char* buf, size_t size) {
         snprintf(buf, size, "%s", host_framedata ? "ON" : "OFF");
     } else if (a == ROW_INPUTS) {
         snprintf(buf, size, "%s", host_inputs ? "ON" : "OFF");
-    } else if (a >= ROW_CHEAT_FIRST && a < ROW_TEST) {
+    } else if (a >= ROW_CHEAT_FIRST && a < ROW_UPDATE) {
         snprintf(buf, size, "%s", host_cheats & cheats[a - ROW_CHEAT_FIRST].bit ? "ON" : "OFF");
     } else if (a == ROW_UPDATE) {
         snprintf(buf, size, "%s", update_remind() ? "ON" : "OFF");
@@ -723,7 +728,7 @@ static const char* shown(const BINDING* b, char* buf, size_t size) {
 }
 
 static const char* row_name(int a) {
-    if (a >= ROW_CHEAT_FIRST && a < ROW_TEST) {
+    if (a >= ROW_CHEAT_FIRST && a < ROW_UPDATE) {
         return cheats[a - ROW_CHEAT_FIRST].name;
     }
     switch (a) {
@@ -1124,7 +1129,7 @@ static void draw_settings(int n) {
         } else if (row_off(a)) {     /* free play and the region; the rate in netplay */
             draw_text(VALUE, last, a == ROW_RATE || (a == ROW_EARLY && netting()) ? "NETPLAY'S"
                                    : a == ROW_EARLY ? "OFF WITH VSYNC" : "ARCADE ONLY", LOOK_OFF);
-        } else if (a < ROW_TEST || a == ROW_UPDATE) {
+        } else if (has_value(a)) {
             int col = draw_value(last, setting(a, one, sizeof one), a == row && !news_on);
             if (row_new(a)) {
                 draw_text(col + 1, last, "(NEW)", LOOK_PICK);
@@ -1166,10 +1171,11 @@ static void draw_controls(int n) {
     draw_text(0, 2, "<", LOOK_ARROW);
     draw_text(2, 2, line, LOOK_VALUE);
     draw_text(11, 2, ">", LOOK_ARROW);
+    look_box(dst, dst_w, dst_h, BOX_LEFT, line_mid(3), box_right(), line_mid(5), LOOK_TIMING, "CONTROLLER");
     if (row == ROW_PAD && !news_on) {
-        row_bar(4, LOOK_CONTROLS);
+        row_bar(4, LOOK_TIMING);
     }
-    draw_text(0, 4, "CONTROLLER", row == ROW_PAD && !news_on ? LOOK_VALUE : LOOK_LABEL);
+    draw_text(1, 4, "PAD", row == ROW_PAD && !news_on ? LOOK_VALUE : LOOK_LABEL);
     draw_text(VALUE, 4, "<", LOOK_ARROW);
     snprintf(line, sizeof line, "%.34s", pad != NULL ? SDL_GetGamepadName(pad) : "NO CONTROLLER");
     draw_text(VALUE + 2, 4, line, row == ROW_PAD && !news_on ? LOOK_PICK : LOOK_VALUE);
@@ -1216,7 +1222,7 @@ void menu_draw(uint32_t* frame, int w, int h) {
     /* the last line, the help's second: the same on every tab. A tab with more rows than fit scrolls */
     n = row_line(ROWS) > row_line(ROW_SOUND - 1) ? row_line(ROWS) + 3 : row_line(ROW_SOUND - 1) + 3;
     fit = (h - TOP - 7 * SCALE) / CH;
-    fit = fit > ACTIONS + 10 ? fit : ACTIONS + 10;      /* CONTROLS doesn't scroll: the lines close up instead */
+    fit = fit > ACTIONS + 11 ? fit : ACTIONS + 11;      /* CONTROLS doesn't scroll: the lines close up instead */
     n = n < fit ? n : fit;
     line_h = (h - TOP - 7 * SCALE) / n < CH ? (h - TOP - 7 * SCALE) / n : CH;
     look_back(frame, w, h);     /* so the menu reads over anything */
@@ -1417,7 +1423,7 @@ static void act(int up, int down, int left, int right, int enter, int reset, int
         change_unlock();
     } else if ((left || right || enter) && row >= ROW_SCALER && row <= ROW_INPUTS) {
         change_video(row, left ? -1 : 1);
-    } else if ((left || right || enter) && row >= ROW_CHEAT_FIRST && row < ROW_TEST) {
+    } else if ((left || right || enter) && row >= ROW_CHEAT_FIRST && row < ROW_UPDATE) {
         change_cheat(cheats[row - ROW_CHEAT_FIRST].bit, cheats[row - ROW_CHEAT_FIRST].key);
     } else if (enter && row == ROW_TEST) {
         close_menu();
@@ -1510,7 +1516,7 @@ static int row_at(int line) {
 /* a row with a value between arrows; the column past its ">" */
 static int value_end(int a) {
     char one[60];
-    if (page == PAGE_CONTROLS || !(a < ROW_TEST || a == ROW_UPDATE)) {
+    if (page == PAGE_CONTROLS || !has_value(a)) {
         return -1;
     }
     return VALUE + 3 + (int)strlen(setting(a, one, sizeof one)) + 1;
