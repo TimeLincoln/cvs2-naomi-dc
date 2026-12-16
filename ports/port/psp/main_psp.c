@@ -26,6 +26,7 @@
 #include "psp_front.h"
 #include "psp_me.h"
 #include "frame_log.h"
+#include "aica.h"
 #include "snd.h"
 #include "../sdl/hunt.h"
 
@@ -1165,7 +1166,7 @@ static void divzero_check(void) {
     host_log("division by 0: %d %d %u %u%s", q, r, uq, ur, q != 0 || r != 0 || uq != 0 || ur != 0 ? ", not 0 as on the SH-4" : "");
 }
 
-/* ---- the options: the CPU clock, the screen and the volume; SELECT+TRIANGLE stops the game, START (or SELECT)
+/* ---- the options, in tabs (SETTINGS, GAME, CHEATS, OVERLAYS); SELECT+START stops the game, START (or SELECT)
    goes back to it ---- */
 
 /* CVS2_OPTIONS=frame:keys (tests): the options opened at that frame, given the keys (up down left right start, comma
@@ -1177,7 +1178,8 @@ static uint32_t pad_buttons(void) {
         const char* name;
         uint32_t key;
     } names[] = { { "up", PSP_CTRL_UP }, { "down", PSP_CTRL_DOWN }, { "left", PSP_CTRL_LEFT },
-                  { "right", PSP_CTRL_RIGHT }, { "start", PSP_CTRL_START } };
+                  { "right", PSP_CTRL_RIGHT }, { "start", PSP_CTRL_START }, { "l", PSP_CTRL_LTRIGGER },
+                  { "r", PSP_CTRL_RTRIGGER }, { "cross", PSP_CTRL_CROSS } };
     static unsigned v;
     SceCtrlData pad;
     size_t i, k;
@@ -1198,14 +1200,112 @@ static uint32_t pad_buttons(void) {
     return pad.Buttons;
 }
 
+/* the options' rows, in tabs as the PC's F1 menu has them (menu_sdl.c): the same names, and the same keys in cvs2.cfg */
+enum {
+    ROW_CLOCK, ROW_SCREEN, ROW_VOLUME, ROW_LIMIT,
+    ROW_UNLOCK, ROW_LANGUAGE,
+    ROW_CHEAT_FIRST, ROW_CHEAT_LAST = ROW_CHEAT_FIRST + 4,
+    ROW_HITBOXES, ROW_FRAMEDATA, ROW_INPUTS, ROWS
+};
+static const struct {
+    const char* name;
+    int first, end;
+} tabs[] = { { "SETTINGS", ROW_CLOCK, ROW_UNLOCK }, { "GAME", ROW_UNLOCK, ROW_CHEAT_FIRST },
+             { "CHEATS", ROW_CHEAT_FIRST, ROW_HITBOXES }, { "OVERLAYS", ROW_HITBOXES, ROWS } };
+enum { TABS = sizeof tabs / sizeof tabs[0] };
+static const struct {
+    const char* name;
+    int bit;
+    const char* key;
+} opt_cheats[5] = {
+    { "VITALITY P1", HOST_CHEAT_VITAL_P1, "cheat_vitality_p1" },
+    { "VITALITY P2", HOST_CHEAT_VITAL_P2, "cheat_vitality_p2" },
+    { "GAUGE P1", HOST_CHEAT_GAUGE_P1, "cheat_gauge_p1" },
+    { "GAUGE P2", HOST_CHEAT_GAUGE_P2, "cheat_gauge_p2" },
+    { "TIME", HOST_CHEAT_TIME, "cheat_time" },
+};
+
+static int english_chosen(void) {
+    const char* l = config_get("language");
+    return l != NULL && strcmp(l, "en") == 0;
+}
+
+static const char* row_name(int r) {
+    static const char* const names[] = { "CPU CLOCK", "SCREEN", "VOLUME", "SOUND LIMITER", "UNLOCK ALL", "DC LANGUAGE*" };
+    static const char* const overlays[] = { "HITBOXES", "FRAME DATA", "INPUTS" };
+    return r < ROW_CHEAT_FIRST ? names[r] : r <= ROW_CHEAT_LAST ? opt_cheats[r - ROW_CHEAT_FIRST].name
+                                                                : overlays[r - ROW_HITBOXES];
+}
+
+/* the row's value; ci is the clock chosen, screen 0 for 4:3 */
+static void row_value(int r, int ci, int screen, char* buf, size_t size) {
+    static const char* const screens[2] = { "4:3", "stretched" };
+    if (r == ROW_CLOCK) {
+        snprintf(buf, size, "< %d MHz >", clock_steps[ci]);
+    } else if (r == ROW_SCREEN) {
+        snprintf(buf, size, "< %s >", screens[screen]);
+    } else if (r == ROW_VOLUME) {
+        snprintf(buf, size, "< %d >%s", snd_volume(), snd_volume() == 0 ? " (OFF)" : "");
+    } else if (r == ROW_LIMIT) {
+        snprintf(buf, size, "%s", aica_limit() ? "ON" : "OFF");
+    } else if (r == ROW_UNLOCK) {
+        snprintf(buf, size, "%s", host_unlock ? "ON" : "OFF");
+    } else if (r == ROW_LANGUAGE) {
+        snprintf(buf, size, "%s", !host_english_found ? "N/A: NO ENGLISH PATCH" : english_chosen() ? "ENGLISH" : "JAPANESE");
+    } else if (r <= ROW_CHEAT_LAST) {
+        snprintf(buf, size, "%s", host_cheats & opt_cheats[r - ROW_CHEAT_FIRST].bit ? "ON" : "OFF");
+    } else {
+        int on = r == ROW_HITBOXES ? host_hitboxes : r == ROW_FRAMEDATA ? host_framedata : host_inputs;
+        snprintf(buf, size, "%s", on ? "ON" : "OFF");
+    }
+}
+
+/* step -1 or 1 (a toggle takes either) */
+static void row_change(int r, int step, int* ci, int* screen) {
+    if (r == ROW_CLOCK) {
+        int k = *ci + step;
+        if (k >= 0 && k < (int)(sizeof clock_steps / sizeof *clock_steps)) {
+            *ci = k;        /* kept for the next start: the clock isn't changed while the ME is ours */
+        }
+    } else if (r == ROW_SCREEN) {
+        *screen = !*screen;
+        stretch = *screen;
+    } else if (r == ROW_VOLUME) {
+        snd_set_volume(snd_volume() / 5 * 5 + step * 5);    /* 0 to 100, 5 a step */
+    } else if (r == ROW_LIMIT) {
+        aica_set_limit(!aica_limit());
+        config_set("sound_limit", aica_limit() ? "on" : "off");
+    } else if (r == ROW_UNLOCK) {
+        host_unlock = !host_unlock;
+        config_set("unlock", host_unlock ? "all" : "off");
+    } else if (r == ROW_LANGUAGE) {
+        if (host_english_found) {
+            config_set("language", english_chosen() ? "ja" : "en");     /* from the next start */
+        }
+    } else if (r <= ROW_CHEAT_LAST) {
+        int bit = opt_cheats[r - ROW_CHEAT_FIRST].bit;
+        host_cheats ^= bit;
+        config_set(opt_cheats[r - ROW_CHEAT_FIRST].key, host_cheats & bit ? "on" : "off");
+    } else if (r == ROW_HITBOXES) {
+        host_hitboxes = !host_hitboxes;
+        config_set("hitboxes", host_hitboxes ? "on" : "off");
+    } else if (r == ROW_FRAMEDATA) {
+        host_framedata = !host_framedata;
+        config_set("framedata", host_framedata ? "on" : "off");
+    } else {
+        host_inputs = !host_inputs;
+        config_set("inputs", host_inputs ? "on" : "off");
+    }
+}
+
 /* the clock set at once, the screen from the next frame; each kept in cvs2.cfg */
 static void options(void) {
-    enum { ROWS = 3, LINES = 11, W = 368, H = 8 + 12 * LINES + 4, X = (480 - W) / 2, Y = (272 - H) / 2 };
+    enum { LINES = 12, W = 368, H = 8 + 12 * LINES + 4, X = (480 - W) / 2, Y = (272 - H) / 2 };
     char line[LINES][48];
     const char* lines[LINES];
     static const char* const screens[2] = { "4:3", "stretched" };
     int screen = stretch, screen_was = screen;
-    int row = 0, ci = 0, i, shown = 0, n = 0, volume_was = snd_volume();
+    int row = 0, tab = 0, ci = 0, i, shown = 0, n = 0, volume_was = snd_volume();
     uint32_t last = pad_buttons(), held, down;
     double cpu, bus;
     host_log("options: opened at frame %u", presented);
@@ -1238,19 +1338,36 @@ static void options(void) {
     }
     while (!quit_req) {
         if (!shown || ++n % 30 == 0) {      /* again now and then: a frame the GE was still drawing can cover it */
-            snprintf(line[0], sizeof line[0], "Options");
+            char bar[48] = "", value[30];
+            int r, k = 0;
+            for (i = 0; i < TABS; i++) {
+                k += snprintf(bar + k, sizeof bar - (size_t)k, i == tab ? "[%s] " : " %s  ", tabs[i].name);
+            }
+            snprintf(line[0], sizeof line[0], "%s", bar);
             snprintf(line[1], sizeof line[1], " ");
-            snprintf(line[2], sizeof line[2], "%c CPU clock    < %d MHz >", row == 0 ? '>' : ' ', clock_steps[ci]);
-            snprintf(line[3], sizeof line[3], "%c Screen       < %s >", row == 1 ? '>' : ' ', screens[screen]);
-            snprintf(line[4], sizeof line[4], "%c Volume       < %d >", row == 2 ? '>' : ' ', snd_volume());
-            snprintf(line[5], sizeof line[5], " ");
-            snprintf(line[6], sizeof line[6], "  now: CPU %.0f MHz, bus %.0f MHz", cpu, bus);
-            snprintf(line[7], sizeof line[7], "  222: the PSP's own, the longest battery");
-            snprintf(line[8], sizeof line[8], "  333: the smoothest, the most battery");
-            snprintf(line[9], sizeof line[9], "%s",
-                     clock_steps[ci] != clock_now ? "  the clock applies when you restart" : " ");
-            snprintf(line[10], sizeof line[10], "UP DOWN LEFT RIGHT, START: back to the game");
-            psp_video_panel(X, Y, W, H, lines, LINES, 2 + row);
+            for (i = 2; i < 8; i++) {
+                snprintf(line[i], sizeof line[i], " ");
+            }
+            for (r = tabs[tab].first; r < tabs[tab].end; r++) {
+                row_value(r, ci, screen, value, sizeof value);
+                snprintf(line[2 + r - tabs[tab].first], sizeof line[0], "%c %-14s %s", r == row ? '>' : ' ',
+                         row_name(r), value);
+            }
+            for (i = 8; i < LINES - 1; i++) {
+                snprintf(line[i], sizeof line[i], " ");
+            }
+            if (tab == 0) {
+                snprintf(line[8], sizeof line[8], "  now: CPU %.0f MHz, bus %.0f MHz", cpu, bus);
+                snprintf(line[9], sizeof line[9], "  222: the PSP's own, the longest battery");
+                snprintf(line[10], sizeof line[10], "%s",
+                         clock_steps[ci] != clock_now ? "  the clock applies when you restart" : "  333: the smoothest");
+            } else if (tab == 1) {
+                snprintf(line[9], sizeof line[9], "  * TAKES EFFECT AT THE NEXT START");
+            } else if (tab == 3) {
+                snprintf(line[9], sizeof line[9], "  READ THE GAME ONLY; THEY COST SPEED");
+            }
+            snprintf(line[LINES - 1], sizeof line[0], "L R: TAB   UP DOWN LEFT RIGHT   START: BACK");
+            psp_video_panel(X, Y, W, H, lines, LINES, 2 + row - tabs[tab].first);
             shown = 1;
         }
         sceDisplayWaitVblankStart();
@@ -1262,23 +1379,18 @@ static void options(void) {
         if (down & (PSP_CTRL_START | PSP_CTRL_SELECT)) {
             break;
         }
-        if (down & (PSP_CTRL_UP | PSP_CTRL_DOWN)) {
-            row = (row + (down & PSP_CTRL_UP ? ROWS - 1 : 1)) % ROWS;
+        if (down & (PSP_CTRL_LTRIGGER | PSP_CTRL_RTRIGGER)) {
+            tab = (tab + (down & PSP_CTRL_LTRIGGER ? TABS - 1 : 1)) % TABS;
+            row = tabs[tab].first;
             shown = 0;
         }
-        if (down & (PSP_CTRL_LEFT | PSP_CTRL_RIGHT)) {
-            int step = down & PSP_CTRL_LEFT ? -1 : 1;
-            if (row == 0) {
-                int k = ci + step;
-                if (k >= 0 && k < (int)(sizeof clock_steps / sizeof *clock_steps)) {
-                    ci = k;     /* kept for the next start: the clock isn't changed while the ME is ours */
-                }
-            } else if (row == 2) {
-                snd_set_volume(snd_volume() / 5 * 5 + step * 5);    /* 0 to 100, 5 a step */
-            } else {
-                screen = !screen;
-                stretch = screen;
-            }
+        if (down & (PSP_CTRL_UP | PSP_CTRL_DOWN)) {
+            int count = tabs[tab].end - tabs[tab].first;
+            row = tabs[tab].first + (row - tabs[tab].first + (down & PSP_CTRL_UP ? count - 1 : 1)) % count;
+            shown = 0;
+        }
+        if (down & (PSP_CTRL_LEFT | PSP_CTRL_RIGHT | PSP_CTRL_CROSS)) {
+            row_change(row, down & PSP_CTRL_LEFT ? -1 : 1, &ci, &screen);
             shown = 0;
         }
     }
