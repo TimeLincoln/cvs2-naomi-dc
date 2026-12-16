@@ -362,6 +362,14 @@ int gr_hit_damage(int dm, int attacker_player, int defender_player, int combo_hi
     if (!run.active || dm <= 0) {
         return dm;
     }
+    {   /* the first hits of a run, with the game's combo count as the hook sees it, to settle whether the second hit reads 2 */
+        static int shown;
+        if (gr_log != NULL && shown < 30) {
+            shown++;
+            gr_log("groove run: a hit of %d, combo count %d, %s attacking", dm, combo_hit,
+                   attacker_player ? "the player" : defender_player ? "the enemy" : "nobody's side");
+        }
+    }
     if (attacker_player) {
         out = scaled(out, run.mult[GR_DAMAGE], INT_TOP);
         if (combo_hit >= 2) {
