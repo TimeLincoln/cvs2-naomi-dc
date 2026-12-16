@@ -237,9 +237,16 @@ curve     = 0        # 0-100, screen curvature
 
 `sharp` is a sharp bilinear scale, `2xsai` is 2xSaI, and `xbr` is a simplified
 xBR-style corner blend (not xBRZ). Scanlines, the mask and curvature can be
-combined with any of them. The filters always work on the game's own 640x480 frame, so the lines and stripes follow
-the game's resolution, not the window's or the renderer's. While a filter is on, the picture is the 640x480
-game frame scaled 2x, so the GPU renderer's higher resolution is not used.
+combined with any of them. The lines and stripes follow the game's own 640x480 frame, not the window's.
+
+With the `gpu` renderer on Vulkan, and with the `gl` renderer, the graphics card makes the filters. The picture is the
+size `resolution` gives, 1280x960 at least. The 2xSaI and xBR scalers need the game's own pixels, so with one of them
+the game is drawn at 640x480 first (and `aa` isn't used); with the scaler off, `sharp` or none, scanlines, the mask and
+the curve work on the picture at the full `resolution` and `aa`. F1's PICTURE skips 1x while a filter is on, and
+turning a filter on moves a 1x picture to auto. With the `gpu` renderer on Direct3D 12, and with the `soft` renderer,
+the filters are made on the CPU: the picture is the 640x480 game frame scaled 2x, and `resolution` isn't used.
+`CVS2_FILTER_CHECK=n` logs, every nth frame, how much the card's picture differs from the CPU's (1280x960 only; by
+1 level at most, from rounding).
 
 ### Hitboxes (`hitboxes`)
 

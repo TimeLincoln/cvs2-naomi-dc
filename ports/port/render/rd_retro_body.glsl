@@ -7,6 +7,7 @@
  *   u0 = (scaler: 0 off, 1 sharp, 2 2xSaI, 3 xBR; scanlines' dark line's brightness 0..1; scanline size; mask's other
  *         two colours' brightness 0..1)
  *   u1 = (target width, target height, bulge k (0 flat), flags: 1 scanlines, 2 mask)
+ *   u2 = (the frame's width, height)
  *
  * The scalers work on the game's 640 by 480 frame (src), so for them it must be that size. The filter works on a 1280 by 960 grid
  * of the frame's pixels made two by two; the target, at any size, takes each pixel
@@ -143,7 +144,7 @@ vec4 retro(vec2 fc) {
     } else if (scaler > 2.5) {
         col = xbr(sp.x, sp.y, cc.x, cc.y);
     } else {
-        col = TEX(src, uv).rgb;     /* any size of frame: the pixels as they are */
+        col = TEX(src, (floor(uv * u2.xy) + 0.5) / u2.xy).rgb;     /* any size of frame, its own pixels: not mixed by a filter */
     }
     if (mod(flags, 2.0) >= 1.0 && mod(floor(m.y / size), 2.0) > 0.5) {     /* the lines in turn: size bright, size dark */
         col *= dark;

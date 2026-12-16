@@ -15,6 +15,7 @@ spirv-val --target-env vulkan1.0 "$TMP/ps.spv"
 awk -v body="$R/rd_retro_body.glsl" '/^#include "rd_retro_body.glsl"/ { while ((getline l < body) > 0) print l; next } { print }' \
     "$R/rd_retro_gl.frag" > "$TMP/gl.frag"
 glslangValidator -S frag "$TMP/gl.frag" > /dev/null
+glslangValidator -S vert "$R/rd_retro_gl.vert" > /dev/null
 
 array() {
     echo "static const unsigned char $1[] = {"
@@ -31,6 +32,10 @@ array() {
     echo
     echo "static const char rd_retro_gl_ps[] ="
     sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/^/    "/' -e 's/$/\\n"/' "$TMP/gl.frag"
+    echo "    ;"
+    echo
+    echo "static const char rd_retro_gl_vs[] ="
+    sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/^/    "/' -e 's/$/\\n"/' "$R/rd_retro_gl.vert"
     echo "    ;"
 } > "$OUT"
 rm -rf "$TMP"

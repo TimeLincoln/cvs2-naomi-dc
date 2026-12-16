@@ -8,6 +8,8 @@
 
 #include <SDL3/SDL_gpu.h>
 
+#include "rd_retro.h"
+
 /* for SDL_CreateGPUDevice: DXBC for Direct3D 12, SPIR-V for Vulkan */
 #define RD_GPU_SHADER_FORMATS (SDL_GPU_SHADERFORMAT_DXBC | SDL_GPU_SHADERFORMAT_SPIRV)
 
@@ -40,12 +42,6 @@ bool rd_gpu_read_view(uint32_t* argb);
    drawn at the game's 640 by 480 (rd_gpu_view's resolution 1 and aa 1); scanlines, the mask and the bulge alone work on
    a frame of any size. Where the device has no shader for them (Direct3D 12:
    DXBC isn't built yet) rd_gpu_retro_ok says no */
-typedef struct {
-    int on;             /* 0: the frame as it is */
-    int scaler;         /* 2 2xSaI, 3 xBR, else the pixels as they are (post_filter.h's PF_SCALER_*) */
-    int scanlines, size, mask, curve;   /* post_filter.h's PF_SETTINGS */
-    int w, h;           /* the filtered texture's size */
-} RD_RETRO;
 bool rd_gpu_retro_ok(void);
 void rd_gpu_retro(const RD_RETRO* r);       /* from the next frame */
 bool rd_gpu_retro_shown(void);              /* the last frame came out of it */

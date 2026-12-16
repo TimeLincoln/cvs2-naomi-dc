@@ -4,6 +4,7 @@ layout(set = 2, binding = 0) uniform sampler2D src;
 layout(set = 3, binding = 0) uniform U {
     vec4 u0;
     vec4 u1;
+    vec4 u2;
 };
 layout(location = 0) out vec4 outc;
 #define TEX(s, c) texture(s, c)

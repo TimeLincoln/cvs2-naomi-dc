@@ -863,7 +863,7 @@ static int view_aa = 1, view_sprites = RD_SPRITES_SHARP, view_hud = RD_HUD_ARCAD
 /* the filters the GPU makes itself (rd_gpu_retro): scanlines, the mask and the bulge at any size of frame, the scalers
    from the game's own 640 by 480 */
 static int retro_gpu(void) {
-    return gpu != NULL && rd_gpu_retro_ok();
+    return (gpu != NULL && rd_gpu_retro_ok()) || (glr && gl_retro_ok());
 }
 
 /* the filters made on the CPU work on the game's own 640 by 480 frame, read back from the renderer: so while one is on the
@@ -920,16 +920,24 @@ static void view_size(int* w, int* h) {
 }
 
 /* the OpenGL renderer's: resolution times the game's 640 by 480, or (auto) enough for h; no aa */
-static void gl_size(int h, int* fw, int* fh) {
-    float k = drawn_res() > 0 ? drawn_res() : h <= 0 ? 1 : (float)((h + RD_HEIGHT - 1) / RD_HEIGHT);
+static void gl_size_for(float res, int h, int* fw, int* fh) {
+    float k = res > 0 ? res : h <= 0 ? 1 : (float)((h + RD_HEIGHT - 1) / RD_HEIGHT);
     k = k < 1 ? 1 : k > RD_GPU_MAX_SCALE ? RD_GPU_MAX_SCALE : k;
     *fh = 3 * (int)(RD_HEIGHT * k / 3 + 0.5f), *fw = *fh / 3 * 4;
+}
+
+static void gl_size(int h, int* fw, int* fh) {
+    gl_size_for(drawn_res(), h, fw, fh);
 }
 
 /* the picture the GPU's filters make: the size the renderer would draw at (the resolution's), 1280 by 960 at least, as the
    CPU's */
 static void retro_size(int h, int* fw, int* fh) {
-    rd_gpu_view_size(view_res, view_aa, h, fw, fh);
+    if (glr) {
+        gl_size_for(view_res, h, fw, fh);
+    } else {
+        rd_gpu_view_size(view_res, view_aa, h, fw, fh);
+    }
     *fh = *fh < PF_HEIGHT * PF_SCALE ? PF_HEIGHT * PF_SCALE : *fh;
     *fw = *fh / 3 * 4;
 }
@@ -938,12 +946,12 @@ static void retro_size(int h, int* fw, int* fh) {
 void view_drawn(int* fw, int* fh) {
     int w, h;
     view_size(&w, &h);
-    if (glr) {
-        gl_size(h, fw, fh);
-        return;
-    }
     if (pf_active(&pf_now) && retro_gpu()) {
         retro_size(h, fw, fh);
+        return;
+    }
+    if (glr) {
+        gl_size(h, fw, fh);
         return;
     }
     rd_gpu_view_size(drawn_res(), drawn_aa(), h, fw, fh);
@@ -963,7 +971,17 @@ static SDL_Texture* gl_picture(void) {
     return t;
 }
 
-static int gpu_retro_shown;     /* the last frame came out of the GPU's filters */
+static int gpu_retro_shown;     /* the last frame came out of the GPU's filters (the GPU renderer's or OpenGL's) */
+
+/* the filters asked of the GPU for a picture h tall in the window: none when they are off or it can't */
+static void retro_ask(RD_RETRO* r, int h) {
+    memset(r, 0, sizeof *r);
+    if (pf_active(&pf_now) && retro_gpu()) {
+        r->on = 1, r->scaler = pf_now.scaler, r->scanlines = pf_now.scanlines, r->size = pf_now.size;
+        r->mask = pf_now.mask, r->curve = pf_now.curve;
+        retro_size(h, &r->w, &r->h);
+    }
+}
 static int gpu_retro_modes;     /* its texture has the filters' scale mode: nearest again when they are off */
 
 /* CVS2_FILTER_CHECK=n: every nth frame, the GPU's filtered picture against the CPU's of the same frame (at 1280 by 960,
@@ -978,7 +996,11 @@ static void filter_check(void) {
     if (every <= 0 || presented % (unsigned)every != 0) {
         return;
     }
-    rd_gpu_frame_size(&w, &h);
+    if (glr) {
+        gl_retro_size(&w, &h);
+    } else {
+        rd_gpu_frame_size(&w, &h);
+    }
     if (w != PF_WIDTH * PF_SCALE || h != PF_HEIGHT * PF_SCALE) {
         host_log("filter check: the picture is %d by %d: only 1280 by 960 is compared", w, h);
         return;
@@ -986,7 +1008,15 @@ static void filter_check(void) {
     if (gpu_px == NULL) {
         gpu_px = malloc((size_t)w * h * 4), cpu_px = malloc((size_t)w * h * 4), src_px = malloc((size_t)PF_WIDTH * PF_HEIGHT * 4);
     }
-    if (gpu_px == NULL || cpu_px == NULL || src_px == NULL || !rd_gpu_read_view(gpu_px) || !rd_gpu_read(src_px)) {
+    if (gpu_px == NULL || cpu_px == NULL || src_px == NULL) {
+        return;
+    }
+    if (glr) {
+        gl_read(renderer, src_px);
+        if (!gl_retro_read(renderer, gpu_px)) {
+            return;
+        }
+    } else if (!rd_gpu_read_view(gpu_px) || !rd_gpu_read(src_px)) {
         return;
     }
     pf_apply(&pf_now, src_px, cpu_px);
@@ -1012,12 +1042,7 @@ static SDL_Texture* gpu_frame(void) {
     }
     view_size(&w, &h);
     /* the filters' picture is the size the renderer would draw at (the resolution's), 1280 by 960 at least, as the CPU's */
-    memset(&retro, 0, sizeof retro);
-    if (pf_active(&pf_now) && retro_gpu()) {
-        retro.on = 1, retro.scaler = pf_now.scaler, retro.scanlines = pf_now.scanlines, retro.size = pf_now.size;
-        retro.mask = pf_now.mask, retro.curve = pf_now.curve;
-        retro_size(h, &retro.w, &retro.h);
-    }
+    retro_ask(&retro, h);
     rd_gpu_retro(&retro);
     rd_gpu_view(drawn_res(), drawn_aa(), w, h, view_sprites);
     rd_gpu_hud(view_hud);
@@ -1389,12 +1414,25 @@ void host_present(void) {
     diag_at(DIAG_PRESENT);
     frames_mark(start);
 #ifdef CVS2_SDL3
+    gpu_retro_shown = 0;
     if (gpu) {
         t = gpu_frame();
         frame_read = 0;
         print_update();
     } else if (glr) {
         t = gl_picture();
+        if (t != screen && pf_active(&pf_now) && retro_gpu()) {
+            RD_RETRO retro;
+            SDL_Texture* made;
+            int vw, vh;
+            view_size(&vw, &vh);
+            retro_ask(&retro, vh);
+            made = gl_retro(renderer, &retro);
+            if (made != NULL) {
+                t = made;
+                gpu_retro_shown = 1;
+            }
+        }
         frame_read = 0;
         print_update();
     } else

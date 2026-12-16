@@ -2310,7 +2310,7 @@ static SDL_GPUTexture* retro_pass(SDL_GPUCommandBuffer* cmd) {
     SDL_GPUColorTargetInfo ct;
     SDL_GPUTextureSamplerBinding tb;
     SDL_GPURenderPass* rp;
-    float u[8];
+    float u[12];
     int w = retro_ask.w > 0 ? retro_ask.w : 2 * RD_WIDTH, h = retro_ask.h > 0 ? retro_ask.h : 2 * RD_HEIGHT;
     if (retro_tex == NULL || w != retro_w || h != retro_h) {
         release(&retro_tex);
@@ -2329,6 +2329,7 @@ static SDL_GPUTexture* retro_pass(SDL_GPUCommandBuffer* cmd) {
     u[4] = (float)w, u[5] = (float)h;
     u[6] = 0.28f * (float)retro_ask.curve / 100.0f;
     u[7] = (float)((retro_ask.scanlines > 0 ? 1 : 0) + (retro_ask.mask > 0 ? 2 : 0));
+    u[8] = (float)frame_w, u[9] = (float)frame_h, u[10] = u[11] = 0;
     memset(&ct, 0, sizeof ct);
     ct.texture = retro_tex;
     ct.load_op = SDL_GPU_LOADOP_DONT_CARE;
