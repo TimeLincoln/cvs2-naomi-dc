@@ -434,8 +434,8 @@ static void framedata_disp( void )
 /*			newest at the top, scrolling down as it goes.		*/
 /*			Read from the same switches the fighters read.		*/
 /*==============================================================*/
-#define INPUT_ROWS 16
-#define INPUT_PITCH 16.0f
+#define INPUT_ROWS 10		/* the glyphs are 1.5 times the size they were (21 pixel buttons): fewer rows fit */
+#define INPUT_PITCH 24.0f
 
 static Uint16 input_tbl[2][INPUT_ROWS] ;
 extern int host_icon_has( int id ) ;	/* the glyphs the host loaded (glyphs/, by id: 0 to 7 the stick from up, clockwise; 8 to 10 the punches; 11 to 13 the kicks) */
@@ -444,13 +444,21 @@ extern void host_icon_draw( int id, int cx, int cy ) ;
 /* once a game tick */
 void inputs_move( void )
 {
+	static Uint16 last[2] ;		/* each side's input the tick before */
 	int s, i ;
+	Uint16 now ;
 
 	if( Sys->slow_busy_flag ) return ;
 	for( s = 0 ; s < 2 ; s ++ ){
 		if( !player_work[s].be_flag || !player_work[s].sw_buff ) continue ;
-		for( i = INPUT_ROWS - 1 ; i > 0 ; i -- ) input_tbl[s][i] = input_tbl[s][i - 1] ;
-		input_tbl[s][0] = player_work[s].sw_buff->new ;
+		now = player_work[s].sw_buff->new ;
+		/* as the game's own display: a row only when the input changes to something pressed, so the list scrolls with
+		   the inputs, not with the frames (a held stick or button is one row; letting go adds none) */
+		if( now != last[s] && now ){
+			for( i = INPUT_ROWS - 1 ; i > 0 ; i -- ) input_tbl[s][i] = input_tbl[s][i - 1] ;
+			input_tbl[s][0] = now ;
+		}
+		last[s] = now ;
 	}
 }
 
@@ -545,7 +553,7 @@ static void inputs_disp( void )
 		for( i = 0 ; i < INPUT_ROWS ; i ++ ){
 			k = input_tbl[s][i] ;
 			cy = 150.0f + i * INPUT_PITCH ;
-			cx = s ? 640.0f - 112.0f : 18.0f ;
+			cx = s ? 640.0f - 160.0f : 18.0f ;
 			x = ( k & KEY_RIGHT ) ? 1 : ( k & KEY_LEFT ) ? -1 : 0 ;
 			y = ( k & KEY_DOWN ) ? 1 : ( k & KEY_UP ) ? -1 : 0 ;
 			if( x || y ){
@@ -553,14 +561,14 @@ static void inputs_disp( void )
 				if( host_icon_has( steps ) ) host_icon_draw( steps, (int)cx, (int)cy ) ;
 				else inputs_arrow( cx, cy, steps, 6.5f ) ;
 			}
-			bx = cx + 20.0f ;
+			bx = cx + 30.0f ;
 			for( b = 0 ; b < 3 ; b ++ ) if( k & pk[b] ){
 				if( host_icon_has( 8 + b ) ) host_icon_draw( 8 + b, (int)bx, (int)cy ) ; else inputs_button( bx, cy, 0, b ) ;
-				bx += 15.0f ;
+				bx += 22.0f ;
 			}
 			for( b = 0 ; b < 3 ; b ++ ) if( k & kk[b] ){
 				if( host_icon_has( 11 + b ) ) host_icon_draw( 11 + b, (int)bx, (int)cy ) ; else inputs_button( bx, cy, 1, b ) ;
-				bx += 17.0f ;
+				bx += 25.0f ;
 			}
 		}
 	}

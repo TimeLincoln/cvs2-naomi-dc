@@ -817,10 +817,10 @@ static void glyphs_load(void) {
     static const char* const pad[6] = { "1", "2", "3", "5", "6", "7" };
     int i;
     for (i = 0; i < 8; i++) {
-        glyph_load(i, stick[i], 18);
+        glyph_load(i, stick[i], 24);
     }
     for (i = 0; i < 6; i++) {
-        glyph_load(8 + i, pad[i], 14);
+        glyph_load(8 + i, pad[i], 21);
     }
 }
 #else
