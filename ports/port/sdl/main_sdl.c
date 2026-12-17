@@ -1221,44 +1221,41 @@ static void shot_window(const SDL_FRect* r) {
 #endif
 
 #ifdef CVS2_SDL3
-/* the borders round a picture smaller than the window: CvS2's ground and bands, player 1's red diamond in the left bar
-   and player 2's blue in the right, yellow and orange ones (front_art.c, as the handhelds' pillars), at the window's
+/* the borders round a picture smaller than the window: the mode menu's yellow diamonds, edge to edge, at the window's
    own pixels; black with pillars = off in cvs2.cfg */
 static SDL_Texture* border_tex;
 static uint32_t* border_px;
 static int border_w, border_h;
 static SDL_Rect border_pic;     /* the picture's place they were drawn round */
 
-static void border_plot(void* to, int x, int y, uint32_t rgb, int alpha) {
-    uint32_t* p;
-    (void)to;
-    if (x < 0 || y < 0 || x >= border_w || y >= border_h) {
-        return;
+/* a diamond's pixel: the yellow, its thin light edge and the black between two; (x, y) from a diamond's centre, p its
+   radius to the next one's */
+static uint32_t diamond_pixel(double x, double y, double p) {
+    double a = (x + y) / (2 * p), b = (x - y) / (2 * p), d, in;
+    a = fabs(a - floor(a + 0.5)), b = fabs(b - floor(b + 0.5));
+    d = 2 * p * (a > b ? a : b);        /* |x| + |y| from the nearest diamond's centre */
+    in = p * 0.86 - d;                  /* inside the yellow */
+    if (in <= 0) {
+        return 0x140C02;
     }
-    p = &border_px[(size_t)y * border_w + x];
-    if (alpha < 255) {
-        uint32_t out = 0;
-        int k;
-        for (k = 0; k < 24; k += 8) {
-            int a = (int)(*p >> k & 255), b = (int)(rgb >> k & 255);
-            out |= (uint32_t)(a + (b - a) * alpha / 255) << k;
-        }
-        rgb = out;
-    }
-    *p = 0xFF000000u | rgb;
+    return in < p * 0.035 ? 0xFFF3C0 : in < p * 0.075 ? 0x3A2600 : d < p * 0.45 ? 0xFFCC10 : 0xF8BE08;
 }
 
-/* a bar's three diamonds, laid out as on the PSP's 59 by 272 bar and scaled to this one, x0 to x0 + bw */
-static void border_diamonds(int x0, int bw, int h, int right) {
-    static const struct {
-        int x, y, r;
-    } at[2][3] = { { { 30, 186, 26 }, { 22, 52, 12 }, { 44, 104, 8 } }, { { 29, 86, 26 }, { 37, 220, 12 }, { 15, 168, 8 } } };
-    static const uint32_t colour[2][3] = { { FRONT_RED, FRONT_YELLOW, FRONT_ORANGE }, { FRONT_BLUE, FRONT_ORANGE, FRONT_YELLOW } };
-    double s = (double)bw / 59 < (double)h / 272 ? (double)bw / 59 : (double)h / 272;
-    int i;
-    for (i = 0; i < 3; i++) {
-        front_diamond(border_plot, NULL, x0 + bw / 2 + (int)((at[right][i].x - 29.5) * s), at[right][i].y * h / 272,
-                      (int)(at[right][i].r * s), colour[right][i]);
+/* a rectangle of the diamonds, laid out from the window's middle so that the two sides match */
+static void border_fill(int x0, int y0, int bw, int bh) {
+    double p = border_h / 9.0;
+    int x, y, k;
+    for (y = y0 < 0 ? 0 : y0; y < y0 + bh && y < border_h; y++) {
+        for (x = x0 < 0 ? 0 : x0; x < x0 + bw && x < border_w; x++) {
+            uint32_t sum[3] = { 0, 0, 0 };
+            for (k = 0; k < 4; k++) {       /* four samples a pixel, for the edges */
+                uint32_t c = diamond_pixel(fabs(x + 0.25 + 0.5 * (k & 1) - border_w / 2.0),
+                                           y + 0.25 + 0.5 * (k >> 1) - border_h / 2.0, p);
+                sum[0] += c >> 16 & 255, sum[1] += c >> 8 & 255, sum[2] += c & 255;
+            }
+            border_px[(size_t)y * border_w + x] =
+                0xFF000000u | (sum[0] + 2) / 4 << 16 | (sum[1] + 2) / 4 << 8 | (sum[2] + 2) / 4;
+        }
     }
 }
 
@@ -1278,14 +1275,10 @@ static void draw_borders(const SDL_FRect* r) {
         }
         border_px = px, border_w = w, border_h = h, border_pic = pic;
         memset(px, 0, (size_t)w * h * 4);
-        front_ground(border_plot, NULL, 0, 0, pic.x, h);
-        front_ground(border_plot, NULL, right, 0, w - right, h);
-        front_ground(border_plot, NULL, pic.x, 0, pic.w, pic.y);
-        front_ground(border_plot, NULL, pic.x, below, pic.w, h - below);
-        if (pic.x >= 24) {
-            border_diamonds(0, pic.x, h, 0);
-            border_diamonds(right, w - right, h, 1);
-        }
+        border_fill(0, 0, pic.x, h);
+        border_fill(right, 0, w - right, h);
+        border_fill(pic.x, 0, pic.w, pic.y);
+        border_fill(pic.x, below, pic.w, h - below);
         if (border_tex != NULL && (border_tex->w != w || border_tex->h != h)) {
             SDL_DestroyTexture(border_tex);
             border_tex = NULL;
