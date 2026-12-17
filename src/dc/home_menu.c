@@ -373,7 +373,7 @@ void cs_main_menu03( void )
 			if( Sys->cs_mode_flag == HOME_VERSUS ){
 				vs_step = 0 ;
 				Sys->battle_type = vs_is_ex ;
-				host_style_load( CVS_FONT_TITLE ) ;
+				host_font_load() ;
 				vs_bars_set( 2 ) ;
 				break ;
 			}
@@ -1505,11 +1505,10 @@ static void surv_two_name( PLAYER_WORK *w )
 		spr.base_color = lit ? 0 : ( Sint32 )0xff808080 ;
 		spr.offset_color = 0 ;
 		if( Sys->cs_mode_flag == HOME_ARCADE ){	/* no such word is baked: the ranking's letters, centred as SURVIVAL is */
-			Float w = host_font_width( "ARCADE", 21.0f ) ;
-			Float x = dx + 440.0f - ( i == 0 ? w : w + 6.4f + 35.9f ) / 2.0f ;
+			const char *str = i == 0 ? "ARCADE" : "ARCADE EX" ;
 
-			ex_x = x + w + 6.4f ;
-			host_font_text( x, 166.5f + i * 68.0f, 11.91f, "ARCADE", 21.0f, lit ? 0 : 0xff808080 ) ;
+			host_font_text( dx + 440.0f - host_font_width( str, 21.0f ) / 2.0f, 166.5f + i * 68.0f, 11.91f, str, 21.0f,
+				lit ? 0 : 0xff808080 ) ;
 		} else {
 		/* the word's rectangle in the texture, in pixels: x 104 to 196, y 202 to 220 (its letters 15 high, white rows 203 to 217) */
 		spr.sprno = SURV_LABEL_SLOT ;
@@ -1525,26 +1524,8 @@ static void surv_two_name( PLAYER_WORK *w )
 		spr.y = 166.0f + i * 68.0f ;
 		nlSprPut( &spr ) ;
 		}
-		if( i == 1 ){	/* the baked EX of the Groove Edit scene's EXIT (texture x 94 on, y 89 to 121; its white rows 92 to 116: 25 high),
-				   scaled to the word's 15: 15 / 25 of the word's 1.3. The I of EXIT leans into the X, so it is cut in strips
-				   of 4 rows, each ending at its row's I-free edge: a diagonal cut */
-			static const Sint16 ex_edge[8] = { 140, 140, 140, 139, 139, 137, 136, 136 } ;	/* the strips' right edges, from y 89 */
-			const float k = 1.3f * 15.0f / 25.0f ;
-			Sint8 g ;
-
-			spr.sprno = EX_SLOT ;
-			spr.u0 = 94.0f / 256.0f ;
-			spr.x = ex_x ;
-			spr.z = 11.91f ;
-			for( g = 0 ; g < 8 ; g ++ ){
-				spr.u1 = ex_edge[g] / 256.0f ;
-				spr.v0 = ( 89.0f + g * 4.0f ) / 256.0f ;
-				spr.v1 = ( 93.0f + g * 4.0f ) / 256.0f ;
-				spr.zm_x = k * ( ex_edge[g] - 94.0f ) / 256.0f ;
-				spr.zm_y = k * 4.0f / 256.0f ;
-				spr.y = 166.0f + i * 68.0f + 1.3f - 3.0f * k + g * 4.0f * k ;
-				nlSprPut( &spr ) ;
-			}
+		if( i == 1 && Sys->cs_mode_flag != HOME_ARCADE ){	/* EX in the ranking's letters, as high as the baked word */
+			host_font_text( ex_x, 167.5f + i * 68.0f, 11.91f, "EX", 21.0f, lit ? 0 : 0xff808080 ) ;
 		}
 	}
 }
@@ -1584,10 +1565,10 @@ static void vs_bar_name( PLAYER_WORK *w )
 	static const char *const name[3][3] = { { "VS MODE", "VS MODE EX", "" }, { "SINGLE MATCH", "SET MATCH", "" },
 		{ "FIRST TO 3", "FIRST TO 5", "FIRST TO 10" } } ;
 	const char *str = name[w->type - VS_BAR][w->type0] ;
-	Float width = host_style_text( CVS_FONT_TITLE, 0.0f, 0.0f, 0.0f, str, 18.0f, 0 ) ;
 	/* the bar's middle: the screen is BAR_PX pixels a unit, its middle row 211 */
-	Float y = 211.0f - w->pos.y * BAR_PX - 9.0f ;
+	Float y = 211.0f - w->pos.y * BAR_PX - 10.5f ;
 
-	host_style_text( CVS_FONT_TITLE, 440.0f + w->pos.x * BAR_PX - width * 0.5f, y, 11.91f, str, 18.0f, w->col.r > 0.75f ? 0xffffffff : 0xff909090 ) ;
+	host_font_text( 440.0f + w->pos.x * BAR_PX - host_font_width( str, 21.0f ) / 2.0f, y, 11.91f, str, 21.0f,
+		w->col.r > 0.75f ? 0 : 0xff909090 ) ;
 }
 #endif
