@@ -1507,25 +1507,25 @@ static void surv_two_name( PLAYER_WORK *w )
 		if( Sys->cs_mode_flag == HOME_ARCADE ){	/* no such word is baked: the ranking's letters, centred as SURVIVAL is */
 			const char *str = i == 0 ? "ARCADE" : "ARCADE EX" ;
 
-			host_font_text( dx + 440.0f - host_font_width( str, 21.0f ) / 2.0f, 166.5f + i * 68.0f, 11.91f, str, 21.0f,
+			host_font_text( dx + 440.0f - host_font_width( str, 21.0f ) / 2.0f, 168.0f + i * 68.0f, 11.91f, str, 21.0f,
 				lit ? 0 : 0xff808080 ) ;
 		} else {
 		/* the word's rectangle in the texture, in pixels: x 104 to 196, y 202 to 220 (its letters 15 high, white rows 203 to 217) */
 		spr.sprno = SURV_LABEL_SLOT ;
 		spr.u0 = 104.0f / 256.0f ;
 		spr.u1 = 196.0f / 256.0f ;
-		spr.v0 = 202.0f / 256.0f ;
+		spr.v0 = 203.0f / 256.0f ;	/* from the letters' first row: the one above has marks */
 		spr.v1 = 220.0f / 256.0f ;
 		spr.zm_x = 1.3f * ( 196.0f - 104.0f ) / 256.0f ;
-		spr.zm_y = 1.3f * ( 220.0f - 202.0f ) / 256.0f ;
+		spr.zm_y = 1.3f * ( 220.0f - 203.0f ) / 256.0f ;
 		/* centred between the diamond's edge (x 240) and the screen's (640), x 440: the word is 119.6 wide, with the EX 161.9;
 		   and on the bar's middle (the bars are 31 high from y 162 and 230): the letters' middle is 11 below the sprite's top */
 		spr.x = dx + ( i == 0 ? 380.2f : 359.0f ) ;
-		spr.y = 166.0f + i * 68.0f ;
+		spr.y = 166.8f + i * 68.0f ;
 		nlSprPut( &spr ) ;
 		}
 		if( i == 1 && Sys->cs_mode_flag != HOME_ARCADE ){	/* EX in the ranking's letters, as high as the baked word */
-			host_font_text( ex_x, 167.5f + i * 68.0f, 11.91f, "EX", 21.0f, lit ? 0 : 0xff808080 ) ;
+			host_font_text( ex_x, 167.0f + i * 68.0f, 11.91f, "EX", 21.0f, lit ? 0 : 0xff808080 ) ;
 		}
 	}
 }
@@ -1566,7 +1566,7 @@ static void vs_bar_name( PLAYER_WORK *w )
 		{ "FIRST TO 3", "FIRST TO 5", "FIRST TO 10" } } ;
 	const char *str = name[w->type - VS_BAR][w->type0] ;
 	/* the bar's middle: the screen is BAR_PX pixels a unit, its middle row 211 */
-	Float y = 211.0f - w->pos.y * BAR_PX - 10.5f ;
+	Float y = 211.0f - w->pos.y * BAR_PX - 9.0f ;
 
 	host_font_text( 440.0f + w->pos.x * BAR_PX - host_font_width( str, 21.0f ) / 2.0f, y, 11.91f, str, 21.0f,
 		w->col.r > 0.75f ? 0 : 0xff909090 ) ;
