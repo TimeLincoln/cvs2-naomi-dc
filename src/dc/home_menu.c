@@ -1129,6 +1129,15 @@ void cs_menu_004( PLAYER_WORK *w )
    choices close */
 void cs_menu_005( PLAYER_WORK *w )
 {
+#ifdef HOST_PORT
+	/* a step left behind: its bars are gone at once; only closing the menu slides them out */
+	if( Sys->cnt_1 != 0 && ( w->routine_0 == 1 || w->routine_0 == 2 )
+	 && ( ( w->type == SURV_BAR_TWO && surv_step != 0 ) || ( w->type == SURV_BAR_THREE && surv_step == 0 )
+	 || ( w->type >= VS_BAR && w->type - VS_BAR != vs_step ) ) ){
+		w->in_screen = 0 ;
+		w->routine_0 = 4 ;
+	}
+#endif
 	switch( w->routine_0 ){
 	case 0:
 		w->routine_0 ++ ;
@@ -1154,12 +1163,7 @@ void cs_menu_005( PLAYER_WORK *w )
 		dm09_pos_add( &w->pos, &w->spd, &w->acc ) ;
 		break ;
 	case 2:
-#ifdef HOST_PORT
-		if( Sys->cnt_1 == 0 || ( w->type == SURV_BAR_TWO && surv_step != 0 ) || ( w->type == SURV_BAR_THREE && surv_step == 0 )
-		 || ( w->type >= VS_BAR && w->type - VS_BAR != vs_step ) ){
-#else
 		if( Sys->cnt_1 == 0 ){
-#endif
 			w->routine_0 ++ ;
 			w->acc = w->pos ;
 			w->acc.x = 150.0f ;
