@@ -26,13 +26,13 @@ static char *surv_team_help_en[2] = { "Fight endless ratio teams.", "" } ;
 
 #ifdef HOST_PORT
 /* the stacked menus' own help, where they have none from the game: VERSUS's steps (VERSUS or EX, single match or set,
-   the set's length, which has none), Arcade EX and Survival EX in their menus of two */
+   the set's length), Arcade EX and Survival EX in their menus of two */
 static const char *const vs_help[3][3][2] = {
 	{ { "Defeat the other player in a match.", "" },
 	  { "Defeat the other player in a match, Start with 3", "bonuses. Loser gets a bonus after each fight in a set." } },
 	{ { "Fight one on one, round by round.", "A single round match" },
 	  { "Defeat the other player in a match.", "First to win the set number of rounds wins the match." } },
-	{ { "", "" }, { "", "" }, { "", "" } },
+	{ { "First to win 3 rounds wins.", "" }, { "First to win 5 rounds wins.", "" }, { "First to win 10 rounds wins.", "" } },
 } ;
 static const char *const arcade_ex_help[2] = { "Fight with a team you pick and earn bonuses", "along your journey." } ;
 static const char *const surv_ex_help[2] = { "See how many you can defeat,", "earn bonuses along your journey." } ;
