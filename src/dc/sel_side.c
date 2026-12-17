@@ -93,16 +93,66 @@ static int mix_cpu( PLAYER_WORK *w )
 }
 
 /* the side's groove set to the fighter's who is in */
+/* ---- a remix in a replay: each member's groove in the file's spare bytes. "GR", the remixed sides a bit each, then a
+   side's three members of four bytes: the groove, and an EX one's abilities (two) and gauge ---- */
+extern unsigned ex_bank_bits( int k, int *gauge ) ;	/* groove_edit.c */
+extern void ex_set( int side, unsigned bits, int gauge ) ;
+
+/* before the recording takes its random seed: the computer's grooves are rolled here if they are to be */
+void groove_mix_record( void )
+{
+	Uint8 *p = ReplayWork.free, *q ;
+	int side, m, g, gauge ;
+	unsigned bits ;
+
+	memset( p, 0, sizeof( ReplayWork.free ) ) ;
+	for( side = 0 ; side < 2 ; side ++ ){
+		PLAYER_WORK *w = &player_work[side] ;
+
+		if( !groove_mix_active( w ) && !mix_cpu( w ) ) continue ;
+		p[0] = 'G' ;
+		p[1] = 'R' ;
+		p[2] |= 1 << side ;
+		for( m = 0 ; m < 3 ; m ++ ){
+			q = p + 3 + side * 12 + m * 4 ;
+			g = mix_gr[side][m] ;
+			q[0] = g ;
+			if( g < 6 ) continue ;
+			bits = ex_bank_bits( g - 6, &gauge ) ;
+			q[1] = bits & 0xff ;
+			q[2] = bits >> 8 ;
+			q[3] = gauge < 0 ? 6 : gauge ;
+		}
+	}
+}
+
+void groove_mix_play( void )
+{
+	mix_meter_type[0] = mix_meter_type[1] = -1 ;
+}
+
+static int mix_replayed( PLAYER_WORK *w )
+{
+	const Uint8 *p = ReplayWork.free ;
+
+	return Sys->cs_mode_flag == HOME_REPLAY && p[0] == 'G' && p[1] == 'R' && ( p[2] >> w->pl_id & 1 ) ;
+}
+
 void groove_mix_apply( PLAYER_WORK *w )
 {
 	int m, g ;
 
-	if( !groove_mix_active( w ) && !mix_cpu( w ) ) return ;
+	if( !mix_replayed( w ) && !groove_mix_active( w ) && !mix_cpu( w ) ) return ;
 	m = w->team_order[w->team_no] ;
 	if( m < 0 || m > 2 ) return ;
-	g = mix_gr[w->pl_id][m] ;
+	g = mix_replayed( w ) ? ReplayWork.free[3 + w->pl_id * 12 + m * 4] : mix_gr[w->pl_id][m] ;
 	if( g < 6 ) w->groove = g ;
-	else {
+	else if( mix_replayed( w ) ){
+		const Uint8 *q = ReplayWork.free + 3 + w->pl_id * 12 + m * 4 ;
+
+		ex_set( w->pl_id, q[1] | q[2] << 8, q[3] ) ;
+		w->groove = 6 + w->pl_id ;
+	} else {
 		ex_bank_take( w->pl_id, g - 6 ) ;
 		ex_pick[w->pl_id] = g - 6 ;
 		w->groove = 6 + w->pl_id ;
@@ -120,7 +170,7 @@ void groove_mix_meter( PLAYER_WORK *w )
 	static const Sint16 full[6] = { 168, 144, 192, 100, 216, 72 } ;
 	int old = mix_meter_type[w->pl_id], now = w->gauge_type ;
 
-	if( ( !groove_mix_active( w ) && !mix_cpu( w ) ) || now < 0 || now > 5 ) return ;
+	if( ( !mix_replayed( w ) && !groove_mix_active( w ) && !mix_cpu( w ) ) || now < 0 || now > 5 ) return ;
 	if( old >= 0 && old != now ) w->keep_sp_gauge = w->keep_sp_gauge * full[now] / full[old] ;
 	mix_meter_type[w->pl_id] = now ;
 }

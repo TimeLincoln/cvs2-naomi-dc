@@ -268,6 +268,25 @@ unsigned ex_bank_bits( int k, int *gauge )
 		| g->small_jump << 13 | g->late_up << 14 | g->down_recover << 15 ) ;
 }
 
+/* a side's edited groove made of abilities (ed_ability's bits) and a gauge (6 none), for a replay's members */
+void ex_set( int side, unsigned bits, int gauge )
+{
+	EDIT_GROOVE *g = &CS_Groove_Work[side] ;
+
+	g->block = bits & 1 ;			g->just = bits >> 1 & 1 ;		g->chain = bits >> 2 & 1 ;		g->air_chain = bits >> 3 & 1 ;
+	g->sp_cancel = bits >> 4 & 1 ;	g->nm_cancel = bits >> 5 & 1 ;	g->step = bits >> 6 & 1 ;		g->run = bits >> 7 & 1 ;
+	g->roll = bits >> 8 & 1 ;		g->dodge = bits >> 9 & 1 ;		g->gc_attack = bits >> 10 & 1 ;	g->gc_move = bits >> 11 & 1 ;
+	g->air_guard = bits >> 12 & 1 ;	g->small_jump = bits >> 13 & 1 ;	g->late_up = bits >> 14 & 1 ;	g->down_recover = bits >> 15 & 1 ;
+	g->gauge = gauge ;
+#ifdef CVS2_REV2
+	Sys->ed_ability[0][side] = Sys->ed_ability[1][side] = bits ;
+	Sys->ed_gauge[0][side] = Sys->ed_gauge[1][side] = gauge ;
+#else
+	Sys->ed_ability[side] = bits ;
+	Sys->ed_gauge[side] = gauge ;
+#endif
+}
+
 /* what the memory card's system file keeps in place i */
 const EDIT_GROOVE *ex_card_groove( int i )
 {
