@@ -22,6 +22,16 @@ In the ports (PC and Linux unless noted):
   after each match you win: damage, vitality, defense, gauge, guard, chip, combo and healing boosts that stack for the
   run, full gauge, heal and revive cards, and Groove Edit ability and gauge cards (one is sure after every fifth fight).
   A reroll costs 500 GP.
+- **Tag matches (Dreamcast):** Ratio Tag and 3 on 3 Tag in Arcade, VS, Survival and Training. MP+HK or HP+MK swaps
+  in a waiting team member mid-round, and the computer tags too.
+- **Mode setup screen (Dreamcast):** team, EX and match length on one page.
+- **VS sets and VS EX (Dreamcast):** a single match or first to 3, 5 or 10. In VS EX the players draft cards before the
+  first match, and the loser of each match in a set picks another.
+- **Arcade EX (Dreamcast):** Survival EX's cards after each match won in Arcade.
+- **Groove Remix (Dreamcast):** a groove for each team member, from the last entry of the groove list, and eight EX
+  grooves.
+- **Netplay** carries tag, Groove Remix and the cards. Your own EX grooves aren't used online.
+- **Sound limiter** on by default (`sound_limit = off` for the board's own mix).
 - **Dreamcast survival:** a ratio match row with its own ranking table, the whole team's names in the ranking, and an
   order select that skips fallen fighters.
 - **Game select:** pick the arcade or the Dreamcast version from F1, for the next restart.

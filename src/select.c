@@ -355,6 +355,9 @@ static void gr_sel_demo( void )
 	if( SelectWork.sel_timer > 150 ) SelectWork.r_no[0] ++ ;
 	SelectWork.sel_timer ++ ;
 	Work_move( 5 ) ;
+#if defined( HOST_PORT ) && defined( TARGET_DC )
+	mix_list_label() ;	/* the rows come in with the game's own, partway through */
+#endif
 	GameTransSet( scene_disp_e ) ;
 }
 
