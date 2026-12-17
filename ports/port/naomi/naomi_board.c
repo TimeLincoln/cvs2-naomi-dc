@@ -73,8 +73,6 @@ void psp_log_line(const char* fmt, va_list ap); /* port/psp/psp_log.c: written t
 int mister_log_line(const char* fmt, va_list ap);   /* port/mister/mister_log.c: queued for a thread to write */
 #endif
 
-void (*host_crumb)(const char* what);
-FILE* host_log_file;    /* a copy of the log, written as it goes (the PC's cvs2.log) */
 
 /* a steady clock in microseconds, for the log's times */
 uint64_t host_clock_us(void) {

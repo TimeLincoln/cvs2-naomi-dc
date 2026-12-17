@@ -80,6 +80,8 @@ The bottom screen also has, for the arcade version only:
 - TEST: the arcade's test button. It opens the arcade's test menu (input test, game data, the game's settings) on the
   bottom screen. Up and down choose, light punch picks, and EXIT goes back to the game.
 - SERVICE: the arcade's service button, held down while you touch it.
+- COINS / FREE PLAY: free play, which lets you start games with START, no coins. It changes at once and is kept as
+  `freeplay =` in `cvs2.cfg`.
 
 ## Settings
 

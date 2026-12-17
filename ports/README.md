@@ -30,7 +30,9 @@ own guides: [3DS.md](3DS.md), [PSP.md](PSP.md) (Dreamcast version only) and [MIS
 
 The first start decrypts an arcade CHD into `SNKGD_SL.BIN` next to it, so later loads are quick. A Dreamcast image
 is read where it is, except a CHD, which the PC and PSP unpack once. The 3DS unpacks any image into `disc` on its
-first start. Reading a CHD directly works, but loads stutter.
+first start. The MiSTer reads a CHD where it is, and once the game is running it unpacks the disc into memory in the
+background, so loads don't stutter. On the PC, Linux and the MiSTer the disc's files are read ahead into memory as
+the game starts. `CVS2_DC_HOLD=0` turns that off.
 
 The Dreamcast version can play in English with Derek Pascarella's translation patch (release 1.2), from your own
 `.dcp`. The port patches the disc's files once and keeps the result next to the disc. None of the patch is in this

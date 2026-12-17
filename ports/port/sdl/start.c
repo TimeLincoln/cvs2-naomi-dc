@@ -30,6 +30,9 @@
 #include "aica.h"
 #include "groove_run.h"
 #include "naomi_host.h"
+#ifdef CVS2_DC_HOLD
+#include "disc_hold.h"
+#endif
 #ifdef CVS2_NETPLAY
 #include "net_play.h"
 #endif
@@ -692,6 +695,10 @@ static int ask(const char* const path[MODES]) {
 
 static int mode = -1;
 static const char* path[MODES];
+#ifdef CVS2_ARCADE
+/* the arcade's folder as found: once a disc's image is found or made, path[ARCADE] is that image */
+static const char* arc_given;
+#endif
 static const char* arg_version;     /* --version: the arcade disc, over cvs2.cfg's */
 static int found[MODES];
 #ifdef CVS2_NETPLAY
@@ -1247,6 +1254,10 @@ static const char* warm(const char* name) {
 /* 0 when the image can't be made (the PC reads the CHD in place instead) */
 static int unpack_arcade(void) {
     const char* name;
+    if (arc_given == NULL) {
+        arc_given = path[ARCADE];
+    }
+    path[ARCADE] = arc_given;   /* so a restart for the other disc finds that disc's */
     if (getenv("CVS2_ARC_CHD") != NULL && atoi(getenv("CVS2_ARC_CHD")) != 0) {
         snprintf(arc_image, sizeof arc_image, "%s/%s", path[ARCADE],
                  host_arcade.version == NAOMI_0008 ? "gdl-0008.chd" : "gdl-0007a.chd");
@@ -1521,6 +1532,9 @@ int start_game(void) {
 #endif
         host_log("country: %s", host_arcade.country == HOST_COUNTRY_AUTO ? "auto, the disc's"
                                                                          : host_country_names[host_arcade.country]);
+#ifdef CVS2_DC_HOLD
+        disc_hold_drop();   /* the Dreamcast disc's memory the arcade's */
+#endif
 #if !defined(__3DS__) && !defined(__PSP__)
         if (!unpack_arcade()) {
             return 0;
@@ -1552,7 +1566,13 @@ int start_game(void) {
         HOST_CRUMB("host_keep_program");
         host_keep_program(&dc_program);
         HOST_CRUMB("dc_init");
-        return dc_init(&dc_program, path[mode]);
+        if (!dc_init(&dc_program, path[mode])) {
+            return 0;
+        }
+#ifdef CVS2_DC_HOLD
+        disc_hold_start(path[mode]);
+#endif
+        return 1;
     }
 #endif
     return 0;
@@ -1598,7 +1618,7 @@ const char* game_path(void) {
 /* the arcade discs found */
 int game_discs(void) {
 #ifdef CVS2_ARCADE
-    return found[ARCADE] ? naomi_rom_discs(path[ARCADE]) : 0;
+    return found[ARCADE] ? naomi_rom_discs(arc_given != NULL ? arc_given : path[ARCADE]) : 0;
 #else
     return 0;
 #endif
