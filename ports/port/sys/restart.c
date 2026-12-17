@@ -24,7 +24,7 @@ void* host_tag_bank(int i) {
     return tag_ram[i & 3];
 }
 
-int host_tag;       /* cvs2.cfg's tag = on: swap to a waiting team member mid-round; never in netplay */
+int host_tag;       /* the match is a tag one, chosen in the mode menu (or a replay's); never in netplay */
 int host_cheats;    /* HOST_CHEAT_* bits, from cvs2.cfg and F1's CHEATS; never in netplay or a test run */
 int host_unlock;    /* the Dreamcast's bosses and hidden stages open for each game (o_sub1.c), never saved */
 uint32_t host_tex_serials;

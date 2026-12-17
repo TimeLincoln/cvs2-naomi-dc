@@ -391,6 +391,9 @@ void Replay_record( void )
 	rec_frame[0] = 0 ;
 	rec_frame[1] = 0 ;
 	ReplayWork.info.battle_type = Sys->battle_type ;
+#if defined( HOST_PORT ) && defined( TARGET_DC )
+	if( host_tag ) ReplayWork.info.battle_type |= 0x40 ;	/* a tag match: its swaps play only with tag on */
+#endif
 	ReplayWork.entry_flag = 0 ;
 	if( Sys->cs_mode_flag == HOME_NETWORK ) ReplayWork.entry_flag = Sys->entry_flag ;
 	else {
@@ -707,6 +710,9 @@ void Replay_play_set( void )
 	{ extern void groove_mix_play( void ) ; groove_mix_play() ; }
 #endif
 	Sys->battle_type = ReplayWork.info.battle_type & 15 ;
+#if defined( HOST_PORT ) && defined( TARGET_DC )
+	host_tag = ( ReplayWork.info.battle_type & 0x40 ) != 0 ;
+#endif
 	Sys->round_mode = 0 ;
 	if( Sys->battle_type == BATTLE_SINGLE ){
 		Sys->round_mode = ReplayWork.rounds ;

@@ -1901,6 +1901,125 @@ void host_box( Float x0, Float y0, Float x1, Float y1, Float z, Uint32 col )
 	gd_box( x0, y0, x1, y1, z, col ) ;
 }
 
+/* ---- the mode setup screen (home_menu.c runs it) ---- */
+/* the slanted white lettering with its black edge (surv.c), from the left x or centred on cx */
+static void setup_word( Float x, Float y, const char *s, Float height, Uint32 argb )
+{
+	host_font_text( x, y, 1.2f, s, height, argb ) ;
+}
+
+static void setup_text( Float cx, Float y, const char *s, Float height, Uint32 argb )
+{
+	setup_word( cx - host_font_width( s, height ) / 2.0f, y, s, height, argb ) ;
+}
+
+/* a line of the help box's, in the menus' own font, its letters narrowed when it is longer than the box holds */
+static void setup_help( const char *str, Float y )
+{
+	int n = ( int )strlen( str ) ;
+	Float s = n > 52 ? 52.0f / n : 1.0f ;
+	char buf[96] ;
+
+	if( n == 0 ) return ;
+	strcpy( buf, str ) ;
+	font_col_set( FONT_WHITE ) ;
+	font_scale_set( s ) ;
+	font_print( 320 - n / 2 * 10 * s, y, 1.2f, buf ) ;
+	font_scale_set( 1.0f ) ;
+}
+
+/* a row's text top: the settings from the top, START and EXIT side by side at the panel's foot */
+Float host_setup_row_y( int mode, int row )
+{
+	int i, n = 0 ;
+
+	if( row >= 3 ) return 300.0f ;
+	for( i = 0 ; i < row ; i ++ ) if( mode != 3 && ( i != 2 || mode == 1 ) ) n ++ ;
+	return 98.0f + n * 40.0f ;
+}
+
+#define SETUP_FOOT_X( row )	( ( row ) == 3 ? 250.0f : 420.0f )	/* START's and EXIT's middles */
+
+/* the screen: mode 0 ARCADE, 1 VERSUS, 2 SURVIVAL, 3 TRAINING; row the cursor's (team, ex, match, start, exit) */
+void host_setup_draw( int mode, int setup_row, int team_kind, int ex_on, int vs_match )
+{
+	static const char *const team[5] = { "RATIO", "3 ON 3", "SINGLE", "RATIO TAG", "3 ON 3 TAG" } ;
+	static const char *const type[3] = { "ALL", "ENDLESS", "RATIO" } ;
+	static const char *const title[4] = { "ARCADE", "VS", "SURVIVAL", "TRAINING" } ;
+	static const char *const ex[2] = { "OFF", "ON" } ;
+	static const char *const match[4] = { "SINGLE", "FT3", "FT5", "FT10" } ;
+	static const char *const label[5] = { "TEAM", "EX", "MATCH", "START", "EXIT" } ;
+	/* the help, for the row under the cursor and the choice it shows: the game's own lines where it has them (home_help,
+	   in the English patch's words), the EX and set menus' before this screen, and the tag line for tag */
+	static const char *tag_help[2] = { "", "Tag with MK+HP or MP+HK" } ;	/* under the team's own line */
+	/* EX's describes the row, on or off alike */
+	static const char *const ex_help[2] = { "Earn bonuses along your journey.", "" } ;
+	static const char *const vs_ex_help[2] = { "Start with 3 bonus snake draft.", "Loser gets a bonus after each fight in a set." } ;
+	static const char *const match_help[4][2] = {
+		{ "Defeat the other player in a match.", "" },
+		{ "First to win 3 rounds wins.", "" },
+		{ "First to win 5 rounds wins.", "" },
+		{ "First to win 10 rounds wins.", "" } } ;
+	static const char *const ratio_help[2] = { "Fight endless ratio teams.", "" } ;
+	static const char *const exit_help[2] = { "Back to the mode select.", "" } ;
+	extern char **home_help[] ;	/* home_menu.c */
+	const char *const *help ;
+	int row, i, n ;
+	Float y ;
+
+	/* the title over its white rule, and the panel */
+	host_box( 0.0f, 0.0f, 640.0f, 66.0f, 1.9f, 0x80000000u ) ;
+	setup_text( 320.0f, 30.0f, title[mode], 30.0f, 0xffffffffu ) ;
+	host_box( 0.0f, 66.0f, 640.0f, 69.0f, 1.8f, 0xffe8e8e8u ) ;
+	host_box( 52.0f, 80.0f, 588.0f, 336.0f, 106.0f, 0x90200800u ) ;
+	for( row = 0 ; row < 5 ; row ++ ){
+		int here = row == setup_row ;
+		Uint32 name = here ? 0xffffffffu : 0xff707070u, lit = 0xffffc800u, off = here ? 0xffffffffu : 0xff707070u ;
+
+		if( ( row == 2 && mode != 1 ) || ( row < 3 && mode == 3 ) ) continue ;
+		y = host_setup_row_y( mode, row ) ;
+		if( here && row < 3 ) host_box( 50.0f, y - 9.0f, 591.0f, y + 27.0f, 105.0f, 0xfff02800u ) ;	/* START and EXIT only light */
+		if( row >= 3 ) setup_text( SETUP_FOOT_X( row ), y, label[row], 19.0f, name ) ;
+		else setup_word( 95.0f, y, mode == 2 && row == 0 ? "TYPE" : label[row], 19.0f, name ) ;
+		if( row == 0 || row == 2 ){	/* one choice shown, between its arrows */
+			setup_text( 466.0f, y, row == 2 ? match[vs_match] : mode == 2 ? type[team_kind] : team[team_kind], 19.0f, lit ) ;
+			for( i = 0 ; i < 6 ; i ++ ){	/* the arrows either side of the one shown */
+				host_box( 356.0f + i * 2.0f, y + 10.0f - i - 1.0f, 358.0f + i * 2.0f, y + 10.0f + i + 1.0f, 1.2f, off ) ;
+				host_box( 574.0f - i * 2.0f, y + 10.0f - i - 1.0f, 576.0f - i * 2.0f, y + 10.0f + i + 1.0f, 1.2f, off ) ;
+			}
+		}
+		if( row == 1 ){	/* both, about the values' middle: ON before OFF */
+			Float x = 466.0f + ( host_font_width( ex[0], 19.0f ) + 30.0f + host_font_width( ex[1], 19.0f ) ) / 2.0f ;
+
+			for( i = 0 ; i < 2 ; i ++ ){
+				x -= host_font_width( ex[i], 19.0f ) ;
+				setup_word( x, y, ex[i], 19.0f, ex_on == i ? lit : off ) ;
+				x -= 30.0f ;
+			}
+		}
+	}
+	if( setup_row == 0 ){
+		if( mode == 2 ) help = team_kind < 2 ? ( const char *const * )home_help[12 + team_kind] : ratio_help ;
+		else if( team_kind < 3 ) help = ( const char *const * )home_help[9 + team_kind] ;
+		else {
+			tag_help[0] = home_help[9 + team_kind - 3][0] ;
+			help = tag_help ;
+		}
+	} else if( setup_row == 1 ) help = mode == 1 ? vs_ex_help : ex_help ;
+	else if( setup_row == 2 ) help = match_help[vs_match] ;
+	else if( setup_row == 3 ) help = ( const char *const * )home_help[Sys->cs_mode_flag] ;	/* the mode's own */
+	else help = exit_help ;
+	/* one line is centred: the game's one-line helps have a blank second, of spaces of either width */
+	{
+		const unsigned char *c = ( const unsigned char * )help[1] ;
+
+		while( *c && ( *c <= ' ' || ( c[0] == 0x81 && c[1] == 0x40 ) ) ) c += *c == 0x81 ? 2 : 1 ;
+		n = *c != 0 ;
+	}
+	setup_help( help[0], n ? 378.0f : 392.0f ) ;
+	if( n ) setup_help( help[1], 406.0f ) ;
+}
+
 #define GD_UNIT 0.0282f	/* a screen pixel in the scene, at the faces' depth */
 
 /* the abilities of a mask, a line each, from y down */

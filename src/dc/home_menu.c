@@ -181,17 +181,8 @@ static Sint8 mode_right[9] = { 1, 2, 0, 4, 6, 7, 3, 8, 5 } ;
 static Sint8 mode_left[9] = { 2, 0, 1, 6, 3, 8, 4, 5, 7 } ;
 
 #ifdef HOST_PORT
-/* Survival EX and Arcade EX: the tile opens a menu of two (the mode, the mode EX), then the three choices as before */
-Sint8 surv_groove ;
-static Sint8 arcade_groove ;
-#define EX_MODE( m )	( ( m ) == HOME_SURVIVAL || ( m ) == HOME_ARCADE )
-#define EX_CHOSEN	( *( Sys->cs_mode_flag == HOME_ARCADE ? &arcade_groove : &surv_groove ) )	/* the mode's own, as last left */
-Sint8 surv_step ;	/* 0 in the menu of two, 1 in the menu of three */
-#define SURV_BAR_TWO	9	/* a bar's type (id 5's, else 0) in the menu of two, and */
-#define SURV_BAR_THREE	8	/* in the menu of three: it slides out once its step is over */
-#define BAR_PX		4.25f	/* the screen's pixels a unit, where the bars are */
-static void menu_model_set02( void ) ;
-static void surv_two_name( PLAYER_WORK *w ) ;
+/* SURVIVAL's and ARCADE's EX, as last left */
+static Sint8 arcade_groove, surv_ex ;
 void host_scene_sprites( int scene, int slot, int count ) ;
 extern void host_font_load( void ) ;	/* surv.c: the ranking's letters, and text drawn with them */
 extern Float host_font_width( const char *str, Float height ) ;
@@ -202,31 +193,25 @@ extern void font_scale_set( Float s ) ;
 #endif
 
 #ifdef HOST_PORT
-/* VERSUS's sets: before the kinds of team, single match or set, then the set's length, each on the tile's bars */
+/* ARCADE's and VERSUS's setup screen: one row a choice, in place of their bars */
 extern void host_font_load( void ) ;
-extern Float host_menu_font_text( Float x, Float y, Float z, const char *str, Float height, Uint32 argb ) ;
-extern void host_style_load( int style ) ;
-extern float host_style_text( int style, float x, float y, float z, const char *str, float height, unsigned argb ) ;
-#define VS_BAR		20	/* a VERSUS bar's type: this and its step */
-/* the steps in their order */
-#define VS_EX		0	/* VERSUS or VERSUS EX */
-#define VS_KIND		1	/* single match or set */
-#define VS_LENGTH	2	/* the set's length */
-#define VS_TEAMS	3	/* the kinds of team */
-Sint8 vs_step ;	/* (home_help.c) */
-static Sint8 vs_is_set ;	/* the choices last made, kept through the run */
-static Sint8 vs_length ;
+extern void host_box( Float x0, Float y0, Float x1, Float y1, Float z, Uint32 col ) ;
+#define SETUP_MODE( m )	( ( m ) == HOME_ARCADE || ( m ) == HOME_VERSUS || ( m ) == HOME_SURVIVAL || ( m ) == HOME_TRAINING )
+static Sint8 vs_match ;		/* the choices last made, kept through the run: single, first to 3, 5, 10 */
 static Sint8 vs_is_ex ;
-extern void vs_ex_begin( void ) ;	/* surv.c */
-extern void vs_ex_lost( int side ) ;
-extern int vs_draft_main( void ) ;
-extern void gr_run_end( void ) ;
+static Sint8 team_kind[4] ;	/* each mode's (ARCADE, VERSUS, SURVIVAL): ratio, 3 on 3, single, ratio tag, 3 on 3 tag; SURVIVAL's all, endless, ratio */
+Sint8 setup_on ;			/* the screen is up (home_help.c draws nothing then) */
+static void setup_open( void ) ;
+static void setup_run( void ) ;
+/* surv.c's: the screen's drawing and all its text (a literal here would take the place of one of the game's in the
+   English patch's order) */
+extern void host_setup_draw( int mode, int row, int team, int ex, int match ) ;
+extern Float host_setup_row_y( int mode, int row ) ;
+static void setup_draw( void ) ;
 static const Sint8 vs_first_to[3] = { 3, 5, 10 } ;
 int vs_set_to ;			/* the wins the running set needs, 0 for single matches */
 int vs_set_wins[2] ;
 int vs_set_winner ;		/* a side + 1 once the set is won */
-static void vs_bars_set( int n ) ;
-static void vs_bar_name( PLAYER_WORK *w ) ;
 
 /* a VERSUS match is over: side won it (-1: a draw) */
 void vs_set_count( int side )
@@ -299,6 +284,10 @@ void cs_main_menu01( void )
 	scene_file_set( SCENE_COMMON ) ;
 	sel_item00_set() ;
 	menu_model_set00() ;
+#ifdef HOST_PORT
+	setup_on = 0 ;
+	host_tag = 0 ;
+#endif
 	mode_cover_set() ;
 	screen_fade_set( -1, Sys->cnt_0, SCREEN_FADE_IN ) ;
 }
@@ -362,6 +351,9 @@ void cs_main_menu03( void )
 		}
 		switch( Sys->cs_mode_flag ){
 		case HOME_ARCADE: case HOME_VERSUS: case HOME_SURVIVAL:
+#ifdef HOST_PORT
+		case HOME_TRAINING:
+#endif
 			Sys->r_no_1 = 4 ;
 			CpSnd_cm_sd_Req( 0x92, 8 ) ;
 			Sys->cnt_1 = 1 ;
@@ -369,19 +361,8 @@ void cs_main_menu03( void )
 			Sys->cnt_3 = 30 ;
 			Sys->cnt_4 = 1 ;
 #ifdef HOST_PORT
-			if( Sys->cs_mode_flag == HOME_VERSUS ){
-				vs_step = 0 ;
-				Sys->battle_type = vs_is_ex ;
-				host_font_load() ;
-				vs_bars_set( 2 ) ;
-				break ;
-			}
-			if( EX_MODE( Sys->cs_mode_flag ) ){
-				surv_step = 0 ;
-				Sys->battle_type = EX_CHOSEN ;
-				host_scene_sprites( SCENE_GROOVE_EDIT, 3000, 40 ) ;
-				host_font_load() ;
-				menu_model_set02() ;
+			if( SETUP_MODE( Sys->cs_mode_flag ) ){
+				setup_open() ;
 				break ;
 			}
 #endif
@@ -428,9 +409,13 @@ void cs_main_menu31( void )
 	Sint8 flag, side ;
 
 	Rnd() ;
-	dc00_mes_disp() ;
 #ifdef HOST_PORT
+	if( setup_on ){
+		setup_run() ;
+		return ;
+	}
 #endif
+	dc00_mes_disp() ;
 	if( mode_pad_enable_sub() ){
 		Sys->r_no_1 = 3 ;
 		Sys->cnt_3 = 30 ;
@@ -443,85 +428,6 @@ void cs_main_menu31( void )
 	if( Sys->cnt_3 == 0 ){
 		Sys->cnt_4 = 1 ;
 #ifdef HOST_PORT
-		if( Sys->cs_mode_flag == HOME_VERSUS && vs_step < VS_TEAMS ){
-			int n = vs_step == VS_LENGTH ? 3 : 2 ;
-
-			if( !joy_cancel_ck() ){
-				if( key & ( KEY_UP | KEY_DOWN ) ){
-					Sys->cnt_3 = 8 ;
-					CpSnd_cm_sd_Req( 0x90, 8 ) ;
-					Sys->battle_type = ( Sys->battle_type + ( key & KEY_UP ? n - 1 : 1 ) ) % n ;
-					return ;
-				}
-				if( ( side = cs_menu_in_check() ) ){
-					CpSnd_cm_sd_Req( 0x92, 8 ) ;
-					Sys->cnt_3 = 30 ;
-					if( vs_step == VS_EX ){
-						vs_is_ex = Sys->battle_type ;
-						vs_step = VS_KIND ;
-						Sys->battle_type = vs_is_set ;
-					} else if( vs_step == VS_KIND ){
-						vs_is_set = Sys->battle_type ;
-						vs_step = vs_is_set ? VS_LENGTH : VS_TEAMS ;
-						Sys->battle_type = vs_length ;
-					} else {
-						vs_length = Sys->battle_type ;
-						vs_step = VS_TEAMS ;
-					}
-					if( vs_step == VS_TEAMS ){
-						Sys->battle_type = 0 ;
-						menu_model_set01() ;
-					} else vs_bars_set( vs_step == VS_LENGTH ? 3 : 2 ) ;
-				}
-				return ;
-			}
-			if( vs_step != VS_EX ){	/* a step back */
-				CpSnd_cm_sd_Req( 0x93, 8 ) ;
-				vs_step -- ;
-				Sys->battle_type = vs_step == VS_EX ? vs_is_ex : vs_is_set ;
-				Sys->cnt_3 = 30 ;
-				vs_bars_set( 2 ) ;
-				return ;
-			}
-			/* the first step: cancel leaves as the others do */
-		} else if( Sys->cs_mode_flag == HOME_VERSUS && joy_cancel_ck() ){
-			CpSnd_cm_sd_Req( 0x93, 8 ) ;
-			vs_step = vs_is_set ? VS_LENGTH : VS_KIND ;
-			Sys->battle_type = vs_is_set ? vs_length : vs_is_set ;
-			Sys->cnt_3 = 30 ;
-			vs_bars_set( vs_is_set ? 3 : 2 ) ;
-			return ;
-		}
-		if( EX_MODE( Sys->cs_mode_flag ) ){
-			if( surv_step == 0 ){
-				/* the menu of two: up and down choose, decide opens the three choices, cancel leaves as the others do */
-				if( !joy_cancel_ck() ){
-					if( key & ( KEY_UP | KEY_DOWN ) ){
-						Sys->cnt_3 = 8 ;
-						CpSnd_cm_sd_Req( 0x90, 8 ) ;
-						Sys->battle_type = ( Sys->battle_type + 1 ) % 2 ;
-						EX_CHOSEN = Sys->battle_type ;
-						return ;
-					}
-					if( ( side = cs_menu_in_check() ) ){
-						CpSnd_cm_sd_Req( 0x92, 8 ) ;
-						EX_CHOSEN = Sys->battle_type ;
-						surv_step = 1 ;
-						Sys->battle_type = 0 ;
-						Sys->cnt_3 = 30 ;
-						menu_model_set01() ;
-					}
-					return ;
-				}
-			} else if( joy_cancel_ck() ){
-				CpSnd_cm_sd_Req( 0x93, 8 ) ;
-				surv_step = 0 ;
-				Sys->battle_type = EX_CHOSEN ;
-				Sys->cnt_3 = 30 ;
-				menu_model_set02() ;
-				return ;
-			}
-		}
 #endif
 		if( joy_cancel_ck() ){
 			Sys->r_no_1 = 3 ;
@@ -588,16 +494,6 @@ void cs_main_menu31( void )
 					Sys->r_no_1 = 6 ;
 					Sys->cnt_0 = 60 ;
 					Sys->cs_player_flag = side ;
-#ifdef HOST_PORT
-					if( Sys->cs_mode_flag == HOME_VERSUS ){
-						if( vs_is_ex ) vs_ex_begin() ;
-						else gr_run_end() ;
-					}
-					if( EX_MODE( Sys->cs_mode_flag ) ){	/* an EX mode: a run of cards begins; the plain mode has none */
-						if( EX_CHOSEN ) groove_run_begin() ;
-						else groove_run_end() ;
-					}
-#endif
 				}
 			}
 		}
@@ -645,6 +541,7 @@ void cs_main_menu05( void )
 		if( mode == HOME_ARCADE || mode == HOME_SURVIVAL || mode == HOME_VERSUS || mode == HOME_TRAINING ) sdStreamFadeOutN( 60 ) ;
 	}
 #ifdef HOST_PORT
+	if( setup_on && Sys->cnt_0 > 1 ) setup_draw() ;	/* stays up while the screen fades */
 	if( Sys->cnt_0 == 1 && Sys->cs_mode_flag == HOME_VERSUS && vs_draft_main() ) return ;	/* EX: the cards first */
 #endif
 	if( -- Sys->cnt_0 == 0 ){
@@ -654,6 +551,13 @@ void cs_main_menu05( void )
 		Sys->player_flag = Sys->cs_player_flag ;
 		memset( &SystemWork.stage, 0, 0x100 ) ;
 		surv_team = 0 ;
+#ifdef HOST_PORT
+		setup_on = 0 ;
+		if( SETUP_MODE( Sys->cs_mode_flag ) && Sys->battle_type >= 3 ){
+			host_tag = 1 ;
+			Sys->battle_type -= 3 ;	/* ratio and 3 on 3, as the game's own */
+		}
+#endif
 		switch( Sys->cs_mode_flag ){
 		case HOME_ARCADE:
 			if( Sys->battle_type == 1 ) Sys->battle_type = 2 ;
@@ -678,7 +582,7 @@ void cs_main_menu05( void )
 			Sys->continue_on = 0 ;
 			sdStreamStopN() ;
 #ifdef HOST_PORT
-			vs_set_to = vs_is_set ? vs_first_to[vs_length] : 0 ;
+			vs_set_to = vs_match ? vs_first_to[vs_match - 1] : 0 ;
 			vs_set_winner = vs_set_wins[0] = vs_set_wins[1] = 0 ;
 #endif
 			GameEntrance( 3 ) ;
@@ -1152,8 +1056,8 @@ void cs_menu_005( PLAYER_WORK *w )
 		break ;
 	case 2:
 #ifdef HOST_PORT
-		if( Sys->cnt_1 == 0 || ( w->type == SURV_BAR_TWO && surv_step != 0 ) || ( w->type == SURV_BAR_THREE && surv_step == 0 )
-		 || ( w->type >= VS_BAR && w->type - VS_BAR != vs_step ) ){
+		if( Sys->cnt_1 == 0
+ ){
 #else
 		if( Sys->cnt_1 == 0 ){
 #endif
@@ -1203,8 +1107,6 @@ void cs_menu_005( PLAYER_WORK *w )
 	}
 #ifdef HOST_PORT
 	if( w->in_screen ){
-		if( w->type == SURV_BAR_TWO ) surv_two_name( w ) ;
-		else if( w->type >= VS_BAR && w->type < VS_BAR + VS_TEAMS ) vs_bar_name( w ) ;
 	}
 #endif
 }
@@ -1381,8 +1283,6 @@ void menu_model_set01( void )
 		w->col.g = 0.168f ;
 		w->col.b = 0.0f ;
 #ifdef HOST_PORT
-		if( EX_MODE( Sys->cs_mode_flag ) ) w->type = SURV_BAR_THREE ;
-		if( Sys->cs_mode_flag == HOME_VERSUS ) w->type = VS_BAR + VS_TEAMS ;
 #endif
 		if( ( nw = Pull_work( NULL, 3, 0 ) ) == NULL ) return ;
 		nw->jmp_addr = cs_menu_move ;
@@ -1455,119 +1355,247 @@ void host_style_load( int style )
 	host_style_build( style, host_scene_sprite ) ;
 }
 
-/* the menu of two's bars: the choices' bars of menu_model_set01, two of them, without labels (their names are text) */
-static void menu_model_set02( void )
-{
-	static VEC3 home_sub_pos2[2] = {
-		{ 150.0f, 8.0f, -74.985f }, { 150.0f, -8.0f, -74.985f },	/* survival's original two: equally far above and below the diamond's centre */
-	} ;
-	PLAYER_WORK *w ;
-	int i ;
+/* ---- the setup screen ---- */
+enum { ROW_TEAM, ROW_EX, ROW_MATCH, ROW_START, ROW_EXIT } ;
+static Sint8 setup_row ;
+static PLAYER_WORK *setup_hid[64] ;	/* the mode menu's works, put out of sight while the screen is up */
+static int setup_hid_n ;
 
-	for( i = 0 ; i < 2 ; i ++ ){
-		if( ( w = Pull_work( NULL, 3, 0 ) ) == NULL ) return ;
-		w->jmp_addr = cs_menu_move ;
-		w->in_screen = 0 ;
-		w->draw_type |= OBJ_POS | OBJ_FADE ;
-		w->rate_x = 7 ;
-		w->obj_no = w->rate_x ;
-		w->obj = scene_head->obj[( Sint16 )w->rate_x] ;
-		w->id = 5 ;
-		w->type = SURV_BAR_TWO ;
-		w->type0 = i ;
-		w->pos = home_sub_pos2[i] ;
-		w->rot = op_p3_tbl[1] ;
-		w->col.r = 1.0f ;
-		w->col.g = 0.168f ;
-		w->col.b = 0.0f ;
-	}
+static int setup_mode_index( void )
+{
+	return Sys->cs_mode_flag == HOME_ARCADE ? 0 : Sys->cs_mode_flag == HOME_VERSUS ? 1 : Sys->cs_mode_flag == HOME_SURVIVAL ? 2 : 3 ;
 }
 
-/* the two names, on their bars: the baked word SURVIVAL (a rectangle of the menu's labels texture, which the models draw
-   from this slot) or ARCADE (put together from the same texture's letters), with EX after the second; bright on the one
-   chosen, dim on the other */
-#define SURV_LABEL_SLOT	2192	/* the menu scene's first texture (scene offset 2192): the tile and option labels, 256 x 256 */
-static void surv_two_name( PLAYER_WORK *w )
+static int setup_has( int mode, int row )
 {
-	NLsprarg spr ;
-	Sint8 i = w->type0, lit = w->col.r > 0.75f ;
-	Float dx = w->pos.x * BAR_PX ;	/* as far as the bar is from its place */
+	if( row == ROW_MATCH ) return mode == 1 ;
+	return row >= ROW_START || mode != 3 ;	/* TRAINING has nothing to choose */
+}
 
-	memset( &spr, 0, sizeof spr ) ;
-	{
-		Float ex_x = 359.0f + 126.0f + dx ;	/* where the second's EX goes */
+static Sint8 *setup_ex( int mode )
+{
+	return mode == 1 ? &vs_is_ex : mode == 2 ? &surv_ex : &arcade_groove ;
+}
 
-		spr.z = 11.91f ;
-		spr.trnsl = 1.0f ;
-		spr.listType = -1 ;
-		spr.attr = NLSPR_DISP_LT | NLSPR_BILINEAR | ( lit ? 0 : 0x20000 ) ;
-		spr.base_color = lit ? 0 : ( Sint32 )0xff808080 ;
-		spr.offset_color = 0 ;
-		if( Sys->cs_mode_flag == HOME_ARCADE ){	/* no such word is baked: the ranking's letters, centred as SURVIVAL is */
-			const char *str = i == 0 ? "ARCADE" : "ARCADE EX" ;
+/* a model borrowed from another screen's files, its textures from slot on: the files are read once into a buffer of
+   their own, so the menu's stay where they are */
+static void *setup_borrow( int scene, int no, int slot )
+{
+	static Uint8 *buf ;
+	const Sint16 *file = &scene_file_tbl[scene * 2] ;
+	SCENE_HEAD *head ;
+	Uint8 *comp ;
+	int was = nl_tex_offset ;
 
-			host_font_text( dx + 440.0f - host_font_width( str, 21.0f ) / 2.0f, 168.0f + i * 68.0f, 11.91f, str, 21.0f,
-				lit ? 0 : 0xff808080 ) ;
-		} else {
-		/* the word's rectangle in the texture, in pixels: x 104 to 196, y 202 to 220 (its letters 15 high, white rows 203 to 217) */
-		spr.sprno = SURV_LABEL_SLOT ;
-		spr.u0 = 104.0f / 256.0f ;
-		spr.u1 = 196.0f / 256.0f ;
-		spr.v0 = 203.0f / 256.0f ;	/* from the letters' first row: the one above has marks */
-		spr.v1 = 220.0f / 256.0f ;
-		spr.zm_x = 1.3f * ( 196.0f - 104.0f ) / 256.0f ;
-		spr.zm_y = 1.3f * ( 220.0f - 203.0f ) / 256.0f ;
-		/* centred between the diamond's edge (x 240) and the screen's (640), x 440: the word is 119.6 wide, with the EX 161.9;
-		   and on the bar's middle (the bars are 31 high from y 162 and 230): the letters' middle is 11 below the sprite's top */
-		spr.x = dx + ( i == 0 ? 380.2f : 359.0f ) ;
-		spr.y = 166.8f + i * 68.0f ;
-		nlSprPut( &spr ) ;
+	if( buf == NULL ){
+		comp = ( Uint8 * )host_temp_alloc( stream_tbl[file[1]].size + 4096 ) ;
+		buf = ( Uint8 * )host_temp_alloc( 0x500000 + stream_tbl[file[0]].size + 4096 ) ;
+		if( comp == NULL || buf == NULL ) return NULL ;
+		file_load( file[1], comp, 1 ) ;
+		lz_unpack16( ( Sint16 * )comp, ( Uint16 * )buf ) ;
+		file_load( file[0], buf + 0x500000, 1 ) ;
+		obj_file_reloc( buf + 0x500000, buf ) ;
+		host_temp_free( comp ) ;
+	}
+	head = ( SCENE_HEAD * )( buf + 0x500000 ) ;
+	nlSetCommonTextureOffset( slot ) ;
+	nlObjPutLoadTexture( head->obj[no], head->thd ) ;
+	nlSetCommonTextureOffset( was ) ;
+	return head->obj[no] ;
+}
+
+/* the cursor: Groove Edit's mark (its model 24), moving as ge_model_010 moves it there: it turns in to its row from
+   far off, then spins */
+#define CURSOR_MODEL	24
+#define CURSOR_SLOT		3100
+/* the screen's layers, by distance (2D's z is one): the background, then the panel (106) and the row's bar (105), this
+   cursor where ge_model_010 has it (100), and the text (1.2) */
+#define CURSOR_NEAR		1.0f
+#define CURSOR_Z		( -100.0f * CURSOR_NEAR )
+#define CURSOR_CX		72.5f	/* its middle on the screen, clear of the bar's end and the label */
+#define CURSOR_CY		251.5f	/* the height the menu's camera looks at, as the cursor is measured */
+#define CURSOR_UNIT		( 318.7f / 100.0f / CURSOR_NEAR )	/* the screen's pixels a unit at that depth */
+static PLAYER_WORK *setup_mark ;
+
+static Float setup_mark_y( void )
+{
+	return ( CURSOR_CY - ( host_setup_row_y( setup_mode_index(), setup_row ) + 9.0f ) ) / CURSOR_UNIT ;
+}
+
+static void setup_mark_move( PLAYER_WORK *w )
+{
+	w->in_screen = setup_row < ROW_START ;	/* the list's only */
+	switch( w->routine_0 ){
+	case 0:
+		w->routine_0 ++ ;
+		w->draw_type |= OBJ_ROT_X | OBJ_ROT_Y | OBJ_SCALE | OBJ_POS ;
+		w->scale.x = w->scale.y = 0.95f * CURSOR_NEAR ;
+		w->scale.z = CURSOR_NEAR ;
+		w->rot.x = w->rot.y = 360.0f ;
+		w->timer0 = 10 ;
+		w->acc.x = w->acc.y = 36.0f ;
+		w->pos.x = 50.0f * CURSOR_NEAR ;
+		w->pos.y = 30.0f * CURSOR_NEAR ;
+		w->pos.z = 150.0f * CURSOR_NEAR ;
+		w->spd.x = ( ( CURSOR_CX - 320.0f ) / CURSOR_UNIT - w->pos.x ) / 10.0f ;
+		w->spd.y = ( setup_mark_y() - w->pos.y ) / 10.0f ;
+		w->spd.z = ( CURSOR_Z - w->pos.z ) / 10.0f ;
+	case 1:
+		if( -- w->timer0 < 0 ){
+			w->routine_0 ++ ;
+			w->rot.x = w->rot.y = 0.0f ;
+			w->timer1 = 0 ;
+			break ;
 		}
-		if( i == 1 && Sys->cs_mode_flag != HOME_ARCADE ){	/* EX in the ranking's letters, as high as the baked word */
-			host_font_text( ex_x, 167.0f + i * 68.0f, 11.91f, "EX", 21.0f, lit ? 0 : 0xff808080 ) ;
-		}
+		w->rot.x -= w->acc.x ;
+		w->rot.y -= w->acc.y ;
+		w->pos.x += w->spd.x ;
+		w->pos.y += w->spd.y ;
+		w->pos.z += w->spd.z ;
+		break ;
+	case 2:
+		w->timer1 += 4 ;
+		if( w->timer1 > 360 ) w->timer1 = 0 ;
+		w->rot.x = w->timer1 * 2 ;
+		w->rot.y = w->timer1 ;
+		w->pos.x = ( CURSOR_CX - 320.0f ) / CURSOR_UNIT ;
+		w->pos.y = setup_mark_y() ;
+		break ;
 	}
 }
 
-/* VERSUS's bars for a step: two or three, without the models' labels */
-static const float vs_bar_y[2][3] = { { 8.0f, -8.0f, 0.0f }, { 13.0f, 0.0f, -13.0f } } ;
-
-static void vs_bars_set( int count )
+static void setup_mark_open( void )
 {
 	PLAYER_WORK *w ;
-	int i ;
+	void *obj = setup_borrow( SCENE_GROOVE_EDIT, CURSOR_MODEL, CURSOR_SLOT ) ;
 
-	for( i = 0 ; i < count ; i ++ ){
-		if( ( w = Pull_work( NULL, 3, 0 ) ) == NULL ) return ;
-		w->jmp_addr = cs_menu_move ;
-		w->in_screen = 0 ;
-		w->draw_type |= OBJ_POS | OBJ_FADE ;
-		w->rate_x = 7 ;
-		w->obj_no = w->rate_x ;
-		w->obj = scene_head->obj[( Sint16 )w->rate_x] ;
-		w->id = 5 ;
-		w->type = VS_BAR + vs_step ;
-		w->type0 = i ;
-		w->pos.x = 150.0f ;
-		w->pos.y = vs_bar_y[count == 3][i] ;
-		w->pos.z = -74.985f ;
-		w->rot = op_p3_tbl[1] ;
-		w->col.r = 1.0f ;
-		w->col.g = 0.168f ;
-		w->col.b = 0.0f ;
-	}
+	setup_mark = NULL ;
+	if( obj == NULL || ( w = Pull_work( NULL, 3, 0 ) ) == NULL ) return ;
+	w->jmp_addr = setup_mark_move ;
+	w->in_screen = 0 ;
+	w->obj_no = CURSOR_MODEL ;
+	w->obj = obj ;
+	w->col = op_argb_tbl[0] ;
+	setup_mark = w ;
 }
 
-/* its name in the tiles' lettering, riding on it */
-static void vs_bar_name( PLAYER_WORK *w )
+static void setup_open( void )
 {
-	static const char *const name[3][3] = { { "VS MODE", "VS MODE EX", "" }, { "SINGLE MATCH", "SET MATCH", "" },
-		{ "FIRST TO 3", "FIRST TO 5", "FIRST TO 10" } } ;
-	const char *str = name[w->type - VS_BAR][w->type0] ;
-	/* the bar's middle: the screen is BAR_PX pixels a unit, its middle row 211 */
-	Float y = 211.0f - w->pos.y * BAR_PX - 9.0f ;
+	setup_on = 1 ;
+	setup_row = setup_has( setup_mode_index(), ROW_TEAM ) ? ROW_TEAM : ROW_START ;
+	setup_hid_n = 0 ;
+	Sys->battle_type = team_kind[setup_mode_index()] ;
+	host_font_load() ;
+	setup_mark_open() ;
+}
 
-	host_font_text( 440.0f + w->pos.x * BAR_PX - host_font_width( str, 21.0f ) / 2.0f, y, 11.91f, str, 21.0f,
-		w->col.r > 0.75f ? 0 : 0xff909090 ) ;
+static void setup_show( void )
+{
+	while( setup_hid_n ) setup_hid[-- setup_hid_n]->in_screen = 1 ;
+}
+
+static void setup_draw( void )
+{
+	int mode = setup_mode_index() ;
+
+	host_setup_draw( mode, setup_row, team_kind[mode], *setup_ex( mode ), vs_match ) ;
+}
+
+static void setup_leave( void )
+{
+	setup_on = 0 ;
+	if( setup_mark ) Push_work( setup_mark ) ;
+	setup_mark = NULL ;
+	setup_show() ;
+	Sys->r_no_1 = 3 ;
+	Sys->cnt_3 = 30 ;
+	Sys->cnt_1 = 0 ;
+}
+
+static int setup_out ;	/* EXIT taken: the frames left of the fade out */
+
+static void setup_run( void )
+{
+	int mode = setup_mode_index(), d, count ;
+	Uint16 key = Psw[0].repeat | Psw[1].repeat | Psw[0].on | Psw[1].on ;
+	PLAYER_WORK *w ;
+	Sint8 side ;
+
+	if( setup_out ){	/* leaving as the option screens do: the fade out, then the mode menu afresh, fading in */
+		setup_draw() ;
+		if( -- setup_out ) return ;
+		setup_on = 0 ;
+		setup_mark = NULL ;
+		setup_hid_n = 0 ;
+		Work_chain_init( 5 ) ;
+		Work_chain_init( 3 ) ;
+		demo_exit_sub() ;
+		return ;
+	}
+	for( w = Work_chain_top[3] ; w ; w = w->work_next ){	/* all but the menu's frame, with its help box */
+		if( w->in_screen && w != setup_mark && setup_hid_n < 64 && !( w->id == 0 && w->obj_no == 1 ) ){
+			w->in_screen = 0 ;
+			setup_hid[setup_hid_n ++] = w ;
+		}
+	}
+	Sys->r_no_4 = 0 ;
+	if( mode_pad_enable_sub() ){	/* VERSUS with a pad gone */
+		setup_leave() ;
+		return ;
+	}
+	setup_draw() ;
+	if( Sys->cnt_3 ){
+		Sys->cnt_3 -- ;
+		return ;
+	}
+	if( joy_cancel_ck() ){	/* cancel puts the cursor on EXIT, as on the Groove Edit screens */
+		if( setup_row != ROW_EXIT ){
+			CpSnd_cm_sd_Req( 0x93, 8 ) ;
+			setup_row = ROW_EXIT ;
+			Sys->cnt_3 = 8 ;
+		}
+		return ;
+	}
+	if( key & ( KEY_UP | KEY_DOWN ) ){
+		Sys->cnt_3 = 8 ;
+		CpSnd_cm_sd_Req( 0x90, 8 ) ;
+		if( setup_row == ROW_EXIT ) setup_row = ROW_START ;
+		do setup_row = ( setup_row + ( key & KEY_UP ? 3 : 1 ) ) % 4 ;	/* START and EXIT are one stop */
+		while( !setup_has( mode, setup_row ) ) ;
+		return ;
+	}
+	if( ( key & ( KEY_LEFT | KEY_RIGHT ) ) && setup_row >= ROW_START ){
+		Sys->cnt_3 = 8 ;
+		CpSnd_cm_sd_Req( 0x90, 8 ) ;
+		setup_row = setup_row == ROW_START ? ROW_EXIT : ROW_START ;
+		return ;
+	}
+	if( ( key & ( KEY_LEFT | KEY_RIGHT ) ) && setup_row < ROW_START ){
+		d = key & KEY_LEFT ? -1 : 1 ;
+		count = mode == 2 ? 3 : 5 ;
+		Sys->cnt_3 = 8 ;
+		CpSnd_cm_sd_Req( 0x90, 8 ) ;
+		if( setup_row == ROW_TEAM ) team_kind[mode] = ( team_kind[mode] + d + count ) % count ;
+		else if( setup_row == ROW_MATCH ) vs_match = ( vs_match + d + 4 ) % 4 ;
+		else *setup_ex( mode ) ^= 1 ;
+		Sys->battle_type = team_kind[mode] ;
+		return ;
+	}
+	if( !( side = cs_menu_in_check() ) ) return ;
+	CpSnd_cm_sd_Req( setup_row == ROW_EXIT ? 0x93 : 0x92, 8 ) ;
+	if( setup_row == ROW_EXIT ){
+		setup_out = 31 ;
+		screen_fade_set( -1, 30, SCREEN_FADE_OUT ) ;
+		return ;
+	}
+	Sys->battle_type = team_kind[mode] ;
+	Sys->r_no_1 = 6 ;
+	Sys->cnt_0 = 60 ;
+	Sys->cs_player_flag = side ;
+	if( mode == 1 && vs_is_ex ) vs_ex_begin() ;
+	else if( mode == 0 && arcade_groove ) groove_run_begin() ;
+	else if( mode == 2 && surv_ex ) groove_run_begin() ;
+	else if( mode == 1 ) gr_run_end() ;
+	else groove_run_end() ;
 }
 #endif
