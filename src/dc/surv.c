@@ -286,7 +286,7 @@ void surv_team_fight_end( PLAYER_WORK *w, int match_won )
 /* the ratio run's next match: the person's members still in, in their order, and a random team of one to three against them */
 /* a random number for the ratio team: the game's byte one is too weak where the select calls it, with nothing yet to move it */
 #ifdef HOST_PORT
-extern unsigned long long host_clock_us( void ) ;
+extern unsigned int host_seed_salt ;	/* never the clock itself: netplay's sides must draw alike */
 #endif
 static Uint32 surv_rand( void )
 {
@@ -294,7 +294,7 @@ static Uint32 surv_rand( void )
 
 	n += Rnd() + Sys->game_timer ;
 #ifdef HOST_PORT
-	n += ( Uint32 )( host_clock_us() >> 4 ) ;
+	n += host_seed_salt ;
 #endif
 	n = n * 1103515245u + 12345u ;
 	return n >> 16 ;
@@ -1405,7 +1405,7 @@ void groove_run_begin( void )
 	gd_wins = 0 ;
 	gd_pending = 0 ;
 	gd_state = 0 ;
-	gr_run_start( ( Uint32 )( host_clock_us() >> 3 ) ^ ( Uint32 )Sys->game_timer * 2654435761u, -1, 0 ) ;
+	gr_run_start( host_seed_salt ^ ( Uint32 )Sys->game_timer * 2654435761u, -1, 0 ) ;
 }
 
 /* a Groove Survival run, if one went, ends (at the mode menu, so no card reaches another mode) */
@@ -2419,7 +2419,7 @@ static Sint16 vd_hold, vd_clock ;
 
 void vs_ex_begin( void )
 {
-	gr_vs_start( ( Uint32 )( host_clock_us() >> 3 ) ^ ( Uint32 )Sys->game_timer * 2654435761u ) ;
+	gr_vs_start( host_seed_salt ^ ( Uint32 )Sys->game_timer * 2654435761u ) ;
 	vd_pending = 1 ;
 	vd_loser = -1 ;
 	vd_state = 0 ;

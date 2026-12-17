@@ -294,6 +294,8 @@ extern void edit_player_set( PLAYER_WORK *w ) ;
 
 static Sint16 tag_hp[2][3] ;	/* a member's vitality as it left, thousandths, plus one; 0 it has not */
 static Sint8 tag_now ;		/* set while a tag starts the incoming fighter */
+static Sint32 tag_point[2] ;	/* frames the fighter has been in, for the computer's tags */
+Uint8 tag_cue[2] ;				/* the computer has just picked an attack script (cpu.c): it may tag instead */
 static Uint8 tag_entry[2] ;	/* frames since the incoming fighter jumped in, 0 when none has */
 
 #define TAG_KICK	8	/* the entry's attack: a jumping heavy kick, this many frames in */
@@ -427,6 +429,7 @@ static void tag_vital( PLAYER_WORK *w )
 {
 	int side = w->pl_id, m = w->team_order[w->team_no] ;
 
+	if( !tag_now ) tag_point[side] = tag_cue[side] = 0 ;
 	if( !host_tag || m < 0 || m > 2 ) return ;
 	if( !tag_now && !Sys->round && !w->team_no ) tag_hp[side][0] = tag_hp[side][1] = tag_hp[side][2] = 0 ;
 	if( Sys->win_player != side && tag_hp[side][m] ) w->damage_new = w->damage_old = w->damage_max * ( tag_hp[side][m] - 1 ) / 1000 ;
@@ -439,6 +442,7 @@ static void tag_to( PLAYER_WORK *w, int j )
 	int side = w->pl_id, out = w->team_order[w->team_no], in = w->team_order[j] ;
 	__typeof__( w->xyz ) at = w->xyz ;
 	int face = w->chr_dir, gauge = w->sp_gauge, vital ;
+	Uint8 level = w->pl_nando, rank = w->em_level ;	/* the computer's, which the clearing below would lose */
 
 	if( out < 0 || out > 2 || in < 0 || in > 2 ) return ;
 	tag_exit_set( w ) ;
@@ -450,6 +454,9 @@ static void tag_to( PLAYER_WORK *w, int j )
 	w->load_pl_type = w->team_pl_type[in] ;
 	w->load_color = w->team_color[in] ;
 	Player_work_init( side ) ;
+	w->pl_nando = level ;
+	w->em_level = rank ;
+	tag_point[side] = 0 ;
 	w->keep_sp_gauge = gauge ;
 	pl_data_load( w ) ;
 	pl_sound_load() ;
@@ -462,6 +469,10 @@ static void tag_to( PLAYER_WORK *w, int j )
 	w->chr_dir = face ;
 	w->in_screen = 1 ;
 	pl_to_normal( w ) ;
+	{	/* the gauge on screen: the incoming fighter's groove's */
+		extern void gauge_rebuild( PLAYER_WORK *pl_w ) ;
+		gauge_rebuild( w ) ;
+	}
 	tag_enter( w ) ;
 }
 
@@ -472,6 +483,48 @@ static int tag_free( PLAYER_WORK *w )
 		&& !w->win_flag && !Sys->no_attend_flag && !Sys->game_demo_flag && !Sys->here_busy_flag && !Sys->time_over_flag ;
 }
 
+/* a member's vitality as it would come in, in thousandths */
+static int tag_health( PLAYER_WORK *w, int j )
+{
+	int m = w->team_order[j] ;
+
+	return m >= 0 && m < 3 && tag_hp[w->pl_id][m] ? tag_hp[w->pl_id][m] - 1 : 1000 ;
+}
+
+/* The computer's tags, after Marvel vs. Capcom 2's computer. There the tag is a step in its attack scripts, so
+   here it is looked at as the computer picks an attack script, which comes at no set time: hurt and behind the
+   opponent (its scripts' 8 in 32), long in, or else seldom, less so at the higher levels. None in the first
+   four seconds. */
+static void tag_computer( PLAYER_WORK *w )
+{
+	/* the chance, of 32 less one, that the partner with more vitality is the one: by the level */
+	static const Uint8 healthier[32] = {
+		16, 16, 16, 16, 18, 18, 20, 20, 20, 20, 22, 22, 22, 24, 24, 24,
+		24, 24, 24, 24, 26, 26, 26, 26, 26, 26, 28, 28, 28, 30, 30, 30,
+	} ;
+	int side = w->pl_id, level = w->pl_nando > 31 ? 31 : w->pl_nando ;
+	int mine, theirs, j, k, best, other, chance ;
+
+	k = tag_cue[side] ;
+	tag_cue[side] = 0 ;
+	if( ++ tag_point[side] < 240 || !k || !tag_free( w ) ) return ;
+	j = w->team_no + 1 ;
+	if( j >= w->team_cnt ) return ;
+	best = other = j ;
+	k = j + 1 ;
+	if( k < w->team_cnt ){
+		if( tag_health( w, k ) > tag_health( w, j ) ) best = k ;
+		else other = k ;
+	}
+	mine = w->damage_new * 1000 / w->damage_max ;
+	theirs = w->vs_player->damage_new * 1000 / w->vs_player->damage_max ;
+	chance = level >= 24 ? 3 : level >= 16 ? 2 : 1 ;
+	if( tag_point[side] >= 20 * 60 ) chance = 4 ;
+	if( mine <= 400 && theirs > mine && tag_health( w, best ) > mine ) chance = 8 ;
+	if( ( int )( Rnd() & 31 ) >= chance ) return ;
+	tag_to( w, ( int )( Rnd() & 31 ) > healthier[level] ? other : best ) ;
+}
+
 /* MP+HK swaps to the next member in the order, HP+MK to the one after, as they are pressed. The pair is taken from
    the buttons while it is held, so that no attack comes out with it */
 static void tag_check( PLAYER_WORK *w )
@@ -479,7 +532,7 @@ static void tag_check( PLAYER_WORK *w )
 	static const Uint32 pair[2] = { KEY_MP | KEY_HK, KEY_HP | KEY_MK } ;
 	int k, j ;
 
-	if( !host_tag || w->pl_enemy_flag || Sys->battle_type == BATTLE_SINGLE ) return ;
+	if( !host_tag || Sys->battle_type == BATTLE_SINGLE ) return ;
 	if( tag_entry[w->pl_id] ){
 		if( !w->jump_flag ) tag_entry[w->pl_id] = 0 ;	/* down, or knocked out of it */
 		else if( tag_entry[w->pl_id] ++ == TAG_KICK ){
@@ -492,6 +545,10 @@ static void tag_check( PLAYER_WORK *w )
 			w->pl_sp_buff.trg |= KEY_HK ;
 			w->atck_lever |= KEY_HK ;
 		}
+		return ;
+	}
+	if( w->pl_enemy_flag ){
+		tag_computer( w ) ;
 		return ;
 	}
 	for( k = 0 ; k < 2 ; k ++ ){

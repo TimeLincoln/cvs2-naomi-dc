@@ -2182,6 +2182,10 @@ static Sint32 file_read( const FILE_DATA *file, void *adrs )
 	Sint32 time ;
 	int i ;
 	Sint32 ret ;
+#ifdef HOST_PORT	/* a handle of its own: the queue's may be open in adxf (a tag reads a fighter's files mid-round), and
+				   taking adxf left that one never closed, until none was left */
+	ADXF adxf ;
+#endif
 
 retry :
 	for( ; ; ){		/* a once-through block */

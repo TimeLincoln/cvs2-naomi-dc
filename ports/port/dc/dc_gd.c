@@ -1573,12 +1573,15 @@ void gdFsEntryErrFuncAll(GDFS_ERRFUNC func, void* obj) {
     (void)obj;
 }
 
+void host_game_state(STATE_ADD add);    /* port/sys/restart.c: tag's memory, the groove cards */
+
 /* the Dreamcast's part of the game's state: its pads, its memory card, the file reader's handles and the disc's (not
    the host's files under them), whose reads complete when looked at */
 void dc_state(STATE_ADD add) {
     int i;
     dc_pads_state(add);
     dc_vmu_state(add);
+    host_game_state(add);
     dc_adx_state(add);
     for (i = 0; i <= GD_MAX_OPEN; i++) {
         struct GDS_FS_HANDLE* h = i < GD_MAX_OPEN ? &files[i] : &sys_handle;

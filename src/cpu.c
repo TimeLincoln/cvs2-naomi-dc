@@ -566,6 +566,12 @@ static void atck_reset( PLAYER_WORK *w )
 	w->em_atck = a0_adrs_ret() ;
 	w->em_if_cnt = 0 ;
 	w->em_sw_cnt = 0 ;
+#if defined( HOST_PORT ) && defined( TARGET_DC )
+	{	/* tag: its moment to (pl_main.c) */
+		extern Uint8 tag_cue[2] ;
+		tag_cue[w->pl_id] = 1 ;
+	}
+#endif
 }
 
 /*==============================================================*/

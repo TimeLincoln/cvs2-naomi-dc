@@ -413,11 +413,14 @@ uint32_t state_mode_id(void) {
 }
 
 /* Skip drawing when rollback replays frames. CVS2_RESIM_NODRAW decides if set. Otherwise on with the small state
-   (its checksum leaves out what drawing writes) and off with the whole state */
+   (its checksum leaves out what drawing writes) and off with the whole state, and off for a program with
+   state_must_draw set, whose drawing writes what the peers' checksum has (its menus' boxes, its stages' models) */
+int state_must_draw;
+
 int state_resim_nodraw(void) {
     const char* e = getenv("CVS2_RESIM_NODRAW");
     const char* m = getenv("CVS2_STATE_MIN");
-    return e != NULL ? atoi(e) != 0 : m == NULL || strcmp(m, "all") != 0;
+    return e != NULL ? atoi(e) != 0 : !state_must_draw && (m == NULL || strcmp(m, "all") != 0);
 }
 
 int state_init(void) {

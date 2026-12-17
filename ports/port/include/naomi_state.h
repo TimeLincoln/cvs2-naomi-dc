@@ -146,6 +146,7 @@ uint32_t state_checksum(const STATE* s);        /* right after its save */
    shares at each save (state_checksum_step, with the session's frame) up to the save of frame by */
 uint32_t state_checksum_later(const STATE* s, unsigned frame, unsigned before, unsigned by);
 uint32_t state_mode_id(void);           /* hash of the state list and no-draw setting (0: whole state) */
+extern int state_must_draw;             /* replayed frames are drawn (start.c, the Dreamcast's program) */
 int state_resim_nodraw(void);           /* 1: replayed frames aren't drawn */
 extern const char state_min_text[];     /* the built-in state list (state_min.c) */
 void state_checksum_step(unsigned frame);

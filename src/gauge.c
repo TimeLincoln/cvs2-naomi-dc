@@ -390,6 +390,37 @@ static void pit01_mv02_00( PLAYER_WORK *ew )
 {
 }
 
+#if defined( HOST_PORT ) && defined( TARGET_DC )
+/*--------------------------------------------------------------*/
+/*			A side's power gauge made again, by the groove it	*/
+/*			has now: a tag brings in a fighter with another		*/
+/*--------------------------------------------------------------*/
+void gauge_rebuild( PLAYER_WORK *pl_w )
+{
+	static void ( *const made[] )( PLAYER_WORK *ew ) = {
+		pit01_mv02, pit01_mv02_00, pit01_mv03,
+		pit01_mv02_c0, pit01_mv02_c1, pit01_mv02_a0, pit01_mv02_a1, pit01_mv02_p0, pit01_mv02_p1,
+		pit01_mv02_s0, pit01_mv02_s1, pit01_mv02_n0, pit01_mv02_n1, pit01_mv02_k0, pit01_mv02_k1,
+	} ;
+	PLAYER_WORK *w, *next ;
+	int i ;
+
+	for( w = Work_chain_top[6] ; w != NULL ; w = next ){
+		next = w->work_next ;
+		if( w->ef_w != pl_w ) continue ;
+		for( i = 0 ; i < ( int )( sizeof made / sizeof made[0] ) && w->jmp_addr != made[i] ; i ++ ) ;
+		if( i < ( int )( sizeof made / sizeof made[0] ) ) Push_work( w ) ;
+	}
+	if( ( w = Pull_work( NULL, 6, 1 ) ) == NULL ) return ;	/* as Pit01_set makes it */
+	w->jmp_addr = pit01_mv02 ;
+	w->ef_w = pl_w ;
+	w->draw_type |= OBJ_POS ;
+	w->type0 = w->type = pl_w->pl_id ;
+	w->pl_type = pl_w->pl_type ;
+	w->routine_3 = pl_w->gauge_type ;
+}
+#endif
+
 /*--------------------------------------------------------------*/
 /*			The C groove's level: its mark from the first		*/
 /*			level on (kind 0), and the level's digit (kind 1)	*/

@@ -125,7 +125,9 @@ static const Uint8 sel_panel_chr_tbl[18][20] ;
 
 #if defined( HOST_PORT ) && defined( TARGET_DC )
 extern int mix_list_move( PLAYER_WORK *w, int down, int up ) ;	/* dc/sel_side.c: mixed grooves */
-extern void mix_list_label( PLAYER_WORK *w ) ;
+extern void mix_list_label( void ) ;
+extern void mix_list_set( void ) ;
+extern void mix_list_frame( void ) ;
 extern int mix_list_leave( void ) ;
 extern void host_font_load( void ) ;
 #endif
@@ -331,6 +333,7 @@ static void gr_sel_init( void )
 	SelectWork.sel_status = 1 ;
 	reload_flag = 7 ;
 #if defined( HOST_PORT ) && defined( TARGET_DC )
+	mix_list_set() ;
 	host_font_load() ;
 #endif
 #ifdef TARGET_DC
@@ -367,9 +370,12 @@ static void gr_sel_main( void )
 	case 0:
 	case 1:
 	case 2:
+#if defined( HOST_PORT ) && defined( TARGET_DC )
+		mix_list_frame() ;
+#endif
 		for( i = 0 ; i < 2 ; i ++ ) pl_select_grv_sub( &player_work[i] ) ;
 #if defined( HOST_PORT ) && defined( TARGET_DC )
-		for( i = 0 ; i < 2 ; i ++ ) mix_list_label( &player_work[i] ) ;
+		mix_list_label() ;
 #endif
 		break ;
 	case 3:
@@ -401,6 +407,10 @@ static void gr_sel_wait( void )
 		screen_fade_set( -1, 10, SCREEN_FADE_OUT ) ;
 		SelectWork.sel_end_status = 1 ;
 	}
+#if defined( HOST_PORT ) && defined( TARGET_DC )
+	mix_list_frame() ;
+	mix_list_label() ;
+#endif
 	Work_move( 5 ) ;
 	SelectWork.sel_timer ++ ;
 	GameTransSet( scene_disp_e ) ;
@@ -861,12 +871,13 @@ static void pl_sel_sub_grb( PLAYER_WORK *w )
 {
 	int old ;
 
-	old = w->groove ;
-#if defined( HOST_PORT ) && defined( TARGET_DC )
+#if defined( HOST_PORT ) && defined( TARGET_DC )	/* the port's list, scrolled, with all the EX grooves (dc/sel_side.c) */
 	if( mix_list_move( w, ( w->sys_sw_buff->on | w->sys_sw_buff->repeat ) & KEY_DOWN, ( w->sys_sw_buff->on | w->sys_sw_buff->repeat ) & KEY_UP ) ){
-		if( ( w->sys_sw_buff->on | w->sys_sw_buff->repeat ) & ( KEY_UP | KEY_DOWN ) ) CpSnd_sl_vo_Req( w->pl_id << 2, 8, 0 ) ;
-	} else
-#endif
+		reload_flag |= w->pl_flag + 4 ;
+		CpSnd_sl_vo_Req( w->pl_id << 2, 8, 0 ) ;
+	}
+#else
+	old = w->groove ;
 	if( ( w->sys_sw_buff->on | w->sys_sw_buff->repeat ) & KEY_UP ) w->groove -- ;
 	else if( ( w->sys_sw_buff->on | w->sys_sw_buff->repeat ) & KEY_DOWN ) w->groove ++ ;
 #ifdef TARGET_DC
@@ -885,6 +896,7 @@ static void pl_sel_sub_grb( PLAYER_WORK *w )
 		reload_flag |= w->pl_flag + 4 ;
 		CpSnd_sl_vo_Req( w->pl_id << 2, 8, 0 ) ;
 	}
+#endif
 	if( !( w->sys_sw_buff->on & ( KEY_START | KEY_BUTTON ) ) && ( Sys->cnt_3 > 0 || dbg_flag_ck( 1, 13 ) ) ) return ;
 #ifdef CVS2_REV2
 	w->snk_groove = player_face_type_check( w->pl_id, w->groove ) ;

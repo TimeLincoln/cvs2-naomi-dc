@@ -188,6 +188,8 @@ extern int host_inputs;             /* 1: each side's last frames' stick and but
 extern int host_hitboxes;           /* 1: the boxes the game checks for hits drawn over the fight (port/game/hitbox.c); sets nothing in the game */
 extern void* host_tag_bank(int i);    /* 0x180000 bytes for fighter bank 2 + i */
 extern int host_tag;                /* tag = on: a waiting team member can be swapped in (pl_main.c) */
+extern unsigned int host_seed_salt; /* restart.c: the game's own draws start from it; 0 in netplay */
+extern int host_netplay;            /* a netplay match (restart.c): no files of this player's are read */
 extern int host_cheats;             /* HOST_CHEAT_*: infinite vitality and gauge for each side, and time (s_play.c) */
 /* vitality and gauge for each side alone (s_play.c's CHEAT_*: the same bits), and the clock */
 enum { HOST_CHEAT_VITAL_P1 = 1, HOST_CHEAT_VITAL_P2 = 2, HOST_CHEAT_GAUGE_P1 = 4, HOST_CHEAT_GAUGE_P2 = 8, HOST_CHEAT_TIME = 16 };

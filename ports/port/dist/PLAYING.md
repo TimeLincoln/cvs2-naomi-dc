@@ -419,8 +419,8 @@ Linux packages come with one too.
 The sound comes from the game's own sound driver, just like the board. Where loud voices meet the music, the board's
 mix clips.
 
-- `sound_limit = on` (or F1's LIMIT): keeps the sound from clipping. Off by default, so you hear the board's
-  mix exactly.
+- `sound_limit = off` (or F1's LIMIT): the board's own mix, which clips where loud voices meet the music. On
+  by default, so the sound doesn't clip.
 - `audio_device` (or F1's OUTPUT): plays on another output. Give its name, or any part of the name that only
   that output has. If it's missing or unplugged, the default output plays and the log lists the names.
 - `audio_exclusive` (Windows, or F1's MODE): `off` (default) shares the output with other programs. `on`

@@ -433,6 +433,28 @@ static const Uint8 *sel_obj1_on_tbl[10] = {
 	sel_obj1_on[5], sel_obj1_on[6], sel_obj1_on[7], sel_obj1_on[8], sel_obj1_on[9],
 } ;
 
+#if defined( HOST_PORT ) && defined( TARGET_DC )	/* the port's list is the eight-row one always (dc/sel_side.c) */
+#define SEL_EIGHT	1
+extern Sint8 mix_list[2] ;
+extern Sint8 arc_cur[2], mix_scroll ;	/* each side's entry in the list, and the first entry shown */
+extern Sint8 ex_new[2] ;				/* a side's EX groove changed: the groove number may not have */
+extern EDIT_GROOVE ex_was[2] ;
+#define SEL_GROOVES	( Sys->edit_groove_flag ? 8 : 6 )	/* the rows with a name of their own */
+/* the row a side is on as the list stands, MIXED GROOVE the one after the grooves */
+#define SEL_ROW( side )	( arc_cur[side] - mix_scroll )
+#define SEL_SEEN( r )	( ( r ) >= 0 && ( r ) < 8 )
+#define SEL_AT( side )	( SEL_ROW( side ) < 0 ? 0 : SEL_ROW( side ) > 7 ? 7 : SEL_ROW( side ) )	/* kept on the list */
+#else
+#define SEL_EIGHT	Sys->edit_groove_flag
+#define SEL_AT( side )	( player_work[side].groove )
+#endif
+
+#if defined( HOST_PORT ) && defined( TARGET_DC )
+extern Sint8 ex_new[2] ;	/* a side's EX groove changed this frame (dc/sel_side.c) */
+#define SEL_EX_NEW( w )	ex_new[( w )->pl_type]
+#else
+#define SEL_EX_NEW( w )	0
+#endif
 #define SEL_NOP()	do { } while( 0 )	/* a statement Capcom's source had here, empty in this build */
 
 #ifdef TARGET_DC
@@ -522,7 +544,7 @@ void sel_item02_set( void )
 #ifdef TARGET_DC
 	int n ;
 
-	if( Sys->edit_groove_flag == 0 ){
+	if( !SEL_EIGHT ){
 		p = sel_obj2_tbl ;
 		n = 10 ;
 	} else {
@@ -975,7 +997,7 @@ static void sel_item01( PLAYER_WORK *w )
 				}
 				break ;
 			default:
-				if( w->type == 3 && w->id != player_work[w->pl_type].groove ){
+				if( w->type == 3 && ( w->id != player_work[w->pl_type].groove || SEL_EX_NEW( w ) ) ){
 					w->id = player_work[w->pl_type].groove ;
 #ifdef TARGET_DC
 					if( SEL_IS_EDIT( w->id ) ){
@@ -1029,8 +1051,25 @@ static void sel_item01( PLAYER_WORK *w )
 				}
 				break ;
 			default:
-				if( w->id != player_work[w->pl_type].groove ){
+				if( w->id != player_work[w->pl_type].groove || SEL_EX_NEW( w ) ){
 #ifdef TARGET_DC
+#ifdef HOST_PORT	/* one EX groove for another: the old heights from the one kept */
+#define SEL_WAS( w, f )	( w )->acc.y = ex_was[( w )->pl_type].f ; ( w )->scale.y = ( w )->acc.y ; ( w )->rate_gy = ex_was[( w )->pl_type].f
+					if( SEL_EX_NEW( w ) && SEL_IS_EDIT( w->id ) && w->id == player_work[w->pl_type].groove ){
+						switch( w->pl_color ){
+						case 0: SEL_WAS( w, run ) ; SEL_EDIT_NEW( w, run ) ; break ;
+						case 1: SEL_WAS( w, gc_move ) ; SEL_EDIT_NEW( w, gc_move ) ; break ;
+						case 2: SEL_WAS( w, late_up ) ; SEL_EDIT_NEW( w, late_up ) ; break ;
+						case 3: SEL_WAS( w, step ) ; SEL_EDIT_NEW( w, step ) ; break ;
+						case 4: SEL_WAS( w, small_jump ) ; SEL_EDIT_NEW( w, small_jump ) ; break ;
+						case 5: SEL_WAS( w, roll ) ; SEL_EDIT_NEW( w, roll ) ; break ;
+						case 6: SEL_WAS( w, down_recover ) ; SEL_EDIT_NEW( w, down_recover ) ; break ;
+						case 7: SEL_WAS( w, air_guard ) ; SEL_EDIT_NEW( w, air_guard ) ; break ;
+						case 8: SEL_WAS( w, gc_attack ) ; SEL_EDIT_NEW( w, gc_attack ) ; break ;
+						case 9: SEL_WAS( w, dodge ) ; SEL_EDIT_NEW( w, dodge ) ; break ;
+						}
+					} else
+#endif
 					if( ( w->id == 6 && player_work[w->pl_type].groove == 7 )
 					 || ( w->id == 7 && player_work[w->pl_type].groove == 6 ) ){
 						switch( w->pl_color ){
@@ -1189,12 +1228,9 @@ static void sel_item01( PLAYER_WORK *w )
 /*			A groove's name, lit while a side's cursor is on	*/
 /*			it, and each side's mark							*/
 #if defined( HOST_PORT ) && defined( TARGET_DC )	/* the list's cursor on MIXED GROOVE (dc/sel_side.c): no row is lit */
-extern Sint8 mix_list[2] ;
-#define SEL_LIT( side, k )	( !mix_list[side] && player_work[side].groove == ( k ) )
-#define SEL_HIDE_MIXED( w )	( ( w )->in_screen = !mix_list[( w )->pl_type] )
+#define SEL_LIT( side, k )	( arc_cur[side] == ( k ) )
 #else
 #define SEL_LIT( side, k )	( player_work[side].groove == ( k ) )
-#define SEL_HIDE_MIXED( w )	( ( void )0 )
 #endif
 
 /*==============================================================*/
@@ -1217,7 +1253,7 @@ static void sel_item02( PLAYER_WORK *w )
 			w->col.g = 0.55f ;
 			w->col.b = 0.55f ;
 #ifdef TARGET_DC
-			if( !Sys->edit_groove_flag ) w->pos = sel_obj2_pos0[w->type] ;
+			if( !SEL_EIGHT ) w->pos = sel_obj2_pos0[w->type] ;
 			else w->pos = sel_obj2_pos0_8[w->type] ;
 #else
 			w->pos = sel_obj2_pos0[w->type] ;
@@ -1232,7 +1268,7 @@ static void sel_item02( PLAYER_WORK *w )
 			w->col.g = sel_obj2_col[w->dir].y ;
 			w->col.b = sel_obj2_col[w->dir].z ;
 #ifdef TARGET_DC
-			if( !Sys->edit_groove_flag ) w->pos = sel_obj2_pos1[w->dir] ;
+			if( !SEL_EIGHT ) w->pos = sel_obj2_pos1[w->dir] ;
 			else w->pos = sel_obj2_pos1_8[w->dir] ;
 #else
 			w->pos = sel_obj2_pos1[w->dir] ;
@@ -1251,7 +1287,7 @@ static void sel_item02( PLAYER_WORK *w )
 			if( SelectWork.sel_timer < 125 ) return ;
 			w->dir = player_work[w->pl_type].groove ;
 #ifdef TARGET_DC
-			if( !Sys->edit_groove_flag ) w->pos.y = sel_obj2_y[w->dir] ;
+			if( !SEL_EIGHT ) w->pos.y = sel_obj2_y[w->dir] ;
 			else w->pos.y = sel_obj2_y_8[w->dir] ;
 #else
 			w->pos.y = sel_obj2_y[w->dir] ;
@@ -1301,6 +1337,14 @@ static void sel_item02( PLAYER_WORK *w )
 		case 5:
 		case 6:
 		case 7:
+#if defined( HOST_PORT ) && defined( TARGET_DC )
+			{
+				int r = w->type - mix_scroll ;
+
+				w->in_screen = w->type < SEL_GROOVES && SEL_SEEN( r ) ;
+				if( SEL_SEEN( r ) ) w->pos = sel_obj2_pos0_8[r] ;
+			}
+#endif
 			switch( w->routine_1 ){
 			case 0:
 				if( ( SEL_LIT( 0, w->type ) && ( Sys->sanka_flag & ( 1 << player_work[0].pl_id ) ) )
@@ -1317,19 +1361,32 @@ static void sel_item02( PLAYER_WORK *w )
 			}
 			break ;
 		case 8:
+#if defined( HOST_PORT ) && defined( TARGET_DC )
+			{
+				int r = SEL_ROW( w->pl_type ) ;
+
+				if( SEL_SEEN( r ) ) w->pos = sel_obj2_pos1_8[r] ;
+				if( w->routine_1 != 1 ) w->in_screen = SEL_SEEN( r ) ;
+				if( mix_list[w->pl_type] ) w->col.r = w->col.g = w->col.b = 1.0f ;
+				else {
+					w->col.r = sel_obj2_col[w->dir].x ;
+					w->col.g = sel_obj2_col[w->dir].y ;
+					w->col.b = sel_obj2_col[w->dir].z ;
+				}
+			}
+#endif
 			switch( w->routine_1 ){
 			case 0:
-				SEL_HIDE_MIXED( w ) ;
 				if( player_work[w->pl_type].groove != w->dir ){
 					w->dir = player_work[w->pl_type].groove ;
 					w->col.r = sel_obj2_col[w->dir].x ;
 					w->col.g = sel_obj2_col[w->dir].y ;
 					w->col.b = sel_obj2_col[w->dir].z ;
-#ifdef TARGET_DC
-					if( !Sys->edit_groove_flag ) w->pos = sel_obj2_pos1[w->dir] ;
-					else w->pos = sel_obj2_pos1_8[w->dir] ;
-#else
+#if !defined( TARGET_DC )
 					w->pos = sel_obj2_pos1[w->dir] ;
+#elif !defined( HOST_PORT )
+					if( !SEL_EIGHT ) w->pos = sel_obj2_pos1[w->dir] ;
+					else w->pos = sel_obj2_pos1_8[w->dir] ;
 #endif
 					break ;
 				}
@@ -1371,14 +1428,13 @@ static void sel_item02( PLAYER_WORK *w )
 		case 9:
 			switch( w->routine_1 ){
 			case 0:
-				SEL_HIDE_MIXED( w ) ;
 				if( player_work[w->pl_type].groove != w->dir ){
 					w->dir = player_work[w->pl_type].groove ;
-#ifdef TARGET_DC
-					if( !Sys->edit_groove_flag ) w->pos.y = sel_obj2_y[w->dir] ;
-					else w->pos.y = sel_obj2_y_8[w->dir] ;
-#else
+#if !defined( TARGET_DC )
 					w->pos.y = sel_obj2_y[w->dir] ;
+#elif !defined( HOST_PORT )
+					if( !SEL_EIGHT ) w->pos.y = sel_obj2_y[w->dir] ;
+					else w->pos.y = sel_obj2_y_8[w->dir] ;
 #endif
 				}
 				if( SelectWork.end_sel_pl & ( 1 << w->pl_type ) ){
@@ -1399,6 +1455,14 @@ static void sel_item02( PLAYER_WORK *w )
 					w->in_screen ^= 1 ;
 				}
 			}
+#if defined( HOST_PORT ) && defined( TARGET_DC )
+			{
+				int r = SEL_ROW( w->pl_type ) ;
+
+				if( SEL_SEEN( r ) ) w->pos.y = sel_obj2_y_8[r] ;
+				if( w->routine_1 != 1 || !SEL_SEEN( r ) ) w->in_screen = SEL_SEEN( r ) ;
+			}
+#endif
 			w->utimer += 2 ;
 			if( w->utimer >= 206 ) w->utimer = 0 ;
 			w->scroll_u = w->utimer / 256.0f ;
@@ -1419,11 +1483,11 @@ static void sel_item03( PLAYER_WORK *w )
 	switch( w->routine_0 ){
 	case 0:
 		if( SelectWork.sel_timer < 140 ) return ;
-		w->dir = player_work[w->type & 1].groove ;
+		w->dir = SEL_AT( w->type & 1 ) ;
 		w->pos.x = sel_obj3_pos0[w->type].x ;
 		w->pos.z = sel_obj3_pos0[w->type].z ;
 #ifdef TARGET_DC
-		if( !Sys->edit_groove_flag ){
+		if( !SEL_EIGHT ){
 			w->pos.y = sel_obj3_y[w->dir] ;
 			w->spd.x = ( sel_obj3_pos1[w->type].x - sel_obj3_pos0[w->type].x ) / 10.0f ;
 			w->spd.y = ( sel_obj3_y[w->dir] - sel_obj3_y[w->dir] ) / 10.0f ;
@@ -1467,7 +1531,7 @@ static void sel_item03( PLAYER_WORK *w )
 		case 0:
 			if( -- w->timer0 <= 0 ){
 #ifdef TARGET_DC
-				if( Sys->edit_groove_flag == 0 ){
+				if( !SEL_EIGHT ){
 					w->pos.x = sel_obj3_pos1[w->type].x ;
 					w->pos.y = sel_obj3_y[w->dir] ;
 					w->pos.z = sel_obj3_pos1[w->type].z ;
@@ -1490,16 +1554,16 @@ static void sel_item03( PLAYER_WORK *w )
 			}
 			break ;
 		case 1:
-			if( player_work[w->type & 1].groove != w->dir ){
+			if( SEL_AT( w->type & 1 ) != w->dir ){
 #ifdef TARGET_DC
-				if( !Sys->edit_groove_flag ) w->pos.y = sel_obj3_y[w->dir] ;
+				if( !SEL_EIGHT ) w->pos.y = sel_obj3_y[w->dir] ;
 				else w->pos.y = sel_obj3_y_8[w->dir] ;
-				w->dir = player_work[w->type & 1].groove ;
-				if( !Sys->edit_groove_flag ) w->acc.y = sel_obj3_y[w->dir] ;
+				w->dir = SEL_AT( w->type & 1 ) ;
+				if( !SEL_EIGHT ) w->acc.y = sel_obj3_y[w->dir] ;
 				else w->acc.y = sel_obj3_y_8[w->dir] ;
 #else
 				w->pos.y = sel_obj3_y[w->dir] ;
-				w->dir = player_work[w->type & 1].groove ;
+				w->dir = SEL_AT( w->type & 1 ) ;
 				w->acc.y = sel_obj3_y[w->dir] ;
 #endif
 				w->spd.y = w->pos.y ;

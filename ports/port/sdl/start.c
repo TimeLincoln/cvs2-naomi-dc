@@ -30,6 +30,7 @@
 #include "aica.h"
 #include "groove_run.h"
 #include "naomi_host.h"
+#include "naomi_state.h"
 #ifdef CVS2_DC_HOLD
 #include "disc_hold.h"
 #endif
@@ -39,13 +40,8 @@
 
 #define CONFIG "cvs2.cfg"
 
-/* the sound's limiter (aica.c) by default: on the handhelds and the MiSTer; not on the PC, whose sound stays the
-   board's mix exactly, clipping and all */
-#if defined(__3DS__) || defined(__PSP__) || defined(CVS2_MISTER)
+/* the sound's limiter (aica.c) by default: on; sound_limit = off gives the board's mix exactly, clipping and all */
 #define SOUND_LIMIT 1
-#else
-#define SOUND_LIMIT 0
-#endif
 
 enum { ARCADE, DC, MODES };
 
@@ -215,7 +211,7 @@ static const struct {
     { "unlock", "earned", ON_PSP, NEEDS_ANY,
       "Shin Akuma, God Rugal, the hidden stages and the options' secrets in every game: all, or earned (as won).\n"
       "The memory card keeps only what you really won" },
-    { "sound_limit", "off", ON_PC, NEEDS_ANY,
+    { "sound_limit", "on", ON_PC, NEEDS_ANY,
       "The sound kept within range where loud voices meet the music: on, or off for the board's own mix, which clips\n"
       "there (F1's SOUND LIMIT sets it too)" },
     { "audio_device", "default", ON_PC, NEEDS_ANY,
@@ -1471,6 +1467,7 @@ int start_game(void) {
                  gr_mult(GR_DAMAGE), gr_mult(GR_REDUCTION), gr_mult(GR_VITALITY), gr_mult(GR_GUARD), gr_mult(GR_HEAL));
     }
     host_cheats = 0;
+    host_seed_salt = (unsigned int)(host_clock_us() >> 3);
     if (getenv("CVS2_FRAMES") == NULL) {
         host_cheats = (config_flag("cheat_vitality_p1", "on", "off", 0) ? HOST_CHEAT_VITAL_P1 : 0) |
                       (config_flag("cheat_vitality_p2", "on", "off", 0) ? HOST_CHEAT_VITAL_P2 : 0) |
@@ -1481,7 +1478,8 @@ int start_game(void) {
 #ifdef CVS2_NETPLAY
     if (net_on()) {
         host_cheats = 0;
-        host_tag = 0;
+        host_netplay = 1;
+        host_seed_salt = 0;
     }
 #endif
     if (host_cheats) {
@@ -1535,6 +1533,7 @@ int start_game(void) {
 #ifdef CVS2_DC_HOLD
         disc_hold_drop();   /* the Dreamcast disc's memory the arcade's */
 #endif
+        state_must_draw = 0;
 #if !defined(__3DS__) && !defined(__PSP__)
         if (!unpack_arcade()) {
             return 0;
@@ -1566,6 +1565,7 @@ int start_game(void) {
         HOST_CRUMB("host_keep_program");
         host_keep_program(&dc_program);
         HOST_CRUMB("dc_init");
+        state_must_draw = 1;
         if (!dc_init(&dc_program, path[mode])) {
             return 0;
         }

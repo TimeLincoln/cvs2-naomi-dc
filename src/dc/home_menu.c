@@ -13,6 +13,7 @@ extern void *memset( void *s, int c, unsigned long n ) ;
 #ifdef HOST_PORT
 #include "font.h"
 extern void *host_temp_alloc( unsigned long size ) ;
+extern void *host_kept( const void *key ) ;
 extern void host_temp_free( void *p ) ;
 extern void host_log( const char *fmt, ... ) ;
 extern char *strcpy( char *s1, const char *s2 ) ;
@@ -1377,27 +1378,29 @@ static Sint8 *setup_ex( int mode )
 	return mode == 1 ? &vs_is_ex : mode == 2 ? &surv_ex : &arcade_groove ;
 }
 
-/* a model borrowed from another screen's files, its textures from slot on: the files are read once into a buffer of
-   their own, so the menu's stay where they are */
-static void *setup_borrow( int scene, int no, int slot )
+/* a model of another screen's scene, loaded into a buffer of its own (*keep, one a scene) with its
+   textures at slot, for a screen to show beside its own */
+#define BORROW_SIZE	0x100000	/* host_kept's place: the textures (under 0xc0000 for the scenes borrowed), then the models */
+#define BORROW_OBJ	0x0c0000
+void *host_borrow( Uint8 **keep, int scene, int no, int slot )
 {
-	static Uint8 *buf ;
 	const Sint16 *file = &scene_file_tbl[scene * 2] ;
 	SCENE_HEAD *head ;
-	Uint8 *comp ;
+	Uint8 *buf = *keep, *comp ;
 	int was = nl_tex_offset ;
 
 	if( buf == NULL ){
 		comp = ( Uint8 * )host_temp_alloc( stream_tbl[file[1]].size + 4096 ) ;
-		buf = ( Uint8 * )host_temp_alloc( 0x500000 + stream_tbl[file[0]].size + 4096 ) ;
-		if( comp == NULL || buf == NULL ) return NULL ;
+		buf = ( Uint8 * )host_kept( keep ) ;
+		if( comp == NULL || buf == NULL || stream_tbl[file[0]].size > BORROW_SIZE - BORROW_OBJ ) return NULL ;
 		file_load( file[1], comp, 1 ) ;
 		lz_unpack16( ( Sint16 * )comp, ( Uint16 * )buf ) ;
-		file_load( file[0], buf + 0x500000, 1 ) ;
-		obj_file_reloc( buf + 0x500000, buf ) ;
+		file_load( file[0], buf + BORROW_OBJ, 1 ) ;
+		obj_file_reloc( buf + BORROW_OBJ, buf ) ;
 		host_temp_free( comp ) ;
+		*keep = buf ;
 	}
-	head = ( SCENE_HEAD * )( buf + 0x500000 ) ;
+	head = ( SCENE_HEAD * )( buf + BORROW_OBJ ) ;
 	nlSetCommonTextureOffset( slot ) ;
 	nlObjPutLoadTexture( head->obj[no], head->thd ) ;
 	nlSetCommonTextureOffset( was ) ;
@@ -1467,7 +1470,8 @@ static void setup_mark_move( PLAYER_WORK *w )
 static void setup_mark_open( void )
 {
 	PLAYER_WORK *w ;
-	void *obj = setup_borrow( SCENE_GROOVE_EDIT, CURSOR_MODEL, CURSOR_SLOT ) ;
+	static Uint8 *keep ;
+	void *obj = host_borrow( &keep, SCENE_GROOVE_EDIT, CURSOR_MODEL, CURSOR_SLOT ) ;
 
 	setup_mark = NULL ;
 	if( obj == NULL || ( w = Pull_work( NULL, 3, 0 ) ) == NULL ) return ;

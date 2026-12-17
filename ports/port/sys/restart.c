@@ -17,6 +17,9 @@ int host_freeplay;
 int host_framedata;  /* the frame data readout, from cvs2.cfg and F1's VIDEO */
 int host_inputs;     /* the input history, from cvs2.cfg and F1's VIDEO */
 int host_hitboxes;  /* the hitbox overlay, from cvs2.cfg and F1's VIDEO */
+void state_add_kept(void* p, size_t n, const char* name);     /* naomi_state.h */
+void gr_state(void (*add)(void* p, size_t n, const char* name));  /* groove_run.c */
+
 static unsigned char tag_ram[4][0x180000] __attribute__((aligned(32)));
 
 /* a fighter bank past the sides' own two (game_file.c) */
@@ -24,7 +27,9 @@ void* host_tag_bank(int i) {
     return tag_ram[i & 3];
 }
 
-int host_tag;       /* the match is a tag one, chosen in the mode menu (or a replay's); never in netplay */
+int host_tag;       /* the match is a tag one, chosen in the mode menu (or a replay's) */
+unsigned int host_seed_salt;   /* the clock at the start, for the game's own draws; 0 in netplay, both sides alike */
+int host_netplay;   /* a netplay match: both sides alike, so none of this player's own files */
 int host_cheats;    /* HOST_CHEAT_* bits, from cvs2.cfg and F1's CHEATS; never in netplay or a test run */
 int host_unlock;    /* the Dreamcast's bosses and hidden stages open for each game (o_sub1.c), never saved */
 uint32_t host_tex_serials;
@@ -118,4 +123,11 @@ void host_restart(void) {
     if (host_restart_hook != NULL) {
         host_restart_hook(1);
     }
+}
+
+/* the port's memory the game's frames change, for rollback to keep: tag's, and Groove Endless's cards */
+void host_game_state(void (*add)(void* p, size_t n, const char* name)) {
+    state_add_kept(tag_ram, sizeof tag_ram, "tag fighters");
+    add(&host_tag, sizeof host_tag, "tag match");
+    gr_state(add);
 }

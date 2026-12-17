@@ -39,6 +39,9 @@ void host_ratio_rank_save(const void* table, int size) {
 void host_ex_bank_load(void* bank, int size) {
     char magic[sizeof EX_MAGIC];
     unsigned char read[512];
+    if (host_netplay) {
+        return;
+    }
     FILE* f = fopen(host_save_path("ex_grooves.bin"), "rb");
     if (f == NULL) {
         return;
@@ -54,6 +57,9 @@ void host_ex_bank_save(const void* bank, int size) {
     char path[1100], tmp[1110];
     FILE* f;
     int whole;
+    if (host_netplay) {
+        return;
+    }
     snprintf(path, sizeof path, "%s", host_save_path("ex_grooves.bin"));
     snprintf(tmp, sizeof tmp, "%s.new", path);
     if ((f = fopen(tmp, "wb")) == NULL) {

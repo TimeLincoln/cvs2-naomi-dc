@@ -802,6 +802,20 @@ int gr_gauge_fill_now(void) {
 
 /* ---- EX VERSUS ---- */
 
+/* what the game's frames change here, for rollback to keep */
+void gr_state(void (*add)(void* p, size_t n, const char* name)) {
+    add(runs, sizeof runs, "groove cards");
+    add(&cur, sizeof cur, "groove cards' side");
+    add(&versus, sizeof versus, "groove cards' versus");
+    add(&pair_attacker, sizeof pair_attacker, "groove cards' attacker");
+    add(&pair_defender, sizeof pair_defender, "groove cards' defender");
+    add(&table, sizeof table, "groove cards' table");
+    add(seen_vit, sizeof seen_vit, "groove cards' vitality");
+    add(seen_guard, sizeof seen_guard, "groove cards' guard");
+    add(&seen_owned, sizeof seen_owned, "groove cards' abilities");
+    add(&seen_gauge, sizeof seen_gauge, "groove cards' gauge");
+}
+
 void gr_vs_start(uint32_t seed) {
     gr_run_start(seed, -1, 0);
     runs[1] = runs[0];
@@ -997,3 +1011,19 @@ int gr_env_start(void) {
 #include <stdlib.h>
 void* host_temp_alloc(size_t size) { return malloc(size); }
 void host_temp_free(void* p) { free(p); }
+
+/* a place in the program for data the game keeps a pointer to: the same one for key each time, so that a frame run
+   again finds it where it was, and the same in both netplay sides' programs, whose checksums leave such a pointer a
+   mark (an allocated block's address would differ) */
+void* host_kept(const void* key) {
+    static const void* keys[2];
+    static unsigned char kept[2][0x100000] __attribute__((aligned(32)));
+    int i;
+    for (i = 0; i < 2; i++) {
+        if (keys[i] == key || keys[i] == NULL) {
+            keys[i] = key;
+            return kept[i];
+        }
+    }
+    return NULL;
+}

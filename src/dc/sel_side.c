@@ -58,10 +58,17 @@ Sint8 mix_gr[2][3] ;
 static Sint8 mix_meter_type[2] ;	/* the gauge the meter kept was filled in, -1 none yet */
 static Uint8 mix_set[2] ;			/* the slots whose groove is chosen, a bit each */
 Sint8 mix_list[2] ;				/* the arcade's groove list's cursor is on MIXED GROOVE */
+Sint8 arc_cur[2] ;				/* the entry each side's cursor is on, in that list */
+Sint8 mix_scroll ;				/* the first entry in its eight rows */
+Sint8 ex_new[2] ;				/* a side's EX groove changed this frame: its panel to follow */
+EDIT_GROOVE ex_was[2] ;			/* and what it was */
 static Sint8 mix_from ;				/* the arcade's list handed over to this select */
 static Sint8 mix_side[2], mix_kept[2] ;	/* what each side chose there: mixed, else its groove */
 static Sint8 mix_easy ;				/* Sys->easy_sel_flag to put back */
 extern Float host_outline_text( Float x, Float y, Float z, const char *str, Float height, Uint32 argb ) ;
+extern void *host_borrow( Uint8 **keep, int scene, int no, int slot ) ;
+extern void mix_label( Float cx, Float y, Float z, Float height, Uint32 argb ) ;
+extern void ex_label( int k, Float cx, Float y, Float z, Float height, Uint32 argb ) ;
 
 /* the teams it is offered to, and played in: more than one fighter, offline, and no replay (it keeps one groove a side) */
 static int mix_mode( void )
@@ -1338,39 +1345,141 @@ void mix_select_badges( void )
 			g = mix_gr[side][slot] ;
 			if( g < 6 ) sprintf( s, "%c", "CAPSNK"[g] ) ;
 			else sprintf( s, "%d", g - 5 ) ;
-			host_outline_text( ( side ? 547.0f : 93.0f ) - host_outline_text( 0.0f, 0.0f, 0.0f, s, 24.0f, 0 ) / 2.0f, row[slot], 3.0f, s, 24.0f, g < 6 ? mix_colour[g] : 0 ) ;
+			host_outline_text( ( side ? 600.0f : 40.0f ) - host_outline_text( 0.0f, 0.0f, 0.0f, s, 24.0f, 0 ) / 2.0f, row[slot], 3.0f, s, 24.0f, g < 6 ? mix_colour[g] : 0 ) ;
 		}
 	}
 }
+/* the arcade list's place on screen */
+#define MIX_LIST_X		320.0f
+#define MIX_LIST_Y		110.0f	/* the first row's top, and a row to the next */
+#define MIX_LIST_STEP	33.85f
+#define MIX_LIST_H		20.0f
+
 /*==============================================================*/
 /*	The arcade's own select (select.c): MIXED GROOVE after the	*/
 /*	last groove of its list, and on to this select for the rest	*/
 /*==============================================================*/
-/* its groove step, a frame: 1 when the cursor's move was taken here. down and up are this frame's */
-int mix_list_move( PLAYER_WORK *w, int down, int up )
+/* the list: Versus's own, then MIXED GROOVE */
+static int arc_list( Sint8 *list, int side )
 {
-	int side = w->pl_id, last = Sys->edit_groove_flag ? 7 : 5 ;
+	Sint8 n = 0 ;
 
-	if( !mix_mode() ) return 0 ;
-	if( mix_list[side] ){
-		if( down ) w->groove = 0 ;
-		else if( up ) w->groove = last ;
-		else return 1 ;
-		mix_list[side] = 0 ;
-		return 1 ;
-	}
-	if( ( down && w->groove == last ) || ( up && w->groove == 0 ) ){
-		mix_list[side] = 1 ;
-		return 1 ;
-	}
-	return 0 ;
+	esel_sel_gv_sub0( list, &n, side ) ;
+	if( mix_mode() ) list[n ++] = MIX_ENTRY ;
+	return n ;
 }
 
-void mix_list_label( PLAYER_WORK *w )
+/* the side's cursor on entry cur: its groove taken, and the list scrolled to show it */
+static void arc_take( PLAYER_WORK *w, const Sint8 *list, int n, int cur )
 {
-	const char *s = "GROOVE RMX" ;
+	int side = w->pl_id, g = list[cur] ;
 
-	if( mix_list[w->pl_id] ) host_outline_text( ( w->pl_id ? 528.0f : 112.0f ) - host_outline_text( 0.0f, 0.0f, 0.0f, s, 16.0f, 0 ) / 2.0f, 228.0f, 3.0f, s, 16.0f, 0 ) ;
+	arc_cur[side] = cur ;
+	mix_list[side] = g == MIX_ENTRY ;
+	if( g < 6 ) w->groove = g ;
+	else if( g != MIX_ENTRY ){
+		ex_was[side] = CS_Groove_Work[side] ;
+		ex_bank_take( side, g - 6 ) ;
+		ex_pick[side] = g - 6 ;
+		ex_new[side] = 1 ;
+		w->groove = 6 + side ;
+	}
+	if( cur < mix_scroll ) mix_scroll = cur ;
+	if( cur > mix_scroll + 7 ) mix_scroll = cur - 7 ;
+}
+
+/* its groove step, a frame: 1 when the cursor moved. down and up are this frame's */
+int mix_list_move( PLAYER_WORK *w, int down, int up )
+{
+	Sint8 list[15] ;
+	int n = arc_list( list, w->pl_id ) ;
+
+	if( !up && !down ) return 0 ;
+	arc_take( w, list, n, ( arc_cur[w->pl_id] + ( up ? n - 1 : 1 ) ) % n ) ;
+	return 1 ;
+}
+
+/* a frame's start, before the sides move */
+void mix_list_frame( void )
+{
+	ex_new[0] = ex_new[1] = 0 ;
+}
+
+/* the arrows: the ranking page's own two (its models 24 and 25), white as there */
+#define MIX_ARROW_SLOT	3200
+#define MIX_ARROW_NEAR	0.12f
+static PLAYER_WORK *mix_arrow_w[2] ;	/* up, down */
+
+static void mix_arrow_move( PLAYER_WORK *w )
+{
+}
+
+static void mix_arrow_set( void )
+{
+	static Uint8 *keep ;
+	PLAYER_WORK *w ;
+	void *obj ;
+	int i ;
+
+	for( i = 0 ; i < 2 ; i ++ ){
+		mix_arrow_w[i] = NULL ;
+		obj = host_borrow( &keep, SCENE_OPT_RANK, 24 + i, MIX_ARROW_SLOT ) ;
+		if( obj == NULL || ( w = Pull_work( NULL, 5, 1 ) ) == NULL ) continue ;
+		w->jmp_addr = mix_arrow_move ;
+		w->obj_no = 24 + i ;
+		w->obj = obj ;
+		/* the model is some 98 units off, at the screen's left: drawn smaller about the eye, the same
+		   on screen but in front of the list, then moved to its middle, above and below it */
+		w->draw_type = OBJ_POS | OBJ_SCALE ;
+		w->scale.x = w->scale.y = w->scale.z = MIX_ARROW_NEAR ;
+		w->pos.x = 88.0f * MIX_ARROW_NEAR ;
+		w->pos.y = ( i ? 15.8f : -9.5f ) * MIX_ARROW_NEAR ;
+		w->pos.z = 0.0f ;
+		w->col = op_argb_tbl[0] ;
+		w->in_screen = 0 ;
+		mix_arrow_w[i] = w ;
+	}
+}
+
+/* the groove screen set up: each side on the groove it has */
+void mix_list_set( void )
+{
+	Sint8 list[15] ;
+	PLAYER_WORK *w ;
+	int i, n, k, want ;
+
+	mix_scroll = 0 ;
+	mix_list_frame() ;
+	for( i = 0 ; i < 2 ; i ++ ){
+		w = &player_work[i] ;
+		arc_cur[i] = mix_list[i] = 0 ;
+		if( !( Sys->sanka_flag & ( 1 << i ) ) ) continue ;
+		n = arc_list( list, i ) ;
+		want = w->groove < 6 ? w->groove : 6 + ex_pick[i] ;
+		for( k = 0 ; k < n && list[k] != want ; k ++ ) ;
+		arc_take( w, list, n, k < n ? k : 0 ) ;
+	}
+	mix_arrow_set() ;
+}
+
+/* the list's own part, a frame: the rows without a name model (EX3 to EX8 and MIXED GROOVE,
+   by the names the other select has for them), and an arrow where there is more */
+void mix_list_label( void )
+{
+	Sint8 list[15] ;
+	int n = arc_list( list, 0 ), i, lit ;
+	Float y ;
+
+	if( SelectWork.sel_timer < 125 ) return ;
+	for( i = mix_scroll ; i < n && i < mix_scroll + 8 ; i ++ ){
+		if( list[i] < 8 ) continue ;
+		lit = ( ( Sys->sanka_flag & 1 ) && arc_cur[0] == i ) || ( ( Sys->sanka_flag & 2 ) && arc_cur[1] == i ) ;
+		y = MIX_LIST_Y + MIX_LIST_STEP * ( i - mix_scroll ) ;
+		if( list[i] == MIX_ENTRY ) mix_label( MIX_LIST_X, y, 3.0f, MIX_LIST_H, lit ? 0xffffffffu : 0xff8c8c8cu ) ;
+		else ex_label( list[i] - 6, MIX_LIST_X, y, 3.0f, MIX_LIST_H, lit ? 0xffffffffu : 0xff8c8c8cu ) ;
+	}
+	if( mix_arrow_w[0] != NULL ) mix_arrow_w[0]->in_screen = mix_scroll > 0 ;
+	if( mix_arrow_w[1] != NULL ) mix_arrow_w[1]->in_screen = mix_scroll + 8 < n ;
 }
 
 /* the grooves chosen: 1 when a side took mixed, and this select takes over */
@@ -1381,7 +1490,7 @@ int mix_list_leave( void )
 	if( !mix_list[0] && !mix_list[1] ) return 0 ;
 	for( i = 0 ; i < 2 ; i ++ ){
 		mix_side[i] = mix_list[i] ;
-		mix_kept[i] = mix_list[i] ? 0 : player_work[i].groove ;
+		mix_kept[i] = mix_list[i] ? 0 : player_work[i].groove < 6 ? player_work[i].groove : 6 + ex_pick[i] ;
 		mix_list[i] = 0 ;
 	}
 	mix_from = 1 ;
@@ -1405,5 +1514,6 @@ void mix_select_reset( void )
 	mix_from = 0 ;
 	mix_on[0] = mix_on[1] = 0 ;
 	mix_list[0] = mix_list[1] = 0 ;
+	mix_scroll = 0 ;
 }
 #endif

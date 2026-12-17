@@ -381,7 +381,7 @@ static void change_video(int a, int way) {
 #endif
 }
 
-/* the sound's limiter (aica.c), at once, kept in cvs2.cfg as sound_limit; off by default, the board's mix exactly */
+/* the sound's limiter (aica.c), at once, kept in cvs2.cfg as sound_limit; on by default, off the board's mix exactly */
 static void change_sound(void) {
     aica_set_limit(!aica_limit());
     config_set("sound_limit", aica_limit() ? "on" : "off");
