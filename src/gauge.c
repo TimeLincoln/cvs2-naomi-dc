@@ -961,6 +961,10 @@ static void pit01_mv02_k1( PLAYER_WORK *ew )
 /*			The groove's name, by the groove and the side; a	*/
 /*			name of its own for pl_ism_flag 6 and 7				*/
 /*--------------------------------------------------------------*/
+#ifdef HOST_PORT
+extern Sint8 ex_pick[2] ;
+extern void ex_label( int k, Float cx, Float y, Float z, Float height, Uint32 argb ) ;
+#endif
 static void pit01_mv03( PLAYER_WORK *ew )
 {
 	static Uint16 name_no[6 * 2] = {
@@ -970,6 +974,13 @@ static void pit01_mv03( PLAYER_WORK *ew )
 	PLAYER_WORK *pl_w ;
 
 	pl_w = ew->ef_w ;
+#ifdef HOST_PORT	/* the third to the eighth EX groove: no model, its name drawn each frame */
+	if( ( pl_w->pl_ism_flag == 6 || pl_w->pl_ism_flag == 7 ) && pl_w->gauge_type != -1 && ex_pick[pl_w->pl_id] >= 2 ){
+		ew->in_screen = 0 ;
+		ex_label( ex_pick[pl_w->pl_id], pl_w->pl_id ? 400.0f : 244.0f, 437.0f, 3.0f, 12.0f, 0 ) ;
+		return ;
+	}
+#endif
 	if( ew->routine_0 != 0 ) return ;
 	ew->routine_0 ++ ;
 	ew->in_screen = 1 ;
@@ -979,9 +990,14 @@ static void pit01_mv03( PLAYER_WORK *ew )
 		return ;
 	}
 	if( pl_w->pl_ism_flag == 6 || pl_w->pl_ism_flag == 7 ){
-		ew->pos.x = name_x[( pl_w->pl_ism_flag - 6 ) * 2 + pl_w->pl_id] ;
-		ew->obj_no = pl_w->pl_ism_flag + 91 ;
-		ew->obj = scene_head->obj[pl_w->pl_ism_flag - 6 + 97] ;
+		int k = pl_w->pl_ism_flag - 6 ;
+
+#ifdef HOST_PORT
+		k = ex_pick[pl_w->pl_id] ;
+#endif
+		ew->pos.x = name_x[k * 2 + pl_w->pl_id] ;
+		ew->obj_no = k + 97 ;
+		ew->obj = scene_head->obj[k + 97] ;
 	} else {
 		ew->obj_no = name_no[pl_w->gauge_type * 2 + pl_w->pl_id] ;
 		ew->obj = scene_head->obj[name_no[pl_w->gauge_type * 2 + pl_w->pl_id]] ;

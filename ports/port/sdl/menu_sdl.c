@@ -455,7 +455,7 @@ static int region_waiting(void) {
    (port/dc/dc_eng.c: installed then from a .dcp beside the disc or the program) */
 static int english_set(void) {
     const char* l = config_get("language");
-    return l != NULL && strcmp(l, "en") == 0;
+    return l == NULL || strcmp(l, "en") == 0;      /* none set: English (start.c) */
 }
 
 static void change_language(void) {

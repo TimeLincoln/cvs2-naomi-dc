@@ -66,6 +66,8 @@ Sint8 surv_enemy_tbl[4 * 48] = {
 Uint8 surv_lost ;
 Sint8 surv_orig[3] = { 0, 1, 2 } ;
 static Sint8 surv_gone_type[3], surv_gone_color[3], surv_gone_ratio[3] ;	/* each fallen member, by the slot it began in */
+extern Sint8 mix_gr[2][3] ;	/* sel_side.c: each slot's groove, when mixed */
+static Sint8 surv_gone_gr[3] ;
 Sint16 surv_hp[3] ;
 Sint8 surv_team ;	/* survival's ratio endless: your team, ratios and all, against a new random team each match */
 Sint8 surv_list[10] ;	/* the ten's fighters, in turn */
@@ -305,6 +307,7 @@ void surv_team_compact( PLAYER_WORK *pl )
 	int i, k, s, cur, now ;
 	Sint8 type[3], color[3], ratio[3], orig[3] ;
 	Sint16 hp[3] ;
+	Sint8 gr[3] ;
 
 	if( !surv_lost ) return ;
 	cur = pl->team_order[pl->team_no] ;
@@ -316,12 +319,14 @@ void surv_team_compact( PLAYER_WORK *pl )
 			surv_gone_type[surv_orig[s]] = pl->team_pl_type[s] ;
 			surv_gone_color[surv_orig[s]] = pl->team_color[s] ;
 			surv_gone_ratio[surv_orig[s]] = pl->team_ratio[s] ;
+			surv_gone_gr[surv_orig[s]] = mix_gr[pl->pl_id][s] ;
 			continue ;
 		}
 		if( s == cur ) now = k ;
 		type[k] = pl->team_pl_type[s] ;
 		color[k] = pl->team_color[s] ;
 		ratio[k] = pl->team_ratio[s] ;
+		gr[k] = mix_gr[pl->pl_id][s] ;
 		hp[k] = surv_hp[s] ;
 		orig[k] = surv_orig[s] ;
 		k ++ ;
@@ -333,6 +338,7 @@ void surv_team_compact( PLAYER_WORK *pl )
 		pl->team_ratio[i] = i < k ? ratio[i] : 0 ;
 		pl->team_order[i] = i < k ? i : -1 ;
 		surv_hp[i] = i < k ? hp[i] : 1000 ;
+		if( i < k ) mix_gr[pl->pl_id][i] = gr[i] ;
 		surv_orig[i] = i < k ? orig[i] : i ;
 	}
 	pl->team_cnt = k ;
@@ -349,6 +355,7 @@ void surv_team_view( PLAYER_WORK *pl )
 		pl->team_pl_type[k] = surv_gone_type[o] ;
 		pl->team_color[k] = surv_gone_color[o] ;
 		pl->team_ratio[k] = surv_gone_ratio[o] ;
+		mix_gr[pl->pl_id][k] = surv_gone_gr[o] ;
 		pl->team_order[k] = k ;
 		surv_orig[k] = o ;
 		surv_hp[k] = 0 ;
@@ -1378,7 +1385,7 @@ static GR_OFFER gd_offer ;
 static GR_CONTEXT gd_ctx ;
 static Sint8 gd_cur ;	/* the card the cursor is on */
 #define SNAKE_FRAMES ( 3 * 60 )	/* a snake draft's turn */
-#define PICK_FRAMES ( 10 * 60 )	/* a pick between fights, rerolls and all */
+#define PICK_FRAMES ( 30 * 60 )	/* a pick between fights, rerolls and all */
 static Sint16 gd_clock ;	/* frames left to choose: then the card under the cursor is taken */
 static Sint16 gd_wait ;	/* frames before the cursor moves again */
 static Sint16 gd_msg ;	/* frames the "not enough GP" line has left */
@@ -1426,6 +1433,128 @@ static int gd_front_slot( PLAYER_WORK *pl )
 }
 
 /* the offer's context, from the person's fighter and, in a ratio run, its team */
+extern int ex_bank_filled( int k ) ;	/* groove_edit.c */
+extern void ex_bank_take( int side, int k ) ;
+extern Sint8 ex_pick[2] ;	/* sel_side.c */
+
+/* a groove card: the side's groove from the next fight on, the meter it had kept emptied */
+static void gd_groove( PLAYER_WORK *pl, int n )
+{
+	if( n < 6 ) pl->groove = n ;
+	else {
+		ex_bank_take( pl->pl_id, n - 6 ) ;
+		ex_pick[pl->pl_id] = n - 6 ;
+		pl->groove = 6 + pl->pl_id ;
+	}
+#ifdef CVS2_REV2
+	pl->snk_groove = player_face_type_check( pl->pl_id, pl->groove ) ;
+#else
+	pl->snk_groove = player_face_type_check( pl->groove ) ;
+#endif
+	pl->keep_sp_gauge = 0 ;
+}
+
+extern int groove_mix_active( PLAYER_WORK *w ) ;
+
+extern Sint8 mix_gr[2][3] ;
+extern unsigned ex_bank_bits( int k, int *gauge ) ;	/* groove_edit.c */
+
+/* the run's place for a fighter's cards: a ratio team's by the slot it began in, another team's by its slot */
+int gd_fighter_slot( PLAYER_WORK *w )
+{
+	int s = w->team_no >= 0 && w->team_no < 3 ? w->team_order[w->team_no] : 0 ;
+
+	if( s < 0 || s > 2 ) return 0 ;
+	return surv_team ? surv_orig[s] : s ;
+}
+
+/* a remixed team's members, for a card that goes to one of them */
+static struct {
+	Sint8 type ;	/* the character */
+	Sint8 slot ;	/* its slot in the team now, -1 fallen */
+	Sint8 key ;		/* its cards' place */
+	Sint8 ok ;		/* the card would change something */
+	Sint8 groove, gauge ;	/* as it is now */
+	Uint16 has ;
+} gd_f[3] ;
+static Sint8 gd_fn, gd_fcur ;
+
+/* a card for one member only, when the team is remixed */
+static int gd_single( const GR_CARD *c )
+{
+	PLAYER_WORK *pl = gd_player() ;
+
+	return groove_mix_active( pl ) && ( surv_team || pl->team_cnt > 1 )
+		&& ( c->kind == GRK_SYSTEM || c->kind == GRK_SUB || c->kind == GRK_GAUGE || c->kind == GRK_GROOVE ) ;
+}
+
+/* the context as member n of gd_f has it, and its cards chosen */
+static GR_CONTEXT gd_member( int n )
+{
+	static const Uint16 bits[6] = { 0x5540, 0x8540, 0x6041, 0x6680, 0xad80, 0xa082 } ;	/* pl_ism_set's, the six */
+	GR_CONTEXT c = gd_ctx ;
+	int side = gd_player()->pl_id, g, gauge ;
+	unsigned own ;
+
+	g = gd_f[n].slot >= 0 ? mix_gr[side][gd_f[n].slot] : 0 ;
+	if( g < 6 ){
+		own = bits[g] ;
+		gauge = g ;
+	} else own = ex_bank_bits( g - 6, &gauge ) ;
+	if( gd_f[n].type == PL_MORRIGAN ) own |= 4 ;
+	c.owned = own ;
+	c.gauge_type = gauge ;
+	c.groove = g ;
+	gr_fighter( gd_f[n].key ) ;
+	return c ;
+}
+
+static void gd_members( const GR_CARD *card )
+{
+	PLAYER_WORK *pl = gd_player() ;
+	int k, s, n = surv_team ? 3 : pl->team_cnt ;
+	GR_CONTEXT c ;
+
+	gd_fn = 0 ;
+	for( k = 0 ; k < n && k < 3 ; k ++ ){
+		if( surv_team ){
+			if( surv_lost & ( 1 << k ) ){
+				gd_f[gd_fn].type = surv_gone_type[k] ;
+				gd_f[gd_fn].slot = -1 ;
+			} else {
+				for( s = 0 ; s < 3 ; s ++ ) if( pl->team_pl_type[s] >= 0 && surv_orig[s] == k ) break ;
+				if( s == 3 ) continue ;
+				gd_f[gd_fn].type = pl->team_pl_type[s] ;
+				gd_f[gd_fn].slot = s ;
+			}
+		} else {
+			gd_f[gd_fn].type = pl->team_pl_type[k] ;
+			gd_f[gd_fn].slot = k ;
+		}
+		gd_f[gd_fn].key = k ;
+		gd_fn ++ ;
+	}
+	for( k = 0 ; k < gd_fn ; k ++ ){
+		c = gd_member( k ) ;
+		gd_f[k].ok = gd_f[k].slot >= 0 && gr_effective( card, &c ) ;
+		gd_f[k].groove = c.groove ;
+		gd_f[k].gauge = gr_gauge() >= 0 ? gr_gauge() : c.gauge_type ;
+		gd_f[k].has = gr_abilities_with( c.owned ) ;
+	}
+	gr_fighter( 0 ) ;
+}
+
+/* whether a card of the offer can be taken */
+static int gd_ok( const GR_CARD *c )
+{
+	int k ;
+
+	if( !gd_single( c ) ) return gr_effective( c, &gd_ctx ) ;
+	gd_members( c ) ;
+	for( k = 0 ; k < gd_fn ; k ++ ) if( gd_f[k].ok ) return 1 ;
+	return 0 ;
+}
+
 static void gd_context_set( void )
 {
 	PLAYER_WORK *pl = gd_player() ;
@@ -1442,6 +1571,10 @@ static void gd_context_set( void )
 	gd_ctx.fallen = 0 ;
 	gd_ctx.front_hurt = 0 ;
 	gd_ctx.abilities = 1 ;
+	/* the grooves a card may change to: the six, and the EX grooves saved with something in them */
+	gd_ctx.grooves = 0x3f ;
+	if( Sys->edit_groove_flag ) for( i = 0 ; i < 8 ; i ++ ) if( ex_bank_filled( i ) ) gd_ctx.grooves |= 1u << ( 6 + i ) ;
+	gd_ctx.groove = pl->groove < 6 ? pl->groove : 6 + ex_pick[pl->pl_id] ;
 	gd_ctx.owned = gr_seen_owned() ;
 	gd_ctx.ability_due = gd_wins > 0 && gd_wins % 5 == 0 ;	/* one is sure after every 5th fight won */
 	if( surv_team ){
@@ -1468,6 +1601,7 @@ static void gd_revive( PLAYER_WORK *pl )
 		pl->team_pl_type[k] = surv_gone_type[o] ;
 		pl->team_color[k] = surv_gone_color[o] ;
 		pl->team_ratio[k] = surv_gone_ratio[o] ;
+		mix_gr[pl->pl_id][k] = surv_gone_gr[o] ;
 		pl->team_order[k] = k ;
 		surv_orig[k] = o ;
 		pl->team_cnt ++ ;
@@ -1494,8 +1628,23 @@ static void gd_take( const GR_CARD *c )
 {
 	PLAYER_WORK *pl = gd_player() ;
 
+	if( gd_single( c ) ){	/* to the member chosen */
+		GR_CONTEXT one ;
+		int s ;
+
+		gd_members( c ) ;
+		if( gd_fcur < 0 || gd_fcur >= gd_fn || !gd_f[gd_fcur].ok ) return ;
+		s = gd_f[gd_fcur].slot ;
+		one = gd_member( gd_fcur ) ;
+		gr_target( gd_f[gd_fcur].key ) ;
+		if( gr_pick( c, &one ) && c->kind == GRK_GROOVE ) mix_gr[pl->pl_id][s] = c->a ;
+		gr_target( -1 ) ;
+		gr_fighter( 0 ) ;
+		return ;
+	}
 	if( gr_pick( c, &gd_ctx ) && gr_card_pay( c ) ) gd_player()->gp_point += gr_card_pay( c ) ;
-	if( c->kind == GRK_REVIVE ) gd_revive( pl ) ;
+	if( c->kind == GRK_GROOVE ) gd_groove( pl, c->a ) ;
+	else if( c->kind == GRK_REVIVE ) gd_revive( pl ) ;
 	else if( c->kind == GRK_HEAL_FRONT ) gd_heal_front( pl ) ;
 }
 
@@ -1504,8 +1653,8 @@ static Sint8 gd_first( void )
 {
 	Sint8 i ;
 
-	for( i = 0 ; i < GR_OFFER_SIZE ; i ++ ) if( gd_offer.card[i].kind != GRK_PENALTY && gr_effective( &gd_offer.card[i], &gd_ctx ) ) return i ;
-	for( i = 0 ; i < GR_OFFER_SIZE ; i ++ ) if( gr_effective( &gd_offer.card[i], &gd_ctx ) ) return i ;
+	for( i = 0 ; i < GR_OFFER_SIZE ; i ++ ) if( gd_offer.card[i].kind != GRK_PENALTY && gd_ok( &gd_offer.card[i] ) ) return i ;
+	for( i = 0 ; i < GR_OFFER_SIZE ; i ++ ) if( gd_ok( &gd_offer.card[i] ) ) return i ;
 	return 0 ;
 }
 
@@ -1529,9 +1678,10 @@ static const Uint8 letter_tbl['Z' - '!' + 1][4] = {
 } ;
 
 /* and the same characters in the home menu's tile style, built from the menu's words and these (port/nl/nl_tex.c) */
-#define MENU_SLOT	3041	/* the menu's labels */
 #define MENU_LETTER_SLOT	3042
-extern int nl_menu_font( int dst, int menu, int rank, const Uint8 ( *rank_box )[4], Uint8 ( *box )[4] ) ;
+#define OUTLINE_LETTER_SLOT	3044	/* the same letters, white with a black border */
+extern int nl_menu_font( int dst, int light, int rank, const Uint8 ( *rank_box )[4], Uint8 ( *box )[4] ) ;
+extern int nl_menu_font_scale( void ) ;	/* how much larger the texture is than its boxes */
 static Uint8 menu_letter_tbl['Z' - '!' + 1][4] ;
 static Sint8 menu_letters ;	/* built */
 
@@ -1560,13 +1710,12 @@ void host_font_load( void )
 {
 	host_scene_sprite( SCENE_CREDIT, CREDIT_TEXTURE, CREDIT_SLOT ) ;
 	host_scene_sprites( SCENE_RANKING, LETTER_SLOT, 1 ) ;
-	host_scene_sprites( SCENE_HOME_MENU, MENU_SLOT, 1 ) ;
-	menu_letters = nl_menu_font( MENU_LETTER_SLOT, MENU_SLOT, LETTER_SLOT, letter_tbl, menu_letter_tbl ) ;
+	menu_letters = nl_menu_font( MENU_LETTER_SLOT, OUTLINE_LETTER_SLOT, LETTER_SLOT, letter_tbl, menu_letter_tbl ) ;
 }
 
 /* a line in the menu's style, from its left x and its capitals' top y; height is the capitals' black body (11 in the
    texture), argb 0 for white, else the outline's colour. Returns the line's width; z 0 to only measure */
-Float host_menu_font_text( Float x, Float y, Float z, const char *str, Float height, Uint32 argb )
+static Float slab_text( Sint32 slot, Float x, Float y, Float z, const char *str, Float height, Uint32 argb )
 {
 	Float k = height / 11.0f, at = x ;
 	NLsprarg spr ;
@@ -1575,7 +1724,7 @@ Float host_menu_font_text( Float x, Float y, Float z, const char *str, Float hei
 
 	if( !menu_letters ) return 0.0f ;
 	memset( &spr, 0, sizeof spr ) ;
-	spr.sprno = MENU_LETTER_SLOT ;
+	spr.sprno = slot ;
 	spr.z = z ;
 	spr.trnsl = 1.0f ;
 	spr.listType = -1 ;
@@ -1593,8 +1742,8 @@ Float host_menu_font_text( Float x, Float y, Float z, const char *str, Float hei
 			spr.u1 = g[1] / 256.0f ;
 			spr.v0 = g[2] / 128.0f ;
 			spr.v1 = g[3] / 128.0f ;
-			spr.zm_x = k * ( g[1] - g[0] ) / 256.0f ;
-			spr.zm_y = k * ( g[3] - g[2] ) / 128.0f ;
+			spr.zm_x = k * ( g[1] - g[0] ) / ( 256.0f * nl_menu_font_scale() ) ;
+			spr.zm_y = k * ( g[3] - g[2] ) / ( 128.0f * nl_menu_font_scale() ) ;
 			spr.x = at - 2.0f * k ;
 			spr.y = y - 3.0f * k ;
 			nlSprPut( &spr ) ;
@@ -1602,6 +1751,18 @@ Float host_menu_font_text( Float x, Float y, Float z, const char *str, Float hei
 		at += ( g[1] - g[0] - 4 + 2 ) * k ;
 	}
 	return at - x ;
+}
+
+Float host_menu_font_text( Float x, Float y, Float z, const char *str, Float height, Uint32 argb )
+{
+	return slab_text( MENU_LETTER_SLOT, x, y, z, str, height, argb ) ;
+}
+
+/* the ranking's letters with a black border all round: from the left x and the capitals' top y, height the capitals'
+   pixels, argb 0 for white, else their colour. Returns the width; z 0 to only measure */
+Float host_outline_text( Float x, Float y, Float z, const char *str, Float height, Uint32 argb )
+{
+	return slab_text( OUTLINE_LETTER_SLOT, x, y, z, str, height * 11.0f / 13.0f, argb ) ;	/* slab_text counts a capital as 11 of its 13 */
 }
 
 /* a glyph, or NULL for a space and what the texture hasn't (lower case is drawn as capitals) */
@@ -1734,6 +1895,173 @@ static void gd_box( Float x0, Float y0, Float x1, Float y1, Float z, Uint32 col 
 	win_box_disp( vt ) ;
 }
 
+/* a plain box, for the other files */
+void host_box( Float x0, Float y0, Float x1, Float y1, Float z, Uint32 col )
+{
+	gd_box( x0, y0, x1, y1, z, col ) ;
+}
+
+#define GD_UNIT 0.0282f	/* a screen pixel in the scene, at the faces' depth */
+
+/* the abilities of a mask, a line each, from y down */
+static void gd_names( Float cx, Float y, Float step, Float height, Float most, unsigned mask, Uint32 argb )
+{
+	int k ;
+
+	if( !mask ){
+		gd_line( cx, y, "NONE", height, most, argb ) ;
+		return ;
+	}
+	for( k = 0 ; k < GR_ABILITIES ; k ++ ){
+		if( !( mask >> k & 1 ) ) continue ;
+		gd_line( cx, y, gr_ability_name( k ), height, most, argb ) ;
+		y += step ;
+	}
+}
+
+static const char gd_letters[] = "CAPSNK" ;
+
+static void gd_groove_name( char *out, int g )
+{
+	if( g < 6 ) sprintf( out, "%c-GROOVE", gd_letters[g] ) ;
+	else sprintf( out, "EX%d-GROOVE", g - 5 ) ;
+}
+
+/* ---- the pick of a member: the card at the top, the team's cards below, each under its portrait ---- */
+#define PICK_Y 252.0f		/* the members' cards' top edge, where the portraits sit */
+
+static Float gd_pick_x( int k )
+{
+	return 128.0f + 192.0f * ( k + ( 3 - gd_fn ) / 2.0f ) ;
+}
+
+static void gd_pick_disp( void )
+{
+	const GR_CARD *c = &gd_offer.card[gd_picked] ;
+	char title[GR_FACE_LEN], value[GR_FACE_LEN], l1[GR_FACE_LEN], l2[GR_FACE_LEN], buf[32] ;
+	Uint32 edge = 0xff000000 | gr_card_colour( c ) ;
+	Float x ;
+	int k ;
+
+	gd_line( 120.0f, 30.0f, "CHOOSE A", 24.0f, 190.0f, 0 ) ;
+	gd_line( 120.0f, 60.0f, "FIGHTER", 24.0f, 190.0f, 0 ) ;
+	sprintf( buf, "%d", ( gd_clock + 59 ) / 60 ) ;
+	gd_line( 600.0f, 30.0f, buf, 30.0f, 60.0f, gd_clock <= 180 ? 0xffff4040 : 0 ) ;
+	/* the card being given */
+	gr_card_face( c, title, value, l1, l2 ) ;
+	gd_box( 226.0f, 24.0f, 414.0f, 204.0f, 3.3f, edge ) ;
+	gd_box( 230.0f, 28.0f, 410.0f, 200.0f, 3.2f, 0xf0181008 ) ;
+	gd_box( 230.0f, 28.0f, 410.0f, 52.0f, 3.1f, edge ) ;
+	gd_title( 320.0f, 33.0f, title, 15.0f, 170.0f, 0 ) ;
+	if( c->kind == GRK_SYSTEM || c->kind == GRK_SUB ) gd_names( 320.0f, 58.0f, 17.0f, 12.0f, 170.0f, gr_card_mask( c ), 0 ) ;
+	else {
+		if( c->kind == GRK_GROOVE ) gd_groove_name( buf, c->a ) ;
+		else sprintf( buf, "%c-GAUGE", gd_letters[c->a] ) ;
+		gd_line( 320.0f, 104.0f, buf, 24.0f, 170.0f, 0 ) ;
+	}
+	/* and the team, with what it would replace */
+	for( k = 0 ; k < gd_fn ; k ++ ){
+		int sel = k == gd_fcur, ok = gd_f[k].ok ;
+		Uint32 ink = ok ? 0 : 0xff808080 ;
+
+		x = gd_pick_x( k ) ;
+		if( sel ) gd_box( x - 95.0f, PICK_Y - 7.0f, x + 95.0f, 441.0f, 12.2f, 0xffffffff ) ;
+		gd_box( x - 92.0f, PICK_Y - 4.0f, x + 92.0f, 438.0f, 12.1f, ok ? edge : 0xff505050 ) ;
+		gd_box( x - 88.0f, PICK_Y, x + 88.0f, 434.0f, 12.0f, sel ? 0xf0181008 : 0xe0100c08 ) ;
+		if( gd_f[k].slot < 0 ){
+			gd_line( x, PICK_Y + 80.0f, "FALLEN", 20.0f, 164.0f, 0xffff4040 ) ;
+			continue ;
+		}
+		gd_line( x, PICK_Y + 40.0f, c->kind == GRK_SYSTEM ? "SYSTEM" : c->kind == GRK_SUB ? "SUB SYSTEM" : c->kind == GRK_GAUGE ? "GAUGE" : "GROOVE",
+			13.0f, 164.0f, ok ? 0xffffd040 : 0xff808080 ) ;
+		{	/* its groove's badge, on the portrait's top corner: the right one for 1P, the left for 2P */
+			static const Uint32 badge[6] = { 0xff26ff00, 0xff00d2ff, 0xff00ffbf, 0xffc36dff, 0xfffaff19, 0xffff0c0c } ;
+			int g = gd_f[k].groove ;
+
+			if( g < 6 ) sprintf( buf, "%c", gd_letters[g] ) ;
+			else sprintf( buf, "%d", g - 5 ) ;
+			gd_line( gd_player()->pl_id ? x - 28.0f : x + 28.0f, PICK_Y - 38.0f, buf, 20.0f, 24.0f, g < 6 ? badge[g] : 0xffffffff ) ;
+		}
+		if( c->kind == GRK_SYSTEM ) gd_names( x, PICK_Y + 60.0f, 15.0f, 11.0f, 164.0f, gd_f[k].has & 0x3f, ink ) ;
+		else if( c->kind == GRK_SUB ) gd_names( x, PICK_Y + 60.0f, 15.0f, 11.0f, 164.0f, gd_f[k].has & 0xffc0, ink ) ;
+		else {
+			if( c->kind == GRK_GROOVE ) gd_groove_name( buf, gd_f[k].groove ) ;
+			else if( gd_f[k].gauge >= 0 ) sprintf( buf, "%c-GAUGE", gd_letters[gd_f[k].gauge] ) ;
+			else strcpy( buf, "NONE" ) ;
+			gd_line( x, PICK_Y + 70.0f, buf, 18.0f, 164.0f, ink ) ;
+		}
+	}
+	gd_box( 40.0f, 446.0f, 600.0f, 472.0f, 3.2f, 0xb0000000 ) ;
+	gd_line( 320.0f, 452.0f, "A  GIVE     B  BACK", 15.0f, 540.0f, 0 ) ;
+}
+
+/* the portraits, the survival screen's faces: each one and a black one a little larger behind it for its border */
+static PLAYER_WORK *gd_face[3][2] ;
+
+/* the survival screen's two files go where the next fight's stage may already be: what is there is kept aside */
+#define GD_UNDER	( ( Uint8 * )RAM_ADRS( 0x0cae0000 ) )
+#define GD_UNDER_SIZE	0x320000
+extern void *host_temp_alloc( unsigned int size ) ;	/* groove_run.c */
+extern void host_temp_free( void *p ) ;
+static void *gd_under ;
+
+static void gd_face_keep( PLAYER_WORK *w )
+{
+}
+
+static void gd_faces_new( void )
+{
+	PLAYER_WORK *w ;
+	int k, b ;
+
+	for( k = 0 ; k < 3 ; k ++ ) for( b = 0 ; b < 2 ; b ++ ){
+		gd_face[k][b] = NULL ;
+		if( ( w = Pull_work( NULL, 5, 1 ) ) == NULL ) continue ;
+		w->jmp_addr = gd_face_keep ;
+		w->in_screen = 0 ;
+		gd_face[k][b] = w ;
+	}
+}
+
+/* given back once the screen is over: their models are the survival screen's, gone with it */
+static void gd_faces_free( void )
+{
+	int k, b ;
+
+	for( k = 0 ; k < 3 ; k ++ ) for( b = 0 ; b < 2 ; b ++ ){
+		if( gd_face[k][b] ) Push_work( gd_face[k][b] ) ;
+		gd_face[k][b] = NULL ;
+	}
+}
+
+static void gd_faces_show( int on )
+{
+	PLAYER_WORK *w ;
+	int k, b, chr ;
+	Float size ;
+
+	for( k = 0 ; k < 3 ; k ++ ) for( b = 0 ; b < 2 ; b ++ ){
+		if( ( w = gd_face[k][b] ) == NULL ) continue ;
+		w->in_screen = on && k < gd_fn ;
+		if( !w->in_screen ) continue ;
+		chr = gd_f[k].type ;
+		w->obj_no = chr / 16 + 6 ;
+		w->obj = scene_head->obj[chr / 16 + 6] ;
+		w->draw_type = OBJ_POS | OBJ_SCALE | OBJ_FADE | OBJ_UV_SCROLL ;
+		w->scroll_u = ( chr % 16 % 4 ) * 0.25f ;
+		w->scroll_v = ( chr % 16 / 4 ) * 0.25f ;
+		size = b ? 1.12f : 1.0f ;
+		w->scale.x = surv_scale[1].x * size ;
+		w->scale.y = surv_scale[1].y * size ;
+		w->scale.z = surv_scale[1].z ;
+		w->col.a = 1.0f ;
+		w->col.r = w->col.g = w->col.b = b ? 0.0f : gd_f[k].slot < 0 || !gd_f[k].ok ? 0.45f : 1.0f ;
+		w->pos.x = ( gd_pick_x( k ) - 320.0f ) * GD_UNIT ;
+		w->pos.y = ( 246.0f - PICK_Y ) * GD_UNIT ;
+		w->pos.z = b ? -9.06f : -9.05f ;
+	}
+}
+
 /* one card: a framed box in its colour, its title on a band, the value large, and what it does */
 static void gd_card_disp( int n, Float x0 )
 {
@@ -1741,7 +2069,7 @@ static void gd_card_disp( int n, Float x0 )
 	const GR_CARD *c = &gd_offer.card[n] ;
 	Float x1 = x0 + 176.0f, y0 = 104.0f, y1 = 354.0f, cx = x0 + 88.0f ;
 	Uint32 rgb = gr_card_colour( c ), edge ;
-	int ok = gr_effective( c, &gd_ctx ), sel = n == gd_cur && gd_state == 2 ;
+	int ok = gd_ok( c ), sel = n == gd_cur && gd_state == 2 ;
 	Uint32 ink = c->kind == GRK_PENALTY ? 0xffffff00 : 0 ;	/* a penalty's lettering is all yellow */
 
 	gr_card_face( c, title, value, l1, l2 ) ;
@@ -1755,6 +2083,7 @@ static void gd_card_disp( int n, Float x0 )
 	gd_box( x0, y0, x1, y0 + 36.0f, 3.1f, 0xff000000 | ( ok ? rgb : 0x505050 ) ) ;
 	gd_title( cx, y0 + 9.0f, title, 19.0f, 166.0f, ink ) ;
 	if( value[0] ) gd_line( cx, y0 + 48.0f, value, 38.0f, 166.0f, ink ) ;
+	if( c->kind == GRK_SYSTEM || c->kind == GRK_SUB ) gd_names( cx, y0 + 46.0f, 21.0f, 14.0f, 164.0f, gr_card_mask( c ), ok ? 0 : 0xff909090 ) ;
 	gd_line( cx, y0 + 102.0f, l1, 16.0f, 164.0f, ink ) ;
 	if( l2[0] ) gd_line( cx, y0 + 126.0f, l2, 16.0f, 164.0f, ink ) ;
 	if( gr_card_change( c, &gd_ctx, now, then ) ){	/* a percentage card: what the stat is now, and what it becomes */
@@ -1773,6 +2102,10 @@ static void gd_disp( void )
 	Float x ;
 	int i ;
 
+	if( gd_state == 4 || gd_state == 3 && gd_picked >= 0 && gd_single( &gd_offer.card[gd_picked] ) ){
+		gd_pick_disp() ;
+		return ;
+	}
 	gd_line( 320.0f, 30.0f, "CHOOSE A CARD", 30.0f, 560.0f, 0 ) ;
 	sprintf( buf, "%d", ( gd_clock + 59 ) / 60 ) ;
 	gd_line( 600.0f, 30.0f, buf, 30.0f, 60.0f, gd_clock <= 180 ? 0xffff4040 : 0 ) ;
@@ -1802,6 +2135,21 @@ static int gd_reroll_ck( void )
 }
 
 /* The draft, run in place of the fight's next screen while a card is to be taken: nonzero while it holds the frame */
+extern void host_log( const char *fmt, ... ) ;
+
+/* what the draft did, for the log: each offer's cards as their faces read, and what was done with them */
+static void gd_log( const char *what, int n )
+{
+	char title[GR_FACE_LEN], value[GR_FACE_LEN], l1[GR_FACE_LEN], l2[GR_FACE_LEN] ;
+	int i ;
+
+	host_log( "draft: %s %d, fights won %d, gp %d", what, n, gd_wins, ( int )gd_player()->gp_point ) ;
+	for( i = 0 ; i < GR_OFFER_SIZE ; i ++ ){
+		gr_card_face( &gd_offer.card[i], title, value, l1, l2 ) ;
+		host_log( "draft:   card %d: %s %s %s %s", i, title, value, l1, l2 ) ;
+	}
+}
+
 int groove_draft_main( void )
 {
 	PLAYER_WORK *pl ;
@@ -1816,6 +2164,7 @@ int groove_draft_main( void )
 		if( LoadBusyCheck() ) return 1 ;
 		gd_context_set() ;
 		gr_offer( &gd_offer, &gd_ctx ) ;
+		gd_log( "offer", 0 ) ;
 		gd_cur = gd_first() ;
 		gd_wait = 0 ;
 		gd_msg = 0 ;
@@ -1832,6 +2181,13 @@ int groove_draft_main( void )
 		nfInit( 0 ) ;	/* the font: the fight leaves it off, and its letters have no textures until it starts */
 		scene_load( SCENE_COMMON ) ;
 		sel_item00_set() ;
+		if( groove_mix_active( gd_player() ) ){	/* the pick screen's portraits */
+			if( ( gd_under = host_temp_alloc( GD_UNDER_SIZE ) ) != NULL ){
+				memcpy( gd_under, GD_UNDER, GD_UNDER_SIZE ) ;
+				scene_file_set( SCENE_SURVIVAL ) ;
+				gd_faces_new() ;
+			} else memset( gd_face, 0, sizeof gd_face ) ;
+		} else memset( gd_face, 0, sizeof gd_face ) ;
 		host_font_load() ;
 		host_style_load( CVS_FONT_OPTION ) ;
 		gd_state = 1 ;
@@ -1844,8 +2200,12 @@ int groove_draft_main( void )
 		pl = gd_player() ;
 		if( gd_msg > 0 ) gd_msg -- ;
 		if( -- gd_clock <= 0 ){	/* out of time: the card under the cursor, or the first that does something */
-			if( !gr_effective( &gd_offer.card[gd_cur], &gd_ctx ) ) gd_cur = gd_first() ;
-			gd_picked = gr_effective( &gd_offer.card[gd_cur], &gd_ctx ) ? gd_cur : -1 ;
+			if( !gd_ok( &gd_offer.card[gd_cur] ) ) gd_cur = gd_first() ;
+			gd_picked = gd_ok( &gd_offer.card[gd_cur] ) ? gd_cur : -1 ;
+			if( gd_picked >= 0 && gd_single( &gd_offer.card[gd_picked] ) ){	/* the first member it would change */
+				gd_members( &gd_offer.card[gd_picked] ) ;
+				for( gd_fcur = 0 ; gd_fcur < gd_fn - 1 && !gd_f[gd_fcur].ok ; gd_fcur ++ ) ;
+			}
 			gd_state = 3 ;
 			screen_fade_set( 0, 24, SCREEN_WIPE_OUT_A ) ;
 		} else if( shot_ng_ck() ){
@@ -1853,8 +2213,16 @@ int groove_draft_main( void )
 			gd_state = 3 ;
 			screen_fade_set( 0, 24, SCREEN_WIPE_OUT_A ) ;
 		} else if( shot_ok_ck() ){
-			if( gr_effective( &gd_offer.card[gd_cur], &gd_ctx ) ){
+			if( gd_ok( &gd_offer.card[gd_cur] ) ){
 				gd_picked = gd_cur ;	/* taken once faded out: its effect would redraw the cards' values on the way */
+				if( gd_single( &gd_offer.card[gd_cur] ) ){	/* whose first */
+					gd_members( &gd_offer.card[gd_cur] ) ;
+					for( gd_fcur = 0 ; gd_fcur < gd_fn - 1 && !gd_f[gd_fcur].ok ; gd_fcur ++ ) ;
+					gd_faces_show( 1 ) ;
+					cs_snd_ok( 0 ) ;
+					gd_state = 4 ;
+					break ;
+				}
 				gd_state = 3 ;
 				screen_fade_set( 0, 24, SCREEN_WIPE_OUT_A ) ;
 			} else menu_se_ng( 0 ) ;
@@ -1863,6 +2231,7 @@ int groove_draft_main( void )
 
 			if( gr_reroll( &gd_offer, &gd_ctx, &score ) ){
 				pl->gp_point = score ;
+				gd_log( "rerolled", 0 ) ;
 				gd_cur = gd_first() ;
 				cs_snd_ok( 0 ) ;
 			} else {
@@ -1880,9 +2249,38 @@ int groove_draft_main( void )
 			}
 		}
 		break ;
+	case 4 :
+		if( -- gd_clock <= 0 || shot_ok_ck() ){
+			gd_state = 3 ;
+			screen_fade_set( 0, 24, SCREEN_WIPE_OUT_A ) ;
+		} else if( shot_ng_ck() ){
+			gd_faces_show( 0 ) ;
+			gd_picked = -1 ;
+			gd_state = 2 ;
+		} else if( gd_wait > 0 ) gd_wait -- ;
+		else {
+			sw = op_swdata() ;
+			if( sw & ( KEY_LEFT | KEY_RIGHT ) ){
+				int n = gd_fcur ;
+
+				do n = ( n + ( sw & KEY_LEFT ? gd_fn - 1 : 1 ) ) % gd_fn ; while( !gd_f[n].ok && n != gd_fcur ) ;
+				if( n != gd_fcur ) cs_snd_cur( 0 ) ;
+				gd_fcur = n ;
+				gd_wait = 8 ;
+			}
+		}
+		break ;
 	case 3 :
 		if( screen_fade_ck() ) break ;
+		gd_log( "closed, picked card", gd_picked ) ;	/* -1: skipped */
 		if( gd_picked >= 0 ) gd_take( &gd_offer.card[gd_picked] ) ;
+		gd_faces_free() ;
+		if( gd_under ){
+			memcpy( GD_UNDER, gd_under, GD_UNDER_SIZE ) ;
+			host_temp_free( gd_under ) ;
+			gd_under = NULL ;
+			scene_load( SCENE_COMMON ) ;
+		}
 		gd_state = 0 ;
 		gd_pending = 0 ;
 		return 0 ;
@@ -1944,6 +2342,7 @@ static void vd_card_disp( int n, Float x0, Float y0, Float k, Float tall, int se
 	gd_box( x0, y0, x1, y0 + 28.0f * k, 3.1f, edge ) ;
 	gd_title( cx, y0 + 7.0f * k, title, 16.0f * k, most, 0 ) ;
 	if( value[0] ) gd_line( cx, y0 + 34.0f * k, value, 26.0f * k, most, 0 ) ;
+	if( c->kind == GRK_SYSTEM || c->kind == GRK_SUB ) gd_names( cx, y0 + 32.0f * k, 12.0f * k, 9.0f * k, most, gr_card_mask( c ), 0 ) ;
 	gd_line( cx, y0 + 66.0f * k, l1, 13.0f * k, most, 0 ) ;
 	if( l2[0] ) gd_line( cx, y0 + 83.0f * k, l2, 13.0f * k, most, 0 ) ;
 	if( change && gr_vs_change( n, now, then ) ){	/* what the stat is now for the side to pick, and what it becomes */

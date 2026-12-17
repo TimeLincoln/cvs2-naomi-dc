@@ -35,9 +35,11 @@ enum {
     GRK_GAUGE_EVERY,    /* every round starts with a full gauge (the rest of the run) */
     GRK_REVIVE,         /* the fallen return and everyone is at full vitality (a ratio team) */
     GRK_HEAL_FRONT,     /* the front member is at full vitality */
-    GRK_ABILITY,        /* a = the Groove Edit ability's bit, 0 to 15 (blocking, just defend, chain ...) */
+    GRK_SYSTEM,         /* a = a whole system set (ed_ability bits 0 to 5): replaces the fighter's */
+    GRK_SUB,            /* a, b = a whole sub system set (bits 6 to 15, shifted down; low byte, high): replaces it */
     GRK_GAUGE,          /* a = the gauge, 0 to 5 (C, A, P, S, N, K): replaces the held one */
     GRK_PENALTY,        /* a = family, b = value: the family made worse by it, for score (gr_card_pay) */
+    GRK_GROOVE,         /* a = the groove: 0 to 5 (C, A, P, S, N, K), 6 to 13 EX1 to EX8; replaces the whole groove */
     GRK_KINDS
 };
 typedef struct {
@@ -60,6 +62,8 @@ typedef struct {
     int ability_due;    /* 1: one slot is surely an ability or a gauge that can be taken */
     int no_front_heal;  /* 1: every fight starts at full vitality, so the front member's heal is not dealt */
     int no_round_heal;  /* 1: nothing is healed between rounds, so the healing cards are not dealt */
+    unsigned grooves;   /* the grooves a card may change to, a bit each (GRK_GROOVE's a); 0: none are dealt */
+    int groove;         /* the one held now */
 } GR_CONTEXT;
 
 #define GR_OFFER_SIZE 3
@@ -69,6 +73,7 @@ typedef struct {
 #define GR_GUARD_CEILING 127        /* the game's 8-bit guard */
 #define GR_ABILITIES 16
 #define GR_GAUGES 6
+#define GR_GROOVES 14       /* the six and the eight EX */
 
 typedef struct {
     GR_CARD card[GR_OFFER_SIZE];
@@ -104,6 +109,13 @@ int gr_seen_guard(int slot);
 
 /* a percentage card's change for the foot of its face: the run's compounded bonus now ("NOW 0%") and then ("NEW +10%").
    Returns 0 and writes nothing for the other kinds. Changes nothing. */
+/* a team's cards are kept per member (0 to 2). gr_fighter chooses whose the calls read and gr_effective judges;
+   gr_target whom a system, sub system, gauge or groove card goes to, -1 (the default) the whole team */
+void gr_fighter(int slot);
+void gr_target(int slot);
+int gr_groups(void);                /* bit 0: the fighter's system is a card's; bit 1: its sub system */
+unsigned gr_card_mask(const GR_CARD* c);        /* a set card's abilities, in ed_ability's bits */
+const char* gr_ability_name(int bit);
 /* the abilities the fighter has with a run's cards: the groove's own with those taken, a taken step, run, roll or dodge
    replacing its partner */
 unsigned gr_abilities_with(unsigned owned);

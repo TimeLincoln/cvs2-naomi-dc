@@ -6,6 +6,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <math.h>
 #include <string.h>
 
 #include "host_cache.h"
@@ -1564,14 +1565,23 @@ void nlFreePaletteAll(void) {
 }
 
 /* A letter texture in the home menu's tile style (black with a white outline), '!' to 'Z', for the game's text there.
-   The nineteen letters the tiles' words have are cut from the menu's label texture; the rest are shaped from the
-   ranking screen's letters, at the menu's size. Both sources are textures already loaded from the player's disc; the
-   boxes in and out are (left, right, top, bottom) with y down, as a sprite's v */
-#define MF_W 256
-#define MF_H 128
+   The tiles' lettering is the ranking screen's with another border, and the ranking's is about twice the size: every
+   letter is shaped from it. A texture already loaded from the player's disc; the boxes in and out are (left, right, top,
+   bottom) with y down, as a sprite's v */
+/* The texture is MF_S times the 256x128 the boxes are given in: the labels' letters are about 12 texels high, so the
+   body is shaped smoothly at the higher size and the outline drawn there, for letters drawn larger than the labels */
+#if defined(__PSP__) || defined(__3DS__)
+#define MF_S 2
+#else
+#define MF_S 4
+#endif
+#define MF_W (256 * MF_S)
+#define MF_H (128 * MF_S)
+#define MF_HI (28 * MF_S)   /* a letter's working square */
 #define MF_CELL 20
 #define MF_COLS 12
-#define MF_BODY 11      /* a capital's black body; its top is 3 down the cell, the outline 2 around */
+#define MF_BODY 13      /* a capital's black body, as the tiles' letters measure; its top is 3 down the cell */
+#define MF_TOP 9        /* and where that top lies in a letter's working square */
 
 /* slot's texel at (x, y), y down, as ARGB8888; 0 where it can't be read */
 static uint32_t mf_texel(int slot, int x, int y) {
@@ -1589,37 +1599,69 @@ static uint32_t mf_texel(int slot, int x, int y) {
            (uint32_t)(v & 31) << 3;
 }
 
-static int mf_black(uint32_t c) {
-    return c >> 24 > 128 && (c >> 16 & 255) + (c >> 8 & 255) + (c & 255) < 200;
-}
-
 static int mf_white(uint32_t c) {
     return c >> 24 > 128 && (c >> 16 & 255) + (c >> 8 & 255) + (c & 255) > 380;
 }
 
-int nl_menu_font(int dst, int menu, int rank, const uint8_t (*rank_box)[4], uint8_t (*box)[4]) {
-    /* a black pixel of each letter the tiles' words have (two for M and W, which come apart), in the label texture */
-    static const struct {
-        char ch;
-        uint8_t x, y, x2, y2;
-    } seeds[] = {
-        { 'A', 15, 16 }, { 'C', 35, 16 }, { 'D', 55, 16 }, { 'E', 66, 16 }, { 'G', 74, 72 }, { 'I', 133, 18 },
-        { 'K', 243, 72 }, { 'L', 160, 18 }, { 'M', 20, 32, 28, 32 }, { 'N', 45, 72 }, { 'O', 35, 32 },
-        { 'P', 121, 126 }, { 'R', 23, 16 }, { 'S', 90, 18 }, { 'T', 5, 72 }, { 'U', 100, 18 }, { 'V', 121, 18 },
-        { 'W', 208, 72, 213, 72 }, { 'Y', 151, 126 },
-    };
-    static uint16_t atlas[MF_W * MF_H];
-    static uint8_t body[32][32], stack[32 * 32][2];
-    const int slots[2] = { menu, rank };
-    NLthd thd = { MF_W, MF_H, KM_RECTANGLE << 8 | RD_ARGB4444, atlas, 0 };
-    int i, c, x, y, rank_top = 99, rank_bottom = 0, k_body;
+/* for each pixel, the way to the nearest body pixel (two sweeps of Danielsson's) */
+static void mf_near(int16_t d[MF_HI][MF_HI][2], int x, int y, int ox, int oy) {
+    if (x + ox >= 0 && y + oy >= 0 && x + ox < MF_HI && y + oy < MF_HI) {
+        const int nx = d[y + oy][x + ox][0] + ox, ny = d[y + oy][x + ox][1] + oy;
+        if (nx * nx + ny * ny < d[y][x][0] * d[y][x][0] + d[y][x][1] * d[y][x][1]) {
+            d[y][x][0] = (int16_t)nx, d[y][x][1] = (int16_t)ny;
+        }
+    }
+}
 
-    for (i = 0; i < 2; i++) {
-        const NL_TEX* t = &nl_tex[slots[i]];
+static void mf_distance(float hi[MF_HI][MF_HI], int16_t d[MF_HI][MF_HI][2]) {
+    int x, y;
+    for (y = 0; y < MF_HI; y++) {
+        for (x = 0; x < MF_HI; x++) {
+            d[y][x][0] = d[y][x][1] = hi[y][x] >= 0.5f ? 0 : 4 * MF_HI;
+        }
+    }
+    for (y = 0; y < MF_HI; y++) {
+        for (x = 0; x < MF_HI; x++) {
+            mf_near(d, x, y, -1, 0), mf_near(d, x, y, 0, -1), mf_near(d, x, y, -1, -1), mf_near(d, x, y, 1, -1);
+        }
+        for (x = MF_HI - 1; x >= 0; x--) {
+            mf_near(d, x, y, 1, 0);
+        }
+    }
+    for (y = MF_HI - 1; y >= 0; y--) {
+        for (x = MF_HI - 1; x >= 0; x--) {
+            mf_near(d, x, y, 1, 0), mf_near(d, x, y, 0, 1), mf_near(d, x, y, 1, 1), mf_near(d, x, y, -1, 1);
+        }
+        for (x = 0; x < MF_HI; x++) {
+            mf_near(d, x, y, -1, 0);
+        }
+    }
+}
+
+int nl_menu_font_scale(void) {
+    return MF_S;
+}
+
+int nl_menu_font(int dst, int light, int rank, const uint8_t (*rank_box)[4], uint8_t (*box)[4]) {
+    static uint16_t atlas[2][MF_W * MF_H];      /* black in a white outline, and white in a black one */
+    static float hi[MF_HI][MF_HI];
+    static int16_t near_[MF_HI][MF_HI][2];
+    static uint8_t made[('Z' - '!' + 1)][4];
+    static int built;       /* the same each time, from the same disc */
+    NLthd thd = { MF_W, MF_H, KM_RECTANGLE << 8 | RD_ARGB4444, atlas[0], 0 };
+    NLthd thd_light = { MF_W, MF_H, KM_RECTANGLE << 8 | RD_ARGB4444, atlas[1], 0 };
+    int c, x, y, rank_top = 99, rank_bottom = 0, k_body;
+
+    {
+        const NL_TEX* t = &nl_tex[rank];
         if (!t->loaded || t->later != 0 || t->tex.unpack != NULL ||
             (t->tex.format != RD_ARGB4444 && t->tex.format != RD_ARGB1555)) {
             return 0;
         }
+    }
+    if (built) {
+        memcpy(box, made, sizeof made);
+        return nl_tex_load(&nl_tex[dst], &thd) && nl_tex_load(&nl_tex[light], &thd_light);
     }
     /* the ranking's A, its white body's rows: what a capital measures there */
     for (y = rank_box['A' - '!'][2]; y < rank_box['A' - '!'][3]; y++) {
@@ -1638,60 +1680,41 @@ int nl_menu_font(int dst, int menu, int rank, const uint8_t (*rank_box)[4], uint
     for (c = 0; c < 'Z' - '!' + 1; c++) {
         const int cx = c % MF_COLS * MF_CELL, cy = c / MF_COLS * MF_CELL;
         int left = 32, right = 0, top = 32, bottom = 0;
-        size_t s;
-        memset(body, 0, sizeof body);       /* 0 to 255: how much of the cell's pixel is the letter's body */
-        for (s = 0; s < sizeof seeds / sizeof seeds[0] && seeds[s].ch != '!' + c; s++) {
-        }
-        if (s < sizeof seeds / sizeof seeds[0]) {
-            /* the letter's own black pixels, from its seeds */
-            const int ox = seeds[s].x - 10, oy = seeds[s].y - 10;
-            int n = 0, part;
-            for (part = 0; part < 2; part++) {
-                const int sx = part ? seeds[s].x2 : seeds[s].x, sy = part ? seeds[s].y2 : seeds[s].y;
-                if (sx != 0 && mf_black(mf_texel(menu, sx, sy)) && !body[sy - oy][sx - ox]) {
-                    body[sy - oy][sx - ox] = 255;
-                    stack[n][0] = (uint8_t)(sx - ox), stack[n][1] = (uint8_t)(sy - oy), n++;
-                }
-            }
-            while (n > 0) {
-                const int px = stack[n - 1][0], py = stack[n - 1][1];
-                static const int8_t step[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
-                int d;
-                n--;
-                for (d = 0; d < 4; d++) {
-                    const int qx = px + step[d][0], qy = py + step[d][1];
-                    if (qx >= 0 && qy >= 0 && qx < 28 && qy < 28 && !body[qy][qx] && mf_black(mf_texel(menu, ox + qx, oy + qy))) {
-                        body[qy][qx] = 255;
-                        stack[n][0] = (uint8_t)qx, stack[n][1] = (uint8_t)qy, n++;
-                    }
-                }
-            }
-        } else {
+        {
             /* the ranking glyph's white, at the menu's size, its place against the capitals' top kept */
             const uint8_t* g = rank_box[c];
             const int row_top = rank_top + (g[2] + 6) / 28 * 28 - rank_box['A' - '!'][2] / 28 * 28;
             const float k = (float)MF_BODY / (float)k_body;
-            for (y = 0; y < 28; y++) {
-                for (x = 0; x < 28; x++) {
-                    int hit = 0, a, b;
-                    for (b = 0; b < 4; b++) {
-                        for (a = 0; a < 4; a++) {
-                            const float fx = (float)g[0] + ((float)(x - 4) + ((float)a + 0.5f) / 4.0f) / k;
-                            const float fy = (float)row_top + ((float)(y - 8) + ((float)b + 0.5f) / 4.0f) / k;
-                            hit += fx >= (float)g[0] && fx < (float)g[1] && fy >= (float)g[2] && fy < (float)g[3] &&
-                                   mf_white(mf_texel(rank, (int)fx, (int)fy));
+            for (y = 0; y < MF_HI; y++) {
+                for (x = 0; x < MF_HI; x++) {
+                    const float fx = (float)g[0] + (((float)x + 0.5f) / MF_S - 4.0f) / k - 0.5f;
+                    const float fy = (float)row_top + (((float)y + 0.5f) / MF_S - MF_TOP) / k - 0.5f;
+                    const int ix = (int)(fx + 64.0f) - 64, iy = (int)(fy + 64.0f) - 64;
+                    const float ax = fx - (float)ix, ay = fy - (float)iy;
+                    float v = 0.0f;
+                    int a, b;
+                    for (b = 0; b < 2; b++) {
+                        for (a = 0; a < 2; a++) {
+                            const int tx = ix + a, ty = iy + b;
+                            if (tx >= g[0] && tx < g[1] && ty >= g[2] && ty < g[3]) {
+                                const uint32_t px = mf_texel(rank, tx, ty);
+                                const float lum = (float)((px >> 16 & 255) + (px >> 8 & 255) + (px & 255)) / 765.0f;
+                                v += lum * (float)(px >> 24) / 255.0f * (a ? ax : 1.0f - ax) * (b ? ay : 1.0f - ay);
+                            }
                         }
                     }
-                    body[y][x] = (uint8_t)(hit * 255 / 16);
+                    /* the ranking's letters are larger than the menu's: their edges are already fine */
+                    v = (v - 0.5f) * (0.45f * MF_S) + 0.5f;
+                    hi[y][x] = v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v;
                 }
             }
         }
-        /* where the body lies; a capital's top is where the seed's word has it, or row 8 */
-        for (y = 0; y < 28; y++) {
-            for (x = 0; x < 28; x++) {
-                if (body[y][x] > 64) {
-                    left = x < left ? x : left, right = x + 1 > right ? x + 1 : right;
-                    top = y < top ? y : top, bottom = y + 1 > bottom ? y + 1 : bottom;
+        /* where the body lies, in texels */
+        for (y = 0; y < MF_HI; y++) {
+            for (x = 0; x < MF_HI; x++) {
+                if (hi[y][x] >= 0.5f) {
+                    left = x / MF_S < left ? x / MF_S : left, right = x / MF_S + 1 > right ? x / MF_S + 1 : right;
+                    top = y / MF_S < top ? y / MF_S : top, bottom = y / MF_S + 1 > bottom ? y / MF_S + 1 : bottom;
                 }
             }
         }
@@ -1699,31 +1722,25 @@ int nl_menu_font(int dst, int menu, int rank, const uint8_t (*rank_box)[4], uint
             memset(box[c], 0, 4);
             continue;
         }
-        if (s == sizeof seeds / sizeof seeds[0]) {
-            top = 8;            /* commas, hyphens and the like keep their height in the line */
-        }
-        for (y = 0; y < MF_CELL; y++) {
-            for (x = 0; x < MF_CELL; x++) {
-                const int bx = left + x - 2, by = top + y - 3;
+        top = MF_TOP;       /* every letter on the one line; commas, hyphens and the like keep their height in it */
+        mf_distance(hi, near_);
+        for (y = 0; y < MF_CELL * MF_S; y++) {
+            for (x = 0; x < MF_CELL * MF_S; x++) {
+                const int bx = (left - 2) * MF_S + x, by = (top - 3) * MF_S + y;
                 float edge = 0.0f, fill = 0.0f;
-                int dx, dy;
-                if (bx >= 0 && by >= 0 && bx < 32 && by < 32) {
-                    fill = body[by][bx] / 255.0f;
-                }
-                for (dy = -3; dy <= 3; dy++) {
-                    for (dx = -3; dx <= 3; dx++) {
-                        const int qx = bx + dx, qy = by + dy, d2 = dx * dx + dy * dy;
-                        float a;
-                        if (qx < 0 || qy < 0 || qx >= 32 || qy >= 32 || d2 > 9) {
-                            continue;
-                        }
-                        a = body[qy][qx] / 255.0f * (d2 <= 5 ? 1.0f : 0.35f);
-                        edge = a > edge ? a : edge;
-                    }
+                if (bx >= 0 && by >= 0 && bx < MF_HI && by < MF_HI) {
+                    const float nx = near_[by][bx][0], ny = near_[by][bx][1];
+                    fill = hi[by][bx];
+                    /* the outline, 2.3 texels round the body */
+                    edge = 2.3f * MF_S + 0.5f - sqrtf(nx * nx + ny * ny);
+                    edge = edge < 0.0f ? 0.0f : edge > 1.0f ? 1.0f : edge;
+                    edge = fill > edge ? fill : edge;
                 }
                 if (edge > 0.0f) {
                     const int v = (int)(15.0f * (1.0f - fill) + 0.5f), a = (int)(15.0f * edge + 0.5f);
-                    atlas[(MF_H - 1 - (cy + y)) * MF_W + cx + x] = (uint16_t)(a << 12 | v << 8 | v << 4 | v);
+                    const int at = (MF_H - 1 - (cy * MF_S + y)) * MF_W + cx * MF_S + x, w = 15 - v;
+                    atlas[0][at] = (uint16_t)(a << 12 | v << 8 | v << 4 | v);
+                    atlas[1][at] = (uint16_t)(a << 12 | w << 8 | w << 4 | w);
                 }
             }
         }
@@ -1732,5 +1749,7 @@ int nl_menu_font(int dst, int menu, int rank, const uint8_t (*rank_box)[4], uint
         box[c][2] = (uint8_t)cy;
         box[c][3] = (uint8_t)(cy + MF_CELL);
     }
-    return nl_tex_load(&nl_tex[dst], &thd);
+    memcpy(made, box, sizeof made);
+    built = 1;
+    return nl_tex_load(&nl_tex[dst], &thd) && nl_tex_load(&nl_tex[light], &thd_light);
 }

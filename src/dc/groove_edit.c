@@ -208,6 +208,175 @@ void GrooveEditMain( void )
 	GameTransSet( scene_disp_c ) ;
 }
 
+#ifdef HOST_PORT
+/****************************************************************/
+/*			Eight EX grooves									*/
+/*	CS_Groove_Work's two places are a window onto them: the		*/
+/*	editor shows a pair at a time, and on the select screen		*/
+/*	side s's pick is put in place s, so two sides may take any	*/
+/*	two of the eight											*/
+/****************************************************************/
+#define EX_GROOVES	8
+extern void host_ex_bank_load( void *bank, int size ) ;
+extern void host_ex_bank_save( const void *bank, int size ) ;
+extern void host_font_load( void ) ;
+extern void host_box( Float x0, Float y0, Float x1, Float y1, Float z, Uint32 col ) ;
+extern Float host_outline_text( Float x, Float y, Float z, const char *str, Float height, Uint32 argb ) ;
+extern EDIT_GROOVE edit_groove_def ;
+
+static EDIT_GROOVE ex_bank[EX_GROOVES] ;
+static Sint8 ex_ready ;
+static Sint8 ex_page ;		/* the pair the editor shows */
+static Sint8 ex_last ;		/* the groove last edited */
+
+/* read, the first time from the card's two */
+void ex_bank_open( void )
+{
+	int i ;
+
+	if( ex_ready ) return ;
+	ex_ready = 1 ;
+	for( i = 0 ; i < EX_GROOVES ; i ++ ) ex_bank[i] = edit_groove_def ;
+	ex_bank[0] = CS_Groove_Work[0] ;
+	ex_bank[1] = CS_Groove_Work[1] ;
+	host_ex_bank_load( ex_bank, sizeof( ex_bank ) ) ;
+}
+
+/* whether the select lists groove k: the first two always, the others once something is in them */
+int ex_bank_listed( int k )
+{
+	ex_bank_open() ;
+	return k < 2 || ex_bank[k].point != 0 || ex_bank[k].gauge != 6 ;
+}
+
+/* whether groove k has anything in it, for the draft's cards */
+int ex_bank_filled( int k )
+{
+	ex_bank_open() ;
+	return ex_bank[k].point != 0 || ex_bank[k].gauge != 6 ;
+}
+
+/* groove k's abilities in ed_ability's bits, and its gauge (-1 none), for the draft's cards */
+unsigned ex_bank_bits( int k, int *gauge )
+{
+	const EDIT_GROOVE *g = &ex_bank[k] ;
+
+	ex_bank_open() ;
+	*gauge = g->gauge == 6 ? -1 : g->gauge ;
+	return ( Uint16 )( g->block | g->just << 1 | g->chain << 2 | g->air_chain << 3 | g->sp_cancel << 4 | g->nm_cancel << 5 | g->step << 6
+		| g->run << 7 | g->roll << 8 | g->dodge << 9 | g->gc_attack << 10 | g->gc_move << 11 | g->air_guard << 12
+		| g->small_jump << 13 | g->late_up << 14 | g->down_recover << 15 ) ;
+}
+
+/* what the memory card's system file keeps in place i */
+const EDIT_GROOVE *ex_card_groove( int i )
+{
+	return ex_ready ? &ex_bank[i] : &CS_Groove_Work[i] ;
+}
+
+/* the editor's Save and Load know only the card's two places: for a later pair the card keeps the first two as they
+   are, and a load is the slot as last saved */
+const EDIT_GROOVE *ex_card_save_groove( int i )
+{
+	return ex_ready && ex_page != 0 ? &ex_bank[i] : &CS_Groove_Work[i] ;
+}
+
+void ex_card_loaded( int i )
+{
+	if( ex_ready && ex_page != 0 ) CS_Groove_Work[i] = ex_bank[ex_page * 2 + i] ;
+}
+
+/* a slot the editor saved, kept in the file at once */
+static void ex_keep( int i )
+{
+	ex_bank[ex_page * 2 + i] = CS_Groove_Work[i] ;
+	host_ex_bank_save( ex_bank, sizeof( ex_bank ) ) ;
+}
+
+/* side takes groove k: into its place, with the abilities the fight reads */
+void ex_bank_take( int side, int k )
+{
+	EDIT_GROOVE *g = &CS_Groove_Work[side] ;
+	Sint16 bits ;
+
+	*g = ex_bank[k] ;
+	bits = g->block | g->just << 1 | g->chain << 2 | g->air_chain << 3 | g->sp_cancel << 4 | g->nm_cancel << 5 | g->step << 6
+		| g->run << 7 | g->roll << 8 | g->dodge << 9 | g->gc_attack << 10 | g->gc_move << 11 | g->air_guard << 12
+		| g->small_jump << 13 | g->late_up << 14 | g->down_recover << 15 ;
+#ifdef CVS2_REV2
+	Sys->ed_ability[0][side] = Sys->ed_ability[1][side] = bits ;
+	Sys->ed_gauge[0][side] = Sys->ed_gauge[1][side] = g->gauge ;
+#else
+	Sys->ed_ability[side] = bits ;
+	Sys->ed_gauge[side] = g->gauge ;
+#endif
+}
+
+/* "EXn-GROOVE" centred on cx, its capitals' top at y */
+void ex_label( int k, Float cx, Float y, Float z, Float height, Uint32 argb )
+{
+	char s[16] ;
+
+	sprintf( s, "EX%d-GROOVE", k + 1 ) ;
+	host_outline_text( cx - host_outline_text( 0.0f, 0.0f, 0.0f, s, height, 0 ) / 2.0f, y, z, s, height, argb ) ;
+}
+
+/* the select's entry for a groove a fighter, and its name over a side */
+void mix_label( Float cx, Float y, Float z, Float height, Uint32 argb )
+{
+	host_outline_text( cx - host_outline_text( 0.0f, 0.0f, 0.0f, "GROOVE RMX", height, 0 ) / 2.0f, y, z, "GROOVE RMX", height, argb ) ;
+}
+
+/* the editor's pair back into the bank, and to the file */
+static void ex_commit( void )
+{
+	restore_groove_work( 2 ) ;
+	ex_bank[ex_page * 2] = CS_Groove_Work[0] ;
+	ex_bank[ex_page * 2 + 1] = CS_Groove_Work[1] ;
+	host_ex_bank_save( ex_bank, sizeof( ex_bank ) ) ;
+}
+
+/* a pair of the bank into the editor */
+static void ex_show( int page )
+{
+	ex_page = page ;
+	CS_Groove_Work[0] = ex_bank[page * 2] ;
+	CS_Groove_Work[1] = ex_bank[page * 2 + 1] ;
+	copy_groove_work( 2 ) ;
+	edit_old[0] = CS_Groove_Work[0] ;
+	edit_old[1] = CS_Groove_Work[1] ;
+}
+
+/* the picker's cursor through all eight, the editor's pair following it */
+static void ex_move( int step )
+{
+	int k = ( ex_page * 2 + mc_id + step + EX_GROOVES ) % EX_GROOVES ;
+
+	if( k / 2 != ex_page ){
+		ex_commit() ;
+		ex_show( k / 2 ) ;
+	}
+	mc_id = k & 1 ;
+	/* a save onto another groove copies the last edited there, when it is on this page */
+	Sys->r_no_6 = ex_last / 2 == ex_page ? ex_last & 1 : mc_id ;
+}
+
+/* the picker: all eight in one list */
+static void ex_list_disp( void )
+{
+	int k, cur = ex_page * 2 + mc_id ;
+
+	host_box( 126.0f, 90.0f, 514.0f, 414.0f, 3.3f, 0xffffffff ) ;
+	host_box( 128.0f, 92.0f, 512.0f, 412.0f, 3.2f, 0xff000000 ) ;
+	for( k = 0 ; k < EX_GROOVES ; k ++ ){
+		Float y = 102.0f + 39.0f * k ;
+
+		if( k == cur ) host_box( 134.0f, y - 7.0f, 506.0f, y + 26.0f, 3.1f, 0xffff3000 ) ;
+		ex_label( k, 320.0f, y, 3.0f, 21.0f, k == cur ? 0 : 0xff808080 ) ;
+	}
+}
+#endif
+
 /* started once the files are read */
 static void groove_edit00( void )
 {
@@ -219,9 +388,15 @@ static void groove_edit00( void )
 	Sys->r_no_6 = mc_id ;
 	edit_back = 0 ;
 	groove_edit00_sub() ;
+#ifdef HOST_PORT
+	ex_bank_open() ;
+	ex_last = 0 ;
+	ex_show( 0 ) ;
+#else
 	copy_groove_work( 2 ) ;
 	edit_old[0] = CS_Groove_Work[0] ;
 	edit_old[1] = CS_Groove_Work[1] ;
+#endif
 }
 
 static void groove_edit00_sub( void )
@@ -237,6 +412,9 @@ static void groove_edit00_sub( void )
 	nfInit( 0 ) ;
 	scene_file_set( SCENE_GROOVE_EDIT ) ;
 	scene_file_set( SCENE_COMMON ) ;
+#ifdef HOST_PORT
+	host_font_load() ;	/* the EX grooves' names */
+#endif
 }
 
 /* the menu: edit, save or load a groove, or leave */
@@ -307,9 +485,13 @@ static void groove_edit01( void )
 			if( sw & ( KEY_UP | KEY_DOWN ) ){
 				Sys->cnt_0 = 8 ;
 				cs_snd_cur( 0 ) ;
+#ifdef HOST_PORT
+				ex_move( sw & KEY_UP ? -1 : 1 ) ;
+#else
 				if( sw & KEY_UP ) mc_id -- ;
 				if( sw & KEY_DOWN ) mc_id ++ ;
 				mc_id &= 1 ;
+#endif
 			}
 		} else Sys->cnt_0 -- ;
 		break ;
@@ -379,12 +561,23 @@ static void mode_edit( void )
 	} ;
 
 	edit_page_jmp[Sys->r_no_4]() ;
+#ifdef HOST_PORT
+	if( Sys->r_no_4 >= 1 && Sys->r_no_4 <= 6 ){
+		char s[8] ;
+
+		sprintf( s, "EX%d", ex_page * 2 + mc_id + 1 ) ;
+		host_outline_text( 566.0f, 36.0f, 3.0f, s, 22.0f, 0 ) ;
+	}
+#endif
 }
 
 /* the gauges' page */
 static void mode_edit_0000( void )
 {
 	Sys->r_no_6 = mc_id ;
+#ifdef HOST_PORT
+	ex_last = ex_page * 2 + mc_id ;
+#endif
 	if( Sys->cnt_1 ) Sys->cnt_1 -- ;
 	else {
 		Sys->r_no_4 ++ ;
@@ -845,6 +1038,9 @@ static void mode_save( void )
 		else {
 			Sys->r_no_4 ++ ;
 			if( mc_w.result > 0 ){
+#ifdef HOST_PORT
+				ex_keep( mc_id ) ;
+#endif
 				copy_groove_work( mc_id ) ;
 				edit_old[mc_id] = CS_Groove_Work[mc_id] ;
 			} else if( Sys->r_no_6 != mc_id ) copy_buff_to_buff( mc_id + 2, mc_id ) ;
@@ -1028,7 +1224,12 @@ static void groove_edit05( void )
 	if( Sys->cnt_0 > 0 ) return ;
 	Sys->r_no_1 = 0 ;
 	Work_chain_init( 5 ) ;
+#ifdef HOST_PORT
+	ex_commit() ;
+	ex_show( 0 ) ;	/* the two places as the card has them */
+#else
 	restore_groove_work( 2 ) ;
+#endif
 	demo_exit_sub() ;
 }
 
@@ -1379,6 +1580,12 @@ void ge_model_004( PLAYER_WORK *w )
 		Push_work( w ) ;
 		break ;
 	}
+#ifdef HOST_PORT	/* the picker's rows, box and cursor are drawn as one list of the eight instead */
+	if( w->rate_x == 11 || w->rate_x == 12 ){
+		w->in_screen = 0 ;
+		if( w->rate_x == 11 && w->routine_0 != 99 ) ex_list_disp() ;
+	}
+#endif
 }
 
 /* the grooves' cursor */
@@ -1410,6 +1617,9 @@ void ge_model_005( PLAYER_WORK *w )
 		Push_work( w ) ;
 		break ;
 	}
+#ifdef HOST_PORT
+	w->in_screen = 0 ;
+#endif
 }
 
 /* the groove chosen spun in beside them, then turning */
@@ -1464,6 +1674,9 @@ void ge_model_006( PLAYER_WORK *w )
 		Push_work( w ) ;
 		break ;
 	}
+#ifdef HOST_PORT
+	w->in_screen = 0 ;
+#endif
 }
 
 /* shown while the grooves are chosen */
@@ -1480,6 +1693,9 @@ void ge_model_007( PLAYER_WORK *w )
 		Push_work( w ) ;
 		break ;
 	}
+#ifdef HOST_PORT
+	w->in_screen = 0 ;
+#endif
 }
 
 /* 1, with the work ended, once the menu is done or has gone to one of the page's ends, the steps rate_gx and rate_gy */

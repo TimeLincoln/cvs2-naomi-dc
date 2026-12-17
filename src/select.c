@@ -123,6 +123,13 @@ static const Sint8 sel_random_tbl[PL_MAX] = {
 static const Uint8 sel_panel_type_tbl[18][20] ;
 static const Uint8 sel_panel_chr_tbl[18][20] ;
 
+#if defined( HOST_PORT ) && defined( TARGET_DC )
+extern int mix_list_move( PLAYER_WORK *w, int down, int up ) ;	/* dc/sel_side.c: mixed grooves */
+extern void mix_list_label( PLAYER_WORK *w ) ;
+extern int mix_list_leave( void ) ;
+extern void host_font_load( void ) ;
+#endif
+
 /****************************************************************/
 /*			The select's task									*/
 /****************************************************************/
@@ -323,6 +330,9 @@ static void gr_sel_init( void )
 	SelectWork.sel_timer = 0 ;
 	SelectWork.sel_status = 1 ;
 	reload_flag = 7 ;
+#if defined( HOST_PORT ) && defined( TARGET_DC )
+	host_font_load() ;
+#endif
 #ifdef TARGET_DC
 	bgm_load( BGM_GRV ) ;
 #else
@@ -358,6 +368,9 @@ static void gr_sel_main( void )
 	case 1:
 	case 2:
 		for( i = 0 ; i < 2 ; i ++ ) pl_select_grv_sub( &player_work[i] ) ;
+#if defined( HOST_PORT ) && defined( TARGET_DC )
+		for( i = 0 ; i < 2 ; i ++ ) mix_list_label( &player_work[i] ) ;
+#endif
 		break ;
 	case 3:
 		SelectWork.r_no[0] ++ ;
@@ -377,6 +390,9 @@ static void gr_sel_main( void )
 static void gr_sel_wait( void )
 {
 	if( -- SelectWork.free_timer0 <= 0 ){
+#if defined( HOST_PORT ) && defined( TARGET_DC )
+		if( mix_list_leave() ) return ;
+#endif
 		CpSnd_na_vo_Req( 124, 8 ) ;
 		CpSnd_sl_vo_Req( 8, 8, 0 ) ;
 		sdStreamStopN() ;
@@ -846,6 +862,11 @@ static void pl_sel_sub_grb( PLAYER_WORK *w )
 	int old ;
 
 	old = w->groove ;
+#if defined( HOST_PORT ) && defined( TARGET_DC )
+	if( mix_list_move( w, ( w->sys_sw_buff->on | w->sys_sw_buff->repeat ) & KEY_DOWN, ( w->sys_sw_buff->on | w->sys_sw_buff->repeat ) & KEY_UP ) ){
+		if( ( w->sys_sw_buff->on | w->sys_sw_buff->repeat ) & ( KEY_UP | KEY_DOWN ) ) CpSnd_sl_vo_Req( w->pl_id << 2, 8, 0 ) ;
+	} else
+#endif
 	if( ( w->sys_sw_buff->on | w->sys_sw_buff->repeat ) & KEY_UP ) w->groove -- ;
 	else if( ( w->sys_sw_buff->on | w->sys_sw_buff->repeat ) & KEY_DOWN ) w->groove ++ ;
 #ifdef TARGET_DC

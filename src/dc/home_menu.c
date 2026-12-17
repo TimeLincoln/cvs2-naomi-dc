@@ -189,7 +189,6 @@ static Sint8 arcade_groove ;
 Sint8 surv_step ;	/* 0 in the menu of two, 1 in the menu of three */
 #define SURV_BAR_TWO	9	/* a bar's type (id 5's, else 0) in the menu of two, and */
 #define SURV_BAR_THREE	8	/* in the menu of three: it slides out once its step is over */
-const char *const surv_kind_name[2] = { "SURVIVAL", "SURVIVAL EX" } ;
 #define BAR_PX		4.25f	/* the screen's pixels a unit, where the bars are */
 static void menu_model_set02( void ) ;
 static void surv_two_name( PLAYER_WORK *w ) ;

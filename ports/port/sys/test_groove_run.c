@@ -56,7 +56,7 @@ static void odds(void) {
         gr_offer(&o, &c);
         for (k = 0; k < GR_OFFER_SIZE; k++) {
             int j;
-            has_ab |= o.card[k].kind == GRK_ABILITY || o.card[k].kind == GRK_GAUGE;
+            has_ab |= o.card[k].kind == GRK_SYSTEM || o.card[k].kind == GRK_SUB || o.card[k].kind == GRK_GAUGE;
             has_rev |= o.card[k].kind == GRK_REVIVE;
             if (o.card[k].kind == GRK_PERCENT) {
                 value_count[(int)o.card[k].b]++;
@@ -105,7 +105,7 @@ static void odds(void) {
 
 static void eligibility(void) {
     GR_CONTEXT c = ctx(GRM_RATIO, 0);
-    GR_CARD ab = { GRK_ABILITY, 2, 0 }, gg = { GRK_GAUGE, 0, 0 }, gg2 = { GRK_GAUGE, 4, 0 };
+    GR_CARD ab = { GRK_SYSTEM, 4, 0 }, gg = { GRK_GAUGE, 0, 0 }, gg2 = { GRK_GAUGE, 4, 0 };
     GR_CARD next = { GRK_GAUGE_NEXT, 0, 0 }, every = { GRK_GAUGE_EVERY, 0, 0 };
     GR_CARD revive = { GRK_REVIVE, 0, 0 }, heal = { GRK_HEAL_FRONT, 0, 0 };
     gr_run_start(1, 0, 0);
@@ -268,40 +268,76 @@ static void changes(void) {
     gr_run_end();
 }
 
-static void abilities(void) {
-    GR_CONTEXT c = ctx(GRM_ENDLESS, 0);
-    GR_CARD dash = { GRK_ABILITY, 6, 0 }, run_ = { GRK_ABILITY, 7, 0 }, own = { GRK_ABILITY, 0, 0 }, gauge = { GRK_GAUGE, 0, 0 };
+static void grooves(void) {
+    GR_CONTEXT c;
     GR_OFFER o;
-    int i, k, found;
-    gr_run_start(9, -1, 0);
-    c.owned = 1u;
-    CHECK(!gr_effective(&own, &c), "an ability the groove has is greyed");
-    CHECK(!gr_effective(&gauge, &c), "the groove's own gauge is greyed");
-    CHECK(gr_pick(&dash, &c) == 1 && gr_abilities_with(c.owned) == (1u | 1u << 6), "the dash taken");
-    CHECK(gr_pick(&run_, &c) == 1 && gr_abilities_with(c.owned) == (1u | 1u << 7), "the run replaces the dash");
-    CHECK(gr_abilities_with(1u << 6) == 1u << 7, "and replaces the groove's own dash");
-    c.no_front_heal = c.no_round_heal = 1;
-    for (i = 0; i < 2000; i++) {
+    GR_CARD to_k = { GRK_GROOVE, 5, 0 }, to_ex = { GRK_GROOVE, 13, 0 };
+    int i, k, seen = 0, ex = 0, off = 0, none = 0;
+    memset(&c, 0, sizeof c);
+    c.abilities = 1, c.groove = 0, c.grooves = 0x3f | 1u << 13;
+    gr_run_start(7, -1, 0);
+    CHECK(gr_effective(&to_k, &c) && gr_effective(&to_ex, &c), "a change to another groove is taken");
+    c.groove = 5;
+    CHECK(!gr_effective(&to_k, &c), "not to the one held");
+    c.groove = 0;
+    for (i = 0; i < 20000; i++) {
         gr_offer(&o, &c);
-        for (k = 0, found = 0; k < GR_OFFER_SIZE; k++) {
-            found |= o.card[k].kind == GRK_HEAL_FRONT || (o.card[k].kind == GRK_PERCENT && o.card[k].a == GR_HEAL);
-        }
-        CHECK(!found, "no heal cards where nothing is carried over");
-        if (found) {
-            break;
+        for (k = 0; k < GR_OFFER_SIZE; k++) {
+            if (o.card[k].kind == GRK_GROOVE) {
+                seen++;
+                ex += o.card[k].a == 13;
+                off += !(c.grooves >> o.card[k].a & 1u);
+            }
         }
     }
-    c.ability_due = 1;
-    for (i = 0; i < 2000; i++) {
+    CHECK(seen > 0 && ex > 0 && off == 0, "groove cards dealt, only of the grooves given");
+    c.grooves = 0;
+    for (i = 0; i < 5000; i++) {
         gr_offer(&o, &c);
-        for (k = 0, found = 0; k < GR_OFFER_SIZE; k++) {
-            found |= (o.card[k].kind == GRK_ABILITY || o.card[k].kind == GRK_GAUGE) && gr_effective(&o.card[k], &c);
-        }
-        CHECK(found, "a due offer has an ability or gauge that can be taken");
-        if (!found) {
-            break;
+        for (k = 0; k < GR_OFFER_SIZE; k++) {
+            none += o.card[k].kind == GRK_GROOVE;
         }
     }
+    CHECK(none == 0, "none without a mask");
+    gr_run_end();
+}
+
+static void abilities(void) {
+    GR_CONTEXT c;
+    GR_OFFER o;
+    GR_CARD sys = { GRK_SYSTEM, 3, 0 }, sub2 = { GRK_SUB, 2, 1 }, gg = { GRK_GAUGE, 4, 0 };
+    int i, k, bad = 0, sizes[2] = { 0, 0 };
+    memset(&c, 0, sizeof c);
+    c.abilities = 1;
+    c.owned = 0x0004u | 0x0040u | 0x0100u;
+    gr_run_start(3, -1, 0);
+    CHECK(gr_pick(&sys, &c) == 1 && gr_abilities_with(c.owned) == (3u | 0x40u | 0x100u), "a system set replaces the system only");
+    CHECK(gr_pick(&sub2, &c) == 1 && gr_abilities_with(c.owned) == (3u | gr_card_mask(&sub2)), "a sub system set replaces the sub system only");
+    CHECK(!gr_effective(&sys, &c), "the set held has no effect");
+    gr_run_start(3, -1, 0);
+    gr_target(1);
+    CHECK(gr_pick(&sys, &c) == 1 && gr_pick(&gg, &c) == 1, "cards to one member");
+    gr_fighter(0);
+    CHECK(gr_abilities_with(c.owned) == c.owned && gr_gauge() == -1 && gr_groups() == 0, "the others are as they were");
+    gr_fighter(1);
+    CHECK(gr_gauge() == 4 && gr_groups() == 1 && !gr_gauge_changed(), "that member's own, the meter kept");
+    gr_target(-1);
+    for (i = 0; i < 40000; i++) {
+        gr_offer(&o, &c);
+        for (k = 0; k < GR_OFFER_SIZE; k++) {
+            const unsigned m = gr_card_mask(&o.card[k]);
+            int n = 0, bit;
+            if (o.card[k].kind != GRK_SYSTEM && o.card[k].kind != GRK_SUB) {
+                continue;
+            }
+            for (bit = 0; bit < 16; bit++) {
+                n += m >> bit & 1u;
+            }
+            sizes[o.card[k].kind == GRK_SUB] |= 1 << n;
+            bad += (m >> 6 & 3u) == 3u || (m >> 8 & 3u) == 3u || n == 0;
+        }
+    }
+    CHECK(bad == 0 && sizes[0] == 0x7e && sizes[1] == 0x1fe, "rolls of every size, never empty or with both of a pair");
     gr_run_end();
 }
 
@@ -345,6 +381,7 @@ int main(void) {
     reroll_and_determinism();
     changes();
     abilities();
+    grooves();
     if (failed) {
         printf("%d checks failed\n", failed);
         return 1;

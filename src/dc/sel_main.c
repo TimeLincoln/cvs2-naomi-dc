@@ -103,6 +103,9 @@ int EasySelectMainMove( void )
 	if( SelectWork.freeDT != 4 ){
 		if( !Sys->back_load_flag ) load_player_face( 3 ) ;
 	}
+#ifdef HOST_PORT	/* mixed grooves from the arcade's list: its select's flag back, now this one is over */
+	{ extern void mix_select_end( void ) ; mix_select_end() ; }
+#endif
 	return 1 ;
 }
 
@@ -183,6 +186,9 @@ static void esel_main( void )
 	if( SelectWork.sel_timer > 0 && SelectWork.freeDT == 5 ) SelectWork.sel_timer -- ;
 	if( SelectWork.keep_sanka_flag & 1 ) esel_pl_main( &player_work[0] ) ;
 	if( SelectWork.keep_sanka_flag & 2 ) esel_pl_main( &player_work[1] ) ;
+#ifdef HOST_PORT
+	{ extern void mix_select_badges( void ) ; mix_select_badges() ; }
+#endif
 	if( SelectWork.freeDT == 0 && SelectWork.keep_sanka_flag != Sys->sanka_flag ){
 		if( SelectWork.keep_sanka_flag & 1 ){
 			esel_sanka_ini( &player_work[1], 1 ) ;
@@ -209,6 +215,9 @@ static void esel_exit( void )
 	for( i = 0 ; i < 2 ; i ++ ){
 		w = &player_work[i] ;
 		if( SelectWork.keep_sanka_flag & w->pl_flag ){
+#ifdef HOST_PORT
+		{ extern void groove_mix_apply( PLAYER_WORK *w ) ; groove_mix_apply( w ) ; }
+#endif
 		w->load_pl_type = w->pl_type = w->team_pl_type[0] ;
 		w->load_color = w->pl_color = w->team_color[0] ;
 		if( Sys->fix_mode == 1 && Sys->round_mode > 1 ){

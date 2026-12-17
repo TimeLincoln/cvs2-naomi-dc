@@ -96,6 +96,9 @@ static void game_root_init( void )
 	nando_init() ;
 #ifdef TARGET_DC
 	if( Sys->cs_mode_flag != HOME_ARCADE ) Sys->easy_sel_flag = 1 ;
+#ifdef HOST_PORT
+	{ extern void mix_select_reset( void ) ; mix_select_reset() ; }
+#endif
 #endif
 }
 

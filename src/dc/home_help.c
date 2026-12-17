@@ -9,7 +9,6 @@ extern void font_col_set( Uint32 col ) ;
 
 void dc00_mes_disp( void ) ;
 #ifdef HOST_PORT
-extern const char *const surv_kind_name[2] ;	/* home_menu.c's */
 extern Sint8 surv_step, vs_step ;
 extern void font_scale_set( Float s ) ;
 #endif
@@ -118,13 +117,11 @@ void dc00_mes_disp( void )
 			return ;
 		}
 	}
-	if( Sys->cs_mode_flag == HOME_SURVIVAL && Sys->cnt_1 != 0 && Sys->cnt_4 != 0 ){
-		/* Groove Survival's menus: the type in capitals on the first line, then one line of help */
-		strcpy( buf, surv_kind_name[surv_step == 0 ? Sys->battle_type : surv_groove] ) ;
-		font_print( 320 - ( int )strlen( buf ) / 2 * 10, 378.0f, 11.91f, buf ) ;
-		if( surv_step == 0 ) strcpy( buf, home_help[1][1] ) ;
-		else strcpy( buf, mes[0] ) ;
-		font_print( 320 - ( int )strlen( buf ) / 2 * 10, 406.0f, 11.91f, buf ) ;
+	if( Sys->cs_mode_flag == HOME_SURVIVAL && Sys->cnt_1 != 0 && Sys->cnt_4 != 0 && surv_step == 0 ) mes = home_help[HOME_SURVIVAL] ;	/* plain Survival: the game's two lines */
+	/* Groove Survival's menu of three: one line each, in the middle of the box */
+	if( Sys->cs_mode_flag == HOME_SURVIVAL && Sys->cnt_1 != 0 && Sys->cnt_4 != 0 && surv_step != 0 ){
+		strcpy( buf, mes[0] ) ;
+		font_print( 320 - ( int )strlen( buf ) / 2 * 10, 392.0f, 11.91f, buf ) ;
 		return ;
 	}
 #endif

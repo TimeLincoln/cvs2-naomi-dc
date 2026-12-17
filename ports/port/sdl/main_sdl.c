@@ -1221,36 +1221,32 @@ static void shot_window(const SDL_FRect* r) {
 #endif
 
 #ifdef CVS2_SDL3
-/* the borders round a picture smaller than the window: the mode menu's yellow diamonds, edge to edge, at the window's
-   own pixels; black with pillars = off in cvs2.cfg */
+/* the borders round a picture smaller than the window: thin black lines on yellow, the diamonds the game's screens
+   have, on the picture's own grid so that the lines run on across its edges; at the window's own pixels; black with
+   pillars = off in cvs2.cfg */
 static SDL_Texture* border_tex;
 static uint32_t* border_px;
 static int border_w, border_h;
 static SDL_Rect border_pic;     /* the picture's place they were drawn round */
 
-/* a diamond's pixel: the yellow, its thin light edge and the black between two; (x, y) from a diamond's centre, p its
-   radius to the next one's */
-static uint32_t diamond_pixel(double x, double y, double p) {
-    double a = (x + y) / (2 * p), b = (x - y) / (2 * p), d, in;
-    a = fabs(a - floor(a + 0.5)), b = fabs(b - floor(b + 0.5));
-    d = 2 * p * (a > b ? a : b);        /* |x| + |y| from the nearest diamond's centre */
-    in = p * 0.86 - d;                  /* inside the yellow */
-    if (in <= 0) {
-        return 0x140C02;
-    }
-    return in < p * 0.035 ? 0xFFF3C0 : in < p * 0.075 ? 0x3A2600 : d < p * 0.45 ? 0xFFCC10 : 0xF8BE08;
+/* a pixel of the grid, (x, y) from the picture's middle and h its height: of 480 pixels of the picture's height the
+   lines cross every 56.9 and are 6.2 across a row */
+static uint32_t diamond_pixel(double x, double y, double h) {
+    const double period = h * 32.0 / 135.0, half = h * 3.1 / 480.0;
+    double a = (x + y) / period, b = (x - y) / period;
+    a = fabs(a - floor(a + 0.5)) * period, b = fabs(b - floor(b + 0.5)) * period;
+    return a < half || b < half ? 0x060604 : 0xF8BE08;
 }
 
-/* a rectangle of the diamonds, laid out from the window's middle so that the two sides match */
+/* a rectangle of the diamonds */
 static void border_fill(int x0, int y0, int bw, int bh) {
-    double p = border_h / 9.0;
+    const double cx = border_pic.x + border_pic.w / 2.0, cy = border_pic.y + border_pic.h / 2.0;
     int x, y, k;
     for (y = y0 < 0 ? 0 : y0; y < y0 + bh && y < border_h; y++) {
         for (x = x0 < 0 ? 0 : x0; x < x0 + bw && x < border_w; x++) {
             uint32_t sum[3] = { 0, 0, 0 };
             for (k = 0; k < 4; k++) {       /* four samples a pixel, for the edges */
-                uint32_t c = diamond_pixel(fabs(x + 0.25 + 0.5 * (k & 1) - border_w / 2.0),
-                                           y + 0.25 + 0.5 * (k >> 1) - border_h / 2.0, p);
+                uint32_t c = diamond_pixel(x + 0.25 + 0.5 * (k & 1) - cx, y + 0.25 + 0.5 * (k >> 1) - cy, border_pic.h);
                 sum[0] += c >> 16 & 255, sum[1] += c >> 8 & 255, sum[2] += c & 255;
             }
             border_px[(size_t)y * border_w + x] =

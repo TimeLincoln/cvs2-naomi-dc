@@ -74,22 +74,38 @@ void esel_work_mov03( PLAYER_WORK *w )
 	}
 }
 
+#ifdef HOST_PORT
+extern Sint8 ex_pick[2] ;
+extern Sint8 mix_cursor[2] ;
+extern void mix_label( Float cx, Float y, Float z, Float height, Uint32 argb ) ;
+extern void ex_label( int k, Float cx, Float y, Float z, Float height, Uint32 argb ) ;
+#endif
+
 /* a side's piece by its fighter's groove, flashing once the side is done */
 void esel_work_mov04( PLAYER_WORK *w )
 {
 	register Sint8 no ;
+	Sint8 obj ;		/* which name's model */
+	Sint8 key ;		/* and whether it has changed */
 
 	if( !( SelectWork.keep_sanka_flag & ( 1 << w->id ) ) || player_work[w->id].rate_y ){
 		w->in_screen = 0 ;
 	} else {
 		no = player_work[w->id].groove ;
+		obj = key = no ;
+#ifdef HOST_PORT	/* an EX groove's name goes by which of the eight it is, not by the side's place */
+		if( no >= 6 ){
+			key = 6 + ex_pick[w->id] ;
+			obj = ex_pick[w->id] < 2 ? 6 + ex_pick[w->id] : no ;
+		}
+#endif
 		switch( w->routine_0 ){
 		case 0:
 			w->routine_0 ++ ;
-			w->dir = no ;
+			w->dir = key ;
 			esel_com_blink00_ini( w, no + 9, 0, 32 ) ;
-			w->obj_no = w->rate_x + no ;
-			w->obj = scene_head->obj[w->rate_x + no] ;
+			w->obj_no = w->rate_x + obj ;
+			w->obj = scene_head->obj[w->rate_x + obj] ;
 			w->in_screen = 1 ;
 			break ;
 		case 1:
@@ -99,21 +115,41 @@ void esel_work_mov04( PLAYER_WORK *w )
 				w->col = ( esel_fad_tbl + 9 )[no] ;
 				return ;
 			}
-			if( w->dir != no ){
-				w->dir = no ;
+			if( w->dir != key ){
+				w->dir = key ;
 				esel_com_blink00_ini( w, no + 9, 0, 32 ) ;
-				w->obj_no = w->rate_x + no ;
-				w->obj = scene_head->obj[w->rate_x + no] ;
+				w->obj_no = w->rate_x + obj ;
+				w->obj = scene_head->obj[w->rate_x + obj] ;
 			} else {
 				esel_com_blink00_mov( w ) ;
 			}
 			break ;
 		case 2:
+#ifdef HOST_PORT	/* mixed: the side picks again, a fighter at a time */
+			if( !SelectWork.sel_wait_flag[w->id] ){
+				w->routine_0 = 1 ;
+				w->dir = -1 ;
+				break ;
+			}
+#endif
 			w->timer0 ++ ;
 			if( ( w->timer0 / 2 ) % 2 ) w->col = esel_fad_tbl[0] ;
 			else w->col = ( esel_fad_tbl + 9 )[no] ;
 			break ;
 		}
+#ifdef HOST_PORT	/* the third to the eighth have no model */
+		if( no >= 6 ){
+			if( ex_pick[w->id] >= 2 ){
+				w->in_screen = 0 ;
+				ex_label( ex_pick[w->id], w->id ? 462.0f : 180.0f, 366.0f, 3.0f, 22.0f,
+					w->routine_0 == 2 && ( w->timer0 / 2 ) % 2 ? 0xffffff00 : 0 ) ;
+			} else w->in_screen = 1 ;
+		} else w->in_screen = 1 ;
+		if( mix_cursor[w->id] ){
+			w->in_screen = 0 ;
+			mix_label( w->id ? 461.0f : 179.0f, 369.0f, 3.0f, 15.0f, w->routine_0 == 2 && ( w->timer0 / 2 ) % 2 ? 0xffffff00 : 0 ) ;
+		}
+#endif
 	}
 }
 
