@@ -808,7 +808,8 @@ static const uint32_t page_accents[PAGES] = {
     LOOK_STATES,
 };
 static int tab_left[PAGES], tab_right[PAGES];     /* where each tab was drawn, for the mouse */
-static int tabs_next;                             /* and the arrow after them; the one before is at the screen's left */
+static int tab_first;                             /* the leftmost shown, when they don't all fit */
+static int tabs_next;                             /* the arrow after them where drawn, else 0 */
 static int news_left = -1, news_right;            /* the news of a release, at the right of line 1, when drawn */
 
 static int nudge(int line) {
@@ -1307,6 +1308,53 @@ static void draw_test(void) {
     centred_text(dst_w / 2, 424, "START + SELECT (COIN) TO CLOSE", LOOK_WORD, SCALE);
 }
 
+/* a tab's room: its name, its ground and the gap after it */
+static int tab_room(int p) {
+    return (int)strlen(page_names[p]) * 12 + 22;
+}
+
+/* the tabs, up to the version. When they don't all fit, the row scrolls to keep the page's in view, with an arrow on
+   each side that has more */
+static void draw_tabs(uint32_t* frame, int w, int h) {
+    int p, x = LEFT, limit = w - 12 - (int)strlen(update_this()) * 6 - 6, total = -18, scroll;
+    for (p = 0; p < PAGES; p++) {
+        total += tab_room(p);
+        tab_left[p] = 0, tab_right[p] = -1;     /* off screen: no click */
+    }
+    scroll = LEFT + total > limit;
+    if (scroll) {
+        int used;
+        x = LEFT + 8;
+        limit -= CW + 8;        /* the arrow after */
+        if (page < tab_first) {
+            tab_first = page;
+        }
+        for (;;) {
+            for (p = tab_first, used = -18; p <= page; p++) {
+                used += tab_room(p);
+            }
+            if (x + used <= limit || tab_first >= page) {
+                break;
+            }
+            tab_first++;
+        }
+    } else {
+        tab_first = 0;
+    }
+    for (p = tab_first; p < PAGES && (!scroll || p == tab_first || x + tab_room(p) - 18 <= limit); p++) {
+        tab_left[p] = x - 6;
+        tab_right[p] = look_tab(frame, w, h, x, TOP, page_names[p], page_accents[p], p == page);
+        x = tab_right[p] + 18;
+    }
+    if (tab_first > 0) {
+        menu_text(frame, w, h, LEFT - CW - 10, TOP, "<", LOOK_PICK, SCALE);
+    }
+    tabs_next = p < PAGES ? x - 8 : 0;
+    if (tabs_next != 0) {
+        menu_text(frame, w, h, tabs_next, TOP, ">", LOOK_PICK, SCALE);
+    }
+}
+
 void menu_draw(uint32_t* frame, int w, int h) {
     int p, x, n, fit;
     dst = frame, dst_w = w, dst_h = h;
@@ -1325,15 +1373,7 @@ void menu_draw(uint32_t* frame, int w, int h) {
         draw_box();
         return;
     }
-    /* an arrow each side of the tabs: the one before, the one after */
-    menu_text(frame, w, h, LEFT - CW - 10, TOP, "<", LOOK_PICK, SCALE);
-    for (p = 0, x = LEFT + 8; p < PAGES; p++) {
-        tab_left[p] = x - 6;
-        tab_right[p] = look_tab(frame, w, h, x, TOP, page_names[p], page_accents[p], p == page);
-        x = tab_right[p] + 14;
-    }
-    tabs_next = x - 8;
-    menu_text(frame, w, h, tabs_next, TOP, ">", LOOK_PICK, SCALE);
+    draw_tabs(frame, w, h);
     draw_news();
 #ifdef CVS2_NETPLAY
     if (page == PAGE_NETPLAY) {
@@ -1669,7 +1709,8 @@ static void mouse(SDL_Event* e) {
         }
         return;
     }
-    if (click == SDL_BUTTON_LEFT && line == 0 && (x < LEFT - 4 || (x >= tabs_next - 6 && x < tabs_next + CW + 4))) {
+    if (click == SDL_BUTTON_LEFT && line == 0 &&
+        ((tab_first > 0 && x < LEFT - 4) || (tabs_next != 0 && x >= tabs_next - 6 && x < tabs_next + CW + 4))) {
         turn_page(x < LEFT - 4 ? -1 : 1);
         return;
     }
