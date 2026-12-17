@@ -214,7 +214,7 @@ extern float host_style_text( int style, float x, float y, float z, const char *
 #define VS_KIND		1	/* single match or set */
 #define VS_LENGTH	2	/* the set's length */
 #define VS_TEAMS	3	/* the kinds of team */
-static Sint8 vs_step ;
+Sint8 vs_step ;	/* (home_help.c) */
 static Sint8 vs_is_set ;	/* the choices last made, kept through the run */
 static Sint8 vs_length ;
 static Sint8 vs_is_ex ;
