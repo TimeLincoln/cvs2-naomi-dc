@@ -1377,6 +1377,9 @@ static Sint8 gd_state ;	/* 0 none, 1 fading in, 2 choosing, 3 fading out */
 static GR_OFFER gd_offer ;
 static GR_CONTEXT gd_ctx ;
 static Sint8 gd_cur ;	/* the card the cursor is on */
+#define SNAKE_FRAMES ( 3 * 60 )	/* a snake draft's turn */
+#define PICK_FRAMES ( 10 * 60 )	/* a pick between fights, rerolls and all */
+static Sint16 gd_clock ;	/* frames left to choose: then the card under the cursor is taken */
 static Sint16 gd_wait ;	/* frames before the cursor moves again */
 static Sint16 gd_msg ;	/* frames the "not enough GP" line has left */
 static Sint8 gd_picked ;	/* the card taken, -1 for none (a skip) */
@@ -1678,6 +1681,7 @@ extern int joy_ok_ck_each( Sint8 id ) ;
 extern void host_style_load( int style ) ;	/* home_menu.c */
 extern float host_style_text( int style, float x, float y, float z, const char *str, float height, unsigned argb ) ;
 extern float host_style_width( int style, const char *str, float height ) ;
+static Float gd_lift ;	/* how far the card being drawn stands in front of the others */
 static void gd_text( int style, Float cx, Float y, const char *s, Float height, Float most, Uint32 argb )
 {
 	static const Sint8 round[8][2] = { { -1, -1 }, { 0, -1 }, { 1, -1 }, { -1, 0 }, { 1, 0 }, { -1, 1 }, { 0, 1 }, { 1, 1 } } ;
@@ -1692,23 +1696,14 @@ static void gd_text( int style, Float cx, Float y, const char *s, Float height, 
 	x = cx - w / 2.0f ;
 	edge = h > 26.0f ? 2.0f : 1.5f ;
 	for( i = 0 ; i < 8 ; i ++ )
-		host_style_text( style, x + round[i][0] * edge, y + round[i][1] * edge, 3.01f, s, h, 0xff000000u ) ;
-	host_style_text( style, x, y, 3.0f, s, h, argb ? argb : 0xffffffffu ) ;
+		host_style_text( style, x + round[i][0] * edge, y + round[i][1] * edge, 3.01f - gd_lift, s, h, 0xff000000u ) ;
+	host_style_text( style, x, y, 3.0f - gd_lift, s, h, argb ? argb : 0xffffffffu ) ;
 }
 
 /* the text lines in the option screens' letters */
 static void gd_line( Float cx, Float y, const char *s, Float height, Float most, Uint32 argb )
 {
 	gd_text( CVS_FONT_OPTION, cx, y, s, height, most, argb ) ;
-}
-
-/* the headings in the slanted titles' letters, which have no Q or Z */
-static void gd_head( Float cx, Float y, const char *s, Float height, Float most, Uint32 argb )
-{
-	const char *c = s ;
-
-	while( *c && *c != 'Q' && *c != 'Z' ) c ++ ;
-	gd_text( *c ? CVS_FONT_OPTION : CVS_FONT_TITLE, cx, y, s, height, most, argb ) ;
 }
 
 /* a box of one colour (ARGB) */
@@ -1720,7 +1715,7 @@ static void gd_box( Float x0, Float y0, Float x1, Float y1, Float z, Uint32 col 
 	vt[0].y = y0 ;
 	vt[1].x = x1 ;
 	vt[1].y = y1 ;
-	vt[0].z = vt[1].z = z ;
+	vt[0].z = vt[1].z = z - gd_lift ;
 	vt[0].col = vt[1].col = col ;
 	win_box_disp( vt ) ;
 }
@@ -1743,7 +1738,7 @@ static void gd_card_disp( int n, Float x0 )
 	} else gd_box( x0 - 4.0f, y0 - 4.0f, x1 + 4.0f, y1 + 4.0f, 3.3f, edge ) ;
 	gd_box( x0, y0, x1, y1, 3.2f, sel ? 0xf0181008 : 0xe0100c08 ) ;
 	gd_box( x0, y0, x1, y0 + 36.0f, 3.1f, 0xff000000 | ( ok ? rgb : 0x505050 ) ) ;
-	gd_head( cx, y0 + 9.0f, title, 20.0f, 166.0f, 0 ) ;
+	gd_line( cx, y0 + 9.0f, title, 20.0f, 166.0f, 0 ) ;
 	if( value[0] ) gd_line( cx, y0 + 48.0f, value, 38.0f, 166.0f, 0 ) ;
 	gd_line( cx, y0 + 102.0f, l1, 16.0f, 164.0f, 0 ) ;
 	if( l2[0] ) gd_line( cx, y0 + 126.0f, l2, 16.0f, 164.0f, 0 ) ;
@@ -1763,7 +1758,9 @@ static void gd_disp( void )
 	Float x ;
 	int i ;
 
-	gd_head( 320.0f, 30.0f, "CHOOSE A CARD", 30.0f, 560.0f, 0 ) ;
+	gd_line( 320.0f, 30.0f, "CHOOSE A CARD", 30.0f, 560.0f, 0 ) ;
+	sprintf( buf, "%d", ( gd_clock + 59 ) / 60 ) ;
+	gd_line( 600.0f, 30.0f, buf, 30.0f, 60.0f, gd_clock <= 180 ? 0xffff4040 : 0 ) ;
 	sprintf( buf, "FIGHTS WON %d", gd_wins ) ;
 	gd_line( 320.0f, 74.0f, buf, 18.0f, 560.0f, 0 ) ;
 	for( i = 0, x = 42.0f ; i < GR_OFFER_SIZE ; i ++, x += 190.0f ) gd_card_disp( i, x ) ;
@@ -1808,6 +1805,7 @@ int groove_draft_main( void )
 		gd_wait = 0 ;
 		gd_msg = 0 ;
 		gd_picked = -1 ;
+		gd_clock = PICK_FRAMES ;
 		screen_fade_set( -1, 16, SCREEN_WIPE_IN_A ) ;
 		Palette_Init() ;
 		Texture_Init() ;
@@ -1821,7 +1819,6 @@ int groove_draft_main( void )
 		sel_item00_set() ;
 		host_font_load() ;
 		host_style_load( CVS_FONT_OPTION ) ;
-		host_style_load( CVS_FONT_TITLE ) ;
 		gd_state = 1 ;
 	}
 	switch( gd_state ){
@@ -1831,7 +1828,12 @@ int groove_draft_main( void )
 	case 2 :
 		pl = gd_player() ;
 		if( gd_msg > 0 ) gd_msg -- ;
-		if( shot_ng_ck() ){
+		if( -- gd_clock <= 0 ){	/* out of time: the card under the cursor, or the first that does something */
+			if( !gr_effective( &gd_offer.card[gd_cur], &gd_ctx ) ) gd_cur = gd_first() ;
+			gd_picked = gr_effective( &gd_offer.card[gd_cur], &gd_ctx ) ? gd_cur : -1 ;
+			gd_state = 3 ;
+			screen_fade_set( 0, 24, SCREEN_WIPE_OUT_A ) ;
+		} else if( shot_ng_ck() ){
 			gd_picked = -1 ;
 			gd_state = 3 ;
 			screen_fade_set( 0, 24, SCREEN_WIPE_OUT_A ) ;
@@ -1881,7 +1883,7 @@ int groove_draft_main( void )
 extern int vs_set_to, vs_set_wins[2] ;	/* home_menu.c */
 static Sint8 vd_pending ;	/* 0 none, 1 the draft, 2 the loser's choice */
 static Sint8 vd_loser, vd_state, vd_cur, vd_wait ;
-static Sint16 vd_hold ;
+static Sint16 vd_hold, vd_clock ;
 
 void vs_ex_begin( void )
 {
@@ -1909,27 +1911,58 @@ static Sint8 vd_free( int n )
 	return n ;
 }
 
-static void vd_card_disp( int n, Float x0, Float y0 )
+static void vd_card_disp( int n, Float x0, Float y0, Float k, Float tall, int sel, int change )
 {
 	static const char *const who[2] = { "PLAYER 1", "PLAYER 2" } ;
-	char title[GR_FACE_LEN], value[GR_FACE_LEN], l1[GR_FACE_LEN], l2[GR_FACE_LEN] ;
+	char title[GR_FACE_LEN], value[GR_FACE_LEN], l1[GR_FACE_LEN], l2[GR_FACE_LEN], now[GR_FACE_LEN], then[GR_FACE_LEN] ;
 	const GR_CARD *c = gr_vs_card( n ) ;
-	Float x1 = x0 + 142.0f, y1 = y0 + 154.0f, cx = x0 + 71.0f ;
+	Float x1 = x0 + 142.0f * k, y1 = y0 + tall * k, cx = x0 + 71.0f * k, most = 134.0f * k ;
 	int taken = gr_vs_taken( n ), turn = gr_vs_turn() ;
-	int ok = taken || turn < 0 || gr_vs_ok( n ), sel = n == vd_cur && vd_state == 2 && turn >= 0 ;
+	int ok = taken || turn < 0 || gr_vs_ok( n ) ;
 	Uint32 rgb = ok ? gr_card_colour( c ) : 0x707070, edge ;
 
 	gr_card_face( c, title, value, l1, l2 ) ;
 	edge = 0xff000000 | rgb ;
 	if( sel ) gd_box( x0 - 6.0f, y0 - 6.0f, x1 + 6.0f, y1 + 6.0f, 3.4f, 0xffffffff ) ;
 	gd_box( x0 - 3.0f, y0 - 3.0f, x1 + 3.0f, y1 + 3.0f, 3.3f, edge ) ;
-	gd_box( x0, y0, x1, y1, 3.2f, taken ? 0xff303030 : 0xf0181008 ) ;
-	gd_box( x0, y0, x1, y0 + 28.0f, 3.1f, edge ) ;
-	gd_head( cx, y0 + 7.0f, title, 16.0f, 134.0f, 0 ) ;
-	if( value[0] ) gd_line( cx, y0 + 38.0f, value, 28.0f, 134.0f, 0 ) ;
-	gd_line( cx, y0 + 78.0f, l1, 13.0f, 134.0f, 0 ) ;
-	if( l2[0] ) gd_line( cx, y0 + 98.0f, l2, 13.0f, 134.0f, 0 ) ;
-	if( taken ) gd_line( cx, y0 + 126.0f, who[taken - 1], 19.0f, 134.0f, taken == 1 ? 0xffff4040 : 0xff40a0ff ) ;
+	gd_box( x0, y0, x1, y1, 3.2f, taken ? 0xff303030 : 0xf8181008 ) ;
+	gd_box( x0, y0, x1, y0 + 28.0f * k, 3.1f, edge ) ;
+	gd_line( cx, y0 + 7.0f * k, title, 16.0f * k, most, 0 ) ;
+	if( value[0] ) gd_line( cx, y0 + 34.0f * k, value, 26.0f * k, most, 0 ) ;
+	gd_line( cx, y0 + 66.0f * k, l1, 13.0f * k, most, 0 ) ;
+	if( l2[0] ) gd_line( cx, y0 + 83.0f * k, l2, 13.0f * k, most, 0 ) ;
+	if( change && gr_vs_change( n, now, then ) ){	/* what the stat is now for the side to pick, and what it becomes */
+		gd_box( x0 + 10.0f * k, y0 + 101.0f * k, x1 - 10.0f * k, y0 + 101.0f * k + 2.0f, 3.0f, edge ) ;
+		gd_line( cx, y0 + 108.0f * k, now, 15.0f * k, most, 0 ) ;
+		gd_line( cx, y0 + 127.0f * k, then, 15.0f * k, most, 0xffffff00 ) ;
+	}
+	if( taken ) gd_line( cx, y0 + ( tall - 30.0f ) * k, who[taken - 1], 17.0f * k, most, taken == 1 ? 0xffff4040 : 0xff40a0ff ) ;
+}
+
+#define ZOOM_FRAMES 5	/* the draft's card under the cursor comes forward this fast */
+
+/* the draft's card under the cursor: raised, a quarter larger, with what it changes; kept on the screen */
+static void vd_card_zoom( int n, Float x0, Float y0 )
+{
+	static int last = -1, frame ;
+	char now[GR_FACE_LEN], then[GR_FACE_LEN] ;
+	Float t, k, tall, x, y ;
+
+	if( n != last ){
+		last = n ;
+		frame = 0 ;
+	}
+	if( frame < ZOOM_FRAMES ) frame ++ ;
+	t = ( Float )frame / ZOOM_FRAMES ;
+	k = 1.0f + 0.25f * t ;
+	tall = 154.0f + ( gr_vs_change( n, now, then ) ? 16.0f * t : 0.0f ) ;
+	x = x0 + 71.0f - 71.0f * k ;
+	y = y0 + 77.0f - tall * k / 2.0f - 4.0f * t ;
+	x = x < 10.0f ? 10.0f : x > 630.0f - 142.0f * k ? 630.0f - 142.0f * k : x ;
+	y = y < 56.0f ? 56.0f : y > 404.0f - tall * k ? 404.0f - tall * k : y ;
+	gd_lift = 0.7f ;
+	vd_card_disp( n, x, y, k, tall, 1, frame >= 3 ) ;
+	gd_lift = 0.0f ;
 }
 
 static void vd_disp( void )
@@ -1940,10 +1973,18 @@ static void vd_disp( void )
 	if( turn < 0 ) sprintf( buf, "READY" ) ;
 	else if( vd_loser >= 0 ) sprintf( buf, "PLAYER %d TAKES A CARD", turn + 1 ) ;
 	else sprintf( buf, "PLAYER %d PICKS", turn + 1 ) ;
-	gd_head( 320.0f, 24.0f, buf, 28.0f, 560.0f, turn == 0 ? 0xffff4040 : turn == 1 ? 0xff40a0ff : 0 ) ;
+	gd_line( 320.0f, 24.0f, buf, 28.0f, 560.0f, turn == 0 ? 0xffff4040 : turn == 1 ? 0xff40a0ff : 0 ) ;
+	if( turn >= 0 ){
+		sprintf( buf, "%d", ( vd_clock + 59 ) / 60 ) ;
+		gd_line( 604.0f, 24.0f, buf, 28.0f, 50.0f, vd_clock <= 180 && count <= GR_OFFER_SIZE || vd_clock <= 60 ? 0xffff4040 : 0 ) ;
+	}
 	for( i = 0 ; i < count ; i ++ ){
-		if( count > GR_OFFER_SIZE ) vd_card_disp( i, 22.0f + ( i % 4 ) * 151.0f, 66.0f + ( i / 4 ) * 170.0f ) ;
-		else vd_card_disp( i, 97.0f + i * 151.0f, 150.0f ) ;
+		Float x = 22.0f + ( i % 4 ) * 151.0f, y = 66.0f + ( i / 4 ) * 170.0f ;
+		int sel = i == vd_cur && vd_state == 2 && turn >= 0 ;
+
+		if( count <= GR_OFFER_SIZE ) vd_card_disp( i, 97.0f + i * 151.0f, 140.0f, 1.0f, 166.0f, sel, 1 ) ;
+		else if( !sel ) vd_card_disp( i, x, y, 1.0f, 154.0f, 0, 0 ) ;
+		else vd_card_zoom( i, x, y ) ;
 	}
 	gd_box( 40.0f, 408.0f, 600.0f, 440.0f, 3.2f, 0xb0000000 ) ;
 	if( vs_set_to ) sprintf( buf, "FIRST TO %d   %d - %d", vs_set_to, vs_set_wins[0], vs_set_wins[1] ) ;
@@ -1968,6 +2009,7 @@ int vs_draft_main( void )
 		vd_cur = vd_free( 0 ) ;
 		vd_wait = 0 ;
 		vd_hold = 0 ;
+		vd_clock = gr_vs_count() > GR_OFFER_SIZE ? SNAKE_FRAMES : PICK_FRAMES ;
 		screen_fade_set( -1, 16, SCREEN_FADE_IN ) ;
 		Palette_Init() ;
 		Texture_Init() ;
@@ -1981,7 +2023,6 @@ int vs_draft_main( void )
 		sel_item00_set() ;
 		host_font_load() ;
 		host_style_load( CVS_FONT_OPTION ) ;
-		host_style_load( CVS_FONT_TITLE ) ;
 		vd_state = 1 ;
 	}
 	switch( vd_state ){
@@ -1997,6 +2038,19 @@ int vs_draft_main( void )
 			}
 			break ;
 		}
+		if( -- vd_clock <= 0 ){	/* out of time: the card under the cursor, or the first the side may take */
+			int i, took = gr_vs_take( vd_cur ) ;
+
+			for( i = 0 ; !took && i < gr_vs_count() ; i ++ ) took = gr_vs_take( i ) ;
+			if( took ){
+				cs_snd_ok( 0 ) ;
+				vd_cur = vd_free( vd_cur ) ;
+				vd_wait = 16 ;
+				vd_clock = gr_vs_count() > GR_OFFER_SIZE ? SNAKE_FRAMES : PICK_FRAMES ;
+				break ;
+			}
+			vd_clock = 1 ;
+		}
 		if( vd_wait > 0 ){
 			vd_wait -- ;
 			break ;
@@ -2007,6 +2061,7 @@ int vs_draft_main( void )
 				cs_snd_ok( 0 ) ;
 				vd_cur = vd_free( vd_cur ) ;
 				vd_wait = 16 ;
+				vd_clock = gr_vs_count() > GR_OFFER_SIZE ? SNAKE_FRAMES : PICK_FRAMES ;
 			} else menu_se_ng( 0 ) ;
 			break ;
 		}

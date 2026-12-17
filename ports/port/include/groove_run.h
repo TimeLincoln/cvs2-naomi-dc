@@ -148,5 +148,6 @@ const GR_CARD* gr_vs_card(int i);
 int gr_vs_taken(int i);             /* the side + 1 that has it, 0 on the table */
 int gr_vs_ok(int i);                /* the side to pick may take it */
 int gr_vs_take(int i);              /* 0 when it may not */
+int gr_vs_change(int i, char* now, char* then);   /* gr_card_change for the side to pick */
 
 #endif

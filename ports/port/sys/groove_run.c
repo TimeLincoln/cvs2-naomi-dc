@@ -751,6 +751,18 @@ int gr_vs_ok(int i) {
     return gr_effective(&table.card[i], &c);
 }
 
+int gr_vs_change(int i, char* now, char* then) {
+    const int side = gr_vs_turn();
+    GR_CONTEXT c;
+    now[0] = then[0] = 0;
+    if (side < 0 || i < 0 || i >= table.n || table.taken[i]) {
+        return 0;
+    }
+    cur = side;
+    c = vs_context();
+    return gr_card_change(&table.card[i], &c, now, then);
+}
+
 int gr_vs_take(int i) {
     const int side = gr_vs_turn();
     GR_CONTEXT c;
