@@ -1356,7 +1356,7 @@ static void draw_tabs(uint32_t* frame, int w, int h) {
 }
 
 void menu_draw(uint32_t* frame, int w, int h) {
-    int p, x, n, fit;
+    int n, fit;
     dst = frame, dst_w = w, dst_h = h;
     /* the last line, the help's second: the same on every tab. A tab with more rows than fit scrolls */
     n = row_line(ROWS) > row_line(ROW_SOUND - 1) ? row_line(ROWS) + 3 : row_line(ROW_SOUND - 1) + 3;
