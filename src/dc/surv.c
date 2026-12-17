@@ -1671,18 +1671,44 @@ Float host_credit_font_text( Float x, Float y, Float z, const char *str, Float h
 	return grid_text( CREDIT_SLOT, credit_tbl, 'z', 2, x, y, z, str, height, argb ) ;
 }
 
-/* a centred line, its capitals made smaller where it would be wider than most */
+#include "../../ports/port/include/cvs_fonts.h"
+
+/* a centred line with a black edge, white unless argb tints it, made smaller where it would be wider than most */
 extern int joy_ok_ck_each( Sint8 id ) ;
-static void gd_line( Float cx, Float y, const char *s, Float height, Float most, Uint32 argb )
+extern void host_style_load( int style ) ;	/* home_menu.c */
+extern float host_style_text( int style, float x, float y, float z, const char *str, float height, unsigned argb ) ;
+extern float host_style_width( int style, const char *str, float height ) ;
+static void gd_text( int style, Float cx, Float y, const char *s, Float height, Float most, Uint32 argb )
 {
-	Float w = host_font_width( s, height ), h = height ;
+	static const Sint8 round[8][2] = { { -1, -1 }, { 0, -1 }, { 1, -1 }, { -1, 0 }, { 1, 0 }, { -1, 1 }, { 0, 1 }, { 1, 1 } } ;
+	Float w = host_style_width( style, s, height ), h = height, edge, x ;
+	int i ;
 
 	if( w > most ){
 		h = height * most / w ;
 		y += ( height - h ) / 2.0f ;
 		w = most ;
 	}
-	host_font_text( cx - w / 2.0f, y, 3.0f, s, h, argb ) ;
+	x = cx - w / 2.0f ;
+	edge = h > 26.0f ? 2.0f : 1.5f ;
+	for( i = 0 ; i < 8 ; i ++ )
+		host_style_text( style, x + round[i][0] * edge, y + round[i][1] * edge, 3.01f, s, h, 0xff000000u ) ;
+	host_style_text( style, x, y, 3.0f, s, h, argb ? argb : 0xffffffffu ) ;
+}
+
+/* the text lines in the option screens' letters */
+static void gd_line( Float cx, Float y, const char *s, Float height, Float most, Uint32 argb )
+{
+	gd_text( CVS_FONT_OPTION, cx, y, s, height, most, argb ) ;
+}
+
+/* the headings in the slanted titles' letters, which have no Q or Z */
+static void gd_head( Float cx, Float y, const char *s, Float height, Float most, Uint32 argb )
+{
+	const char *c = s ;
+
+	while( *c && *c != 'Q' && *c != 'Z' ) c ++ ;
+	gd_text( *c ? CVS_FONT_OPTION : CVS_FONT_TITLE, cx, y, s, height, most, argb ) ;
 }
 
 /* a box of one colour (ARGB) */
@@ -1717,7 +1743,7 @@ static void gd_card_disp( int n, Float x0 )
 	} else gd_box( x0 - 4.0f, y0 - 4.0f, x1 + 4.0f, y1 + 4.0f, 3.3f, edge ) ;
 	gd_box( x0, y0, x1, y1, 3.2f, sel ? 0xf0181008 : 0xe0100c08 ) ;
 	gd_box( x0, y0, x1, y0 + 36.0f, 3.1f, 0xff000000 | ( ok ? rgb : 0x505050 ) ) ;
-	gd_line( cx, y0 + 9.0f, title, 19.0f, 166.0f, 0 ) ;
+	gd_head( cx, y0 + 9.0f, title, 20.0f, 166.0f, 0 ) ;
 	if( value[0] ) gd_line( cx, y0 + 48.0f, value, 38.0f, 166.0f, 0 ) ;
 	gd_line( cx, y0 + 102.0f, l1, 16.0f, 164.0f, 0 ) ;
 	if( l2[0] ) gd_line( cx, y0 + 126.0f, l2, 16.0f, 164.0f, 0 ) ;
@@ -1737,7 +1763,7 @@ static void gd_disp( void )
 	Float x ;
 	int i ;
 
-	gd_line( 320.0f, 30.0f, "CHOOSE A CARD", 30.0f, 560.0f, 0 ) ;
+	gd_head( 320.0f, 30.0f, "CHOOSE A CARD", 30.0f, 560.0f, 0 ) ;
 	sprintf( buf, "FIGHTS WON %d", gd_wins ) ;
 	gd_line( 320.0f, 74.0f, buf, 18.0f, 560.0f, 0 ) ;
 	for( i = 0, x = 42.0f ; i < GR_OFFER_SIZE ; i ++, x += 190.0f ) gd_card_disp( i, x ) ;
@@ -1794,6 +1820,8 @@ int groove_draft_main( void )
 		scene_load( SCENE_COMMON ) ;
 		sel_item00_set() ;
 		host_font_load() ;
+		host_style_load( CVS_FONT_OPTION ) ;
+		host_style_load( CVS_FONT_TITLE ) ;
 		gd_state = 1 ;
 	}
 	switch( gd_state ){
@@ -1897,7 +1925,7 @@ static void vd_card_disp( int n, Float x0, Float y0 )
 	gd_box( x0 - 3.0f, y0 - 3.0f, x1 + 3.0f, y1 + 3.0f, 3.3f, edge ) ;
 	gd_box( x0, y0, x1, y1, 3.2f, taken ? 0xff303030 : 0xf0181008 ) ;
 	gd_box( x0, y0, x1, y0 + 28.0f, 3.1f, edge ) ;
-	gd_line( cx, y0 + 7.0f, title, 15.0f, 134.0f, 0 ) ;
+	gd_head( cx, y0 + 7.0f, title, 16.0f, 134.0f, 0 ) ;
 	if( value[0] ) gd_line( cx, y0 + 38.0f, value, 28.0f, 134.0f, 0 ) ;
 	gd_line( cx, y0 + 78.0f, l1, 13.0f, 134.0f, 0 ) ;
 	if( l2[0] ) gd_line( cx, y0 + 98.0f, l2, 13.0f, 134.0f, 0 ) ;
@@ -1912,7 +1940,7 @@ static void vd_disp( void )
 	if( turn < 0 ) sprintf( buf, "READY" ) ;
 	else if( vd_loser >= 0 ) sprintf( buf, "PLAYER %d TAKES A CARD", turn + 1 ) ;
 	else sprintf( buf, "PLAYER %d PICKS", turn + 1 ) ;
-	gd_line( 320.0f, 24.0f, buf, 28.0f, 560.0f, turn == 0 ? 0xffff4040 : turn == 1 ? 0xff40a0ff : 0 ) ;
+	gd_head( 320.0f, 24.0f, buf, 28.0f, 560.0f, turn == 0 ? 0xffff4040 : turn == 1 ? 0xff40a0ff : 0 ) ;
 	for( i = 0 ; i < count ; i ++ ){
 		if( count > GR_OFFER_SIZE ) vd_card_disp( i, 22.0f + ( i % 4 ) * 151.0f, 66.0f + ( i / 4 ) * 170.0f ) ;
 		else vd_card_disp( i, 97.0f + i * 151.0f, 150.0f ) ;
@@ -1952,6 +1980,8 @@ int vs_draft_main( void )
 		scene_file_set( SCENE_COMMON ) ;	/* from the menu it isn't in memory yet; the wipe draws from it */
 		sel_item00_set() ;
 		host_font_load() ;
+		host_style_load( CVS_FONT_OPTION ) ;
+		host_style_load( CVS_FONT_TITLE ) ;
 		vd_state = 1 ;
 	}
 	switch( vd_state ){
