@@ -621,8 +621,13 @@ static void body_load( void )
 #else
 		pl_w->keep_sp_gauge = 0 ;
 #endif
+#ifdef HOST_PORT
+		if( Sys->back_load_flag && !host_tag ) pl_data_set( pl_w ) ;	/* tag reads it again: its bank was not yet known */
+#else
 		if( Sys->back_load_flag ) pl_data_set( pl_w ) ;
+#endif
 		else pl_data_load( pl_w ) ;
+		char_data[pl_w->pl_id].cache = char_cache + pl_w->pl_id * 0x300 ;
 		char_init( &char_data[pl_w->pl_id] ) ;
 	}
 	pl_sound_load() ;

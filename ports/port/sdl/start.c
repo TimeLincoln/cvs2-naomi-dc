@@ -1491,6 +1491,7 @@ int start_game(void) {
         host_log("groove run: started from CVS2_GROOVE_CARDS (damage x%u, reduction x%u, vitality x%u, guard x%u, heal x%u thousandths)",
                  gr_mult(GR_DAMAGE), gr_mult(GR_REDUCTION), gr_mult(GR_VITALITY), gr_mult(GR_GUARD), gr_mult(GR_HEAL));
     }
+    host_tag = config_flag("tag", "on", "off", 0);
     host_cheats = 0;
     if (getenv("CVS2_FRAMES") == NULL) {
         host_cheats = (config_flag("cheat_vitality_p1", "on", "off", 0) ? HOST_CHEAT_VITAL_P1 : 0) |
@@ -1502,6 +1503,7 @@ int start_game(void) {
 #ifdef CVS2_NETPLAY
     if (net_on()) {
         host_cheats = 0;
+        host_tag = 0;
     }
 #endif
     if (host_cheats) {

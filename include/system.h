@@ -26,6 +26,8 @@ extern int host_unlock ;	/* the host's unlock = all: every character in each gam
 extern int host_framedata ;	/* the host's frame data readout (disp.c's framedata_move): 1 shows each fighter's last move's startup, active and recovery frames and its advantage */
 extern int host_inputs ;	/* the host's input history (disp.c's inputs_move): 1 shows each side's last frames' stick and buttons */
 extern int host_hitboxes ;	/* the host's hitbox overlay (disp.c's hitbox_disp): 1 draws the boxes the hit checks use */
+extern void *host_tag_bank( int i ) ;
+extern int host_tag ;	/* the host's tag = on: MP+HK or HP+MK brings a waiting team member in (pl_main.c) */
 extern int host_cheats ;	/* the host's cheats: bits 1 vitality, 2 gauge, 4 clock, kept full for both sides (s_play.c's cheat_apply) */
 extern int host_english ;	/* the host's language = en: the Dreamcast's English patch */
 #endif

@@ -14,6 +14,16 @@
 #include "font.h"
 #include "adx.h"
 
+/* a fighter's data, pictures and colours: one bank a side, or one for each team member with the host's tag
+   (bank = side + 2 * member), so that a shot keeps its thrower's after a swap */
+#ifdef HOST_PORT
+#define PL_BANKS	6
+#define COL_LINES	48	/* 16 as before, then 8 for each of banks 2 to 5 */
+#else
+#define PL_BANKS	2
+#define COL_LINES	16
+#endif
+
 #ifdef TARGET_DC
 /* the training's settings */
 typedef struct TRAINING_WORK {
@@ -145,8 +155,8 @@ extern Sint8 FontON ;	/* the font: 1 once set up, 2 in its mode 2; its texture i
 extern Sint32 bg_type ;	/* the background colour last set */
 extern Sint32 uv_keep_num ;	/* the coordinates kept in uv_keep */
 extern Float uv_keep[512] ;	/* a scrolled model's texture coordinates, kept for after the draw */
-extern COL_WORK ColorRam[16] ;
-extern Uint16 ColorRam1[16 * 16] ;	/* the palette lines as they are sent */
+extern COL_WORK ColorRam[COL_LINES] ;
+extern Uint16 ColorRam1[COL_LINES * 16] ;	/* the palette lines as they are sent */
 #ifdef TARGET_DC
 extern Uint8 unk_0C225E54[0x10] ;
 #elif defined( TARGET_US )
@@ -175,7 +185,7 @@ extern Uint8 unk_0C240B14[0xc] ;
 
 /* the fighters and the draw lists */
 extern PLAYER_WORK player_work[2] ;	/* the two fighters */
-extern PL_ADRS pl_table_bin[2] ;	/* each fighter's PL_ADRS */
+extern PL_ADRS pl_table_bin[PL_BANKS] ;	/* each fighter's PL_ADRS */
 extern PLAYER_WORK *Trans_stk_ptr[PRIO_MAX][128] ;	/* the works drawn at each priority, and how many */
 extern Sint8 Trans_stk_ctr[PRIO_MAX] ;
 extern Float prio_z[PRIO_MAX] ;	/* each priority's depth, stepped nearer with each sprite drawn */
@@ -183,7 +193,7 @@ extern Float prio_z[PRIO_MAX] ;	/* each priority's depth, stepped nearer with ea
 /* the fighters' character data (char_disp.c) */
 extern Uint8 char_buff[0x2000] ;	/* a part's texels, unpacked */
 extern CHAR_CACHE char_cache[0x4000] ;	/* the cells of each CHAR_DATA */
-extern CHAR_DATA char_data[2] ;
+extern CHAR_DATA char_data[PL_BANKS] ;
 extern Sint32 char_tex_top ;	/* the strip textures loaded */
 extern AFTER_IMG afterimg_buf[2][24] ;	/* each side's ring of after-images */
 extern AFTER_IMG *pl_bak_ptr[2][2] ;	/* where each of its two images is in it */
@@ -224,5 +234,8 @@ extern Uint8 unk_0C25973A[0x2a] ;
 /* the system font's texture and the system sprites', in memory past the program */
 extern NLthd sys_spr_thd[] ;
 extern NLthd sys_font_thd[] ;
+
+extern int pl_bank( PLAYER_WORK *pl ) ;		/* game_file.c */
+extern void pl_bank_set( PLAYER_WORK *pl ) ;
 
 #endif

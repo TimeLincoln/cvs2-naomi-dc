@@ -7,6 +7,13 @@
 #include "pl_work.h"
 
 static void obj_fade_set( PLAYER_WORK *w ) ;
+
+/* the bank a work is drawn from: its thrower's, by the PL_ADRS it keeps, or else side cd's */
+static int draw_bank( PLAYER_WORK *w, int cd )
+{
+	if( w->table_bin >= pl_table_bin && w->table_bin < pl_table_bin + PL_BANKS ) return w->table_bin - pl_table_bin ;
+	return cd < 2 ? player_work[cd].table_bin - pl_table_bin : cd ;
+}
 static void spr_disp( PLAYER_WORK *w, Sint8 cd, VEC3 *pos, VEC3 *scl ) ;
 static void spr_pos_get( PLAYER_WORK *w, Sint16 x, Sint16 y, VEC3 *pos ) ;
 static void shadow_disp( PLAYER_WORK *w, Sint8 cd, VEC3 *pos, VEC3 *scl, Sint16 floor ) ;
@@ -211,7 +218,7 @@ static void spr_disp( PLAYER_WORK *w, Sint8 cd, VEC3 *pos, VEC3 *scl )
 		g = 0xff ;
 		b = 0xff ;
 	}
-	char_disp( &char_data[cd], w->spr_no, w->obj_color, ( Uint8 )a << 24 | ( Uint8 )r << 16 | ( Uint8 )g << 8 | ( Uint8 )b ) ;
+	char_disp( &char_data[draw_bank( w, cd )], w->spr_no, w->obj_color, ( Uint8 )a << 24 | ( Uint8 )r << 16 | ( Uint8 )g << 8 | ( Uint8 )b ) ;
 	nlPopMatrix( 1 ) ;
 }
 
@@ -310,7 +317,7 @@ static void shadow_disp( PLAYER_WORK *w, Sint8 cd, VEC3 *pos, VEC3 *scl, Sint16 
 	nlRotateAZ( 0x8000 ) ;
 	if( w->disp_ang ) nlRotateAZ( w->disp_ang ) ;
 	nlScaleV( &shd_scl ) ;
-	char_disp( &char_data[cd], w->spr_no, w->obj_color, 0x40000000 ) ;
+	char_disp( &char_data[draw_bank( w, cd )], w->spr_no, w->obj_color, 0x40000000 ) ;
 	nlPopMatrix( 1 ) ;
 }
 

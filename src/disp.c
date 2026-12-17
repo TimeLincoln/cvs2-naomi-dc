@@ -596,6 +596,13 @@ void game_disp( void )
 #endif
 	char_cache_move( &char_data[0] ) ;
 	char_cache_move( &char_data[1] ) ;
+#ifdef HOST_PORT
+	{
+		int b ;
+
+		for( b = 2 ; b < PL_BANKS ; b ++ ) if( char_data[b].cache ) char_cache_move( &char_data[b] ) ;
+	}
+#endif
 }
 
 /*==============================================================*/

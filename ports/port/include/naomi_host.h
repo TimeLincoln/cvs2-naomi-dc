@@ -186,6 +186,8 @@ extern int host_freeplay;           /* freeplay = on */
 extern int host_framedata;          /* 1: each fighter's last move's startup, active and recovery frames and its advantage shown over the fight (src/disp.c); sets nothing in the game */
 extern int host_inputs;             /* 1: each side's last frames' stick and buttons scrolled beside the fight (src/disp.c); sets nothing in the game */
 extern int host_hitboxes;           /* 1: the boxes the game checks for hits drawn over the fight (port/game/hitbox.c); sets nothing in the game */
+extern void* host_tag_bank(int i);    /* 0x180000 bytes for fighter bank 2 + i */
+extern int host_tag;                /* tag = on: a waiting team member can be swapped in (pl_main.c) */
 extern int host_cheats;             /* HOST_CHEAT_*: infinite vitality and gauge for each side, and time (s_play.c) */
 /* vitality and gauge for each side alone (s_play.c's CHEAT_*: the same bits), and the clock */
 enum { HOST_CHEAT_VITAL_P1 = 1, HOST_CHEAT_VITAL_P2 = 2, HOST_CHEAT_GAUGE_P1 = 4, HOST_CHEAT_GAUGE_P2 = 8, HOST_CHEAT_TIME = 16 };

@@ -63,7 +63,7 @@ void Palette_Init( void )
 	int i ;
 
 	nlFreePaletteAll() ;
-	for( i = 0 ; i < 16 ; i ++ ){
+	for( i = 0 ; i < COL_LINES ; i ++ ){
 		ColorRam[i].pal_no = i ;
 		ColorRam[i].cnt = 16 ;
 		ColorRam[i].trans_flag = 0 ;

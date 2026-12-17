@@ -21,7 +21,7 @@ void col_send( void )
 	int i ;
 
 	cw = ColorRam ;
-	for( i = 0 ; i < 16 ; i ++ ){
+	for( i = 0 ; i < COL_LINES ; i ++ ){
 		if( cw->trans_flag ){
 			cw->trans_flag = 0 ;
 			src = cw->col ;

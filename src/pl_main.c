@@ -28,6 +28,10 @@ static void player_move( PLAYER_WORK *w ) ;
 static void pl_init( PLAYER_WORK *w ) ;
 static void pl_move( PLAYER_WORK *w ) ;
 static void vit_rcv_sub( PLAYER_WORK *w ) ;
+#if defined( HOST_PORT ) && defined( TARGET_DC )
+static void tag_check( PLAYER_WORK *w ) ;
+static void tag_vital( PLAYER_WORK *w ) ;
+#endif
 
 /****************************************************************/
 /*			The two fighters' frame: their facing, their		*/
@@ -43,6 +47,10 @@ void move_player_work( void )
 	if( Sys->slow_busy_flag == 0 ){
 		pl_lever_set( &player_work[0] ) ;
 		pl_lever_set( &player_work[1] ) ;
+#if defined( HOST_PORT ) && defined( TARGET_DC )
+		tag_check( &player_work[0] ) ;
+		tag_check( &player_work[1] ) ;
+#endif
 		player_move_main() ;
 	}
 	if( player_work[0].yusen_flag != 0 || player_work[1].yusen_flag != 0 ){
@@ -271,9 +279,240 @@ static void pl_init( PLAYER_WORK *w )
 		w->damage_old = w->damage_max ;
 	}
 #endif
+#if defined( HOST_PORT ) && defined( TARGET_DC )
+	tag_vital( w ) ;
+#endif
 	pl_char_set( w, 0, 0 ) ;
 	if( Sys->appear_skip ) pl_to_normal( w ) ;
 }
+
+#if defined( HOST_PORT ) && defined( TARGET_DC )
+/* ---- tag ---- */
+extern void pl_data_load( PLAYER_WORK *pl ) ;	/* game_file.c */
+extern void pl_sound_load( void ) ;				/* sound.c */
+extern void edit_player_set( PLAYER_WORK *w ) ;
+
+static Sint16 tag_hp[2][3] ;	/* a member's vitality as it left, thousandths, plus one; 0 it has not */
+static Sint8 tag_now ;		/* set while a tag starts the incoming fighter */
+static Uint8 tag_entry[2] ;	/* frames since the incoming fighter jumped in, 0 when none has */
+
+#define TAG_KICK	8	/* the entry's attack: a jumping heavy kick, this many frames in */
+#define TAG_BEHIND	150	/* how far behind the leaving fighter's place it starts */
+#define TAG_HIGH	90	/* and how far above the floor */
+
+/* the ghost is an effect's work, smaller than a fighter's: every field it is given must be inside it */
+_Static_assert( __builtin_offsetof( PLAYER_WORK, master_add ) + sizeof( ((PLAYER_WORK *)0)->master_add ) <= WORK_SIZE, "master_add is past an effect's slot" ) ;
+_Static_assert( __builtin_offsetof( PLAYER_WORK, table_bin ) + sizeof( ((PLAYER_WORK *)0)->table_bin ) <= WORK_SIZE, "table_bin is past an effect's slot" ) ;
+_Static_assert( __builtin_offsetof( PLAYER_WORK, pl_type ) + sizeof( ((PLAYER_WORK *)0)->pl_type ) <= WORK_SIZE, "pl_type is past an effect's slot" ) ;
+_Static_assert( __builtin_offsetof( PLAYER_WORK, pl_no ) + sizeof( ((PLAYER_WORK *)0)->pl_no ) <= WORK_SIZE, "pl_no is past an effect's slot" ) ;
+_Static_assert( __builtin_offsetof( PLAYER_WORK, obj_color ) + sizeof( ((PLAYER_WORK *)0)->obj_color ) <= WORK_SIZE, "obj_color is past an effect's slot" ) ;
+_Static_assert( __builtin_offsetof( PLAYER_WORK, obj_prio ) + sizeof( ((PLAYER_WORK *)0)->obj_prio ) <= WORK_SIZE, "obj_prio is past an effect's slot" ) ;
+_Static_assert( __builtin_offsetof( PLAYER_WORK, prio_level ) + sizeof( ((PLAYER_WORK *)0)->prio_level ) <= WORK_SIZE, "prio_level is past an effect's slot" ) ;
+_Static_assert( __builtin_offsetof( PLAYER_WORK, draw_type ) + sizeof( ((PLAYER_WORK *)0)->draw_type ) <= WORK_SIZE, "draw_type is past an effect's slot" ) ;
+_Static_assert( __builtin_offsetof( PLAYER_WORK, col ) + sizeof( ((PLAYER_WORK *)0)->col ) <= WORK_SIZE, "col is past an effect's slot" ) ;
+_Static_assert( __builtin_offsetof( PLAYER_WORK, scale ) + sizeof( ((PLAYER_WORK *)0)->scale ) <= WORK_SIZE, "scale is past an effect's slot" ) ;
+_Static_assert( __builtin_offsetof( PLAYER_WORK, src_mode ) + sizeof( ((PLAYER_WORK *)0)->src_mode ) <= WORK_SIZE, "src_mode is past an effect's slot" ) ;
+_Static_assert( __builtin_offsetof( PLAYER_WORK, dst_mode ) + sizeof( ((PLAYER_WORK *)0)->dst_mode ) <= WORK_SIZE, "dst_mode is past an effect's slot" ) ;
+_Static_assert( __builtin_offsetof( PLAYER_WORK, xyz ) + sizeof( ((PLAYER_WORK *)0)->xyz ) <= WORK_SIZE, "xyz is past an effect's slot" ) ;
+_Static_assert( __builtin_offsetof( PLAYER_WORK, chr_dir ) + sizeof( ((PLAYER_WORK *)0)->chr_dir ) <= WORK_SIZE, "chr_dir is past an effect's slot" ) ;
+_Static_assert( __builtin_offsetof( PLAYER_WORK, rate_x ) + sizeof( ((PLAYER_WORK *)0)->rate_x ) <= WORK_SIZE, "rate_x is past an effect's slot" ) ;
+_Static_assert( __builtin_offsetof( PLAYER_WORK, rate_y ) + sizeof( ((PLAYER_WORK *)0)->rate_y ) <= WORK_SIZE, "rate_y is past an effect's slot" ) ;
+_Static_assert( __builtin_offsetof( PLAYER_WORK, rate_gx ) + sizeof( ((PLAYER_WORK *)0)->rate_gx ) <= WORK_SIZE, "rate_gx is past an effect's slot" ) ;
+_Static_assert( __builtin_offsetof( PLAYER_WORK, rate_gy ) + sizeof( ((PLAYER_WORK *)0)->rate_gy ) <= WORK_SIZE, "rate_gy is past an effect's slot" ) ;
+_Static_assert( __builtin_offsetof( PLAYER_WORK, code_ptr ) + sizeof( ((PLAYER_WORK *)0)->code_ptr ) <= WORK_SIZE, "code_ptr is past an effect's slot" ) ;
+_Static_assert( __builtin_offsetof( PLAYER_WORK, cg_ctr ) + sizeof( ((PLAYER_WORK *)0)->cg_ctr ) <= WORK_SIZE, "cg_ctr is past an effect's slot" ) ;
+_Static_assert( __builtin_offsetof( PLAYER_WORK, cg_end_flag ) + sizeof( ((PLAYER_WORK *)0)->cg_end_flag ) <= WORK_SIZE, "cg_end_flag is past an effect's slot" ) ;
+_Static_assert( __builtin_offsetof( PLAYER_WORK, spr_no ) + sizeof( ((PLAYER_WORK *)0)->spr_no ) <= WORK_SIZE, "spr_no is past an effect's slot" ) ;
+_Static_assert( __builtin_offsetof( PLAYER_WORK, jmp_addr ) + sizeof( ((PLAYER_WORK *)0)->jmp_addr ) <= WORK_SIZE, "jmp_addr is past an effect's slot" ) ;
+_Static_assert( __builtin_offsetof( PLAYER_WORK, be_flag ) + sizeof( ((PLAYER_WORK *)0)->be_flag ) <= WORK_SIZE, "be_flag is past an effect's slot" ) ;
+_Static_assert( __builtin_offsetof( PLAYER_WORK, in_screen ) + sizeof( ((PLAYER_WORK *)0)->in_screen ) <= WORK_SIZE, "in_screen is past an effect's slot" ) ;
+_Static_assert( __builtin_offsetof( PLAYER_WORK, routine_1 ) + sizeof( ((PLAYER_WORK *)0)->routine_1 ) <= WORK_SIZE, "routine_1 is past an effect's slot" ) ;
+
+static PLAYER_WORK tag_left[2][3] ;	/* each member as it last left, for its shots still flying */
+
+/* a shot goes away once its thrower's character changes, so those still flying are given the thrower as it left:
+   they fly on, and hit with its data */
+static void tag_keep_shots( PLAYER_WORK *w, int m )
+{
+	PLAYER_WORK *ew ;
+	int i ;
+
+	tag_left[w->pl_id][m] = *w ;
+	for( i = 0 ; i < SHOT_LIST_MAX ; i ++ )
+		for( ew = Hitck_chain_top[i] ; ew ; ew = ew->work_next )
+			if( ew->master_add == w ) ew->master_add = &tag_left[w->pl_id][m] ;
+}
+
+/* one picture of an animation, shown */
+static void tag_frame( PLAYER_WORK *ew )
+{
+	ew->cg_ctr = ew->code_ptr->head.b.chr_cnt ;
+	ew->cg_end_flag = ew->code_ptr->head.b.seq_type ;
+	ew->spr_no = ew->code_ptr->pno ;
+}
+
+/* the leaving fighter, drawn on its way out: a back jump off the screen. Its own bank is still loaded */
+static void tag_exit_move( PLAYER_WORK *ew )
+{
+	if( ++ ew->routine_1 > 45 ){
+		Push_work( ew ) ;
+		return ;
+	}
+	pl_rate_add( ew ) ;
+	if( ( ew->code_ptr->head.b.seq_type & FRAME_END ) != FRAME_END && -- ew->cg_ctr == 0 ){
+		ew->code_ptr ++ ;
+		if( ew->cg_end_flag & FRAME_LOOP ) ew->code_ptr = ( FRAME_DATA * )( ew->table_bin->bin_tbl + ew->code_ptr->head.loop_ofs ) ;
+		tag_frame( ew ) ;
+	}
+}
+
+static void tag_exit_set( PLAYER_WORK *w )
+{
+	PLAYER_WORK *ew ;
+	Sint32 *top ;
+
+	if( !( ew = Pull_work( NULL, 0, 0 ) ) ) return ;
+	ew->be_flag = 1 ;
+	ew->in_screen = 1 ;
+	ew->jmp_addr = tag_exit_move ;
+	ew->master_add = w ;
+	ew->table_bin = w->table_bin ;
+	ew->pl_type = w->pl_type ;
+	ew->pl_no = w->pl_id ;
+	ew->obj_color = w->obj_color ;
+	ew->obj_prio = w->obj_prio ;
+	ew->prio_level = w->prio_level ;
+	ew->draw_type = w->draw_type ;
+	ew->col = w->col ;
+	ew->scale = w->scale ;
+	ew->src_mode = 4 ;	/* see through where the picture is empty */
+	ew->dst_mode = 5 ;
+	ew->xyz = w->xyz ;
+	ew->chr_dir = w->chr_dir ;
+	ew->rate_x = -0x60000 ;	/* backwards */
+	ew->rate_y = 0x90000 ;
+	ew->rate_gy = -0x5000 ;
+	rate_x_dir( ew ) ;
+	/* its own back jump (animation 20 of table 0); the effects' routines want fields a fighter's frames do not use */
+	top = ( Sint32 * )( w->char_tbl[0] + w->table_bin->bin_tbl ) ;
+	ew->code_ptr = ( FRAME_DATA * )( top[20] + w->table_bin->bin_tbl ) ;
+	tag_frame( ew ) ;
+}
+
+/* the incoming fighter in the air behind the place, on its way in */
+static void tag_enter( PLAYER_WORK *w )
+{
+	w->xyz.x.w.h += w->chr_dir ? -TAG_BEHIND : TAG_BEHIND ;
+	w->xyz.y.w.h += TAG_HIGH ;
+	w->routine_0 = 1 ;
+	w->routine_1 = 0 ;
+	w->routine_2 = 3 ;
+	w->routine_3 = 1 ;
+	w->pl_stand_flag = 0 ;
+	w->jump_flag = 1 ;
+	w->sjump_flag = w->small_jump_flag = 0 ;
+	w->dir = 1 ;
+	w->rate_x = 0x50000 ;	/* forwards */
+	w->rate_y = 0x20000 ;
+	w->rate_gx = 0 ;
+	w->rate_gy = -0x5000 ;
+	rate_x_dir( w ) ;
+	pl_char_set( w, 0, 19 ) ;
+	pl_jump_sd( w ) ;
+	tag_entry[w->pl_id] = 1 ;
+}
+
+/* a member who was tagged out comes back with what it left with; a new match forgets */
+static void tag_vital( PLAYER_WORK *w )
+{
+	int side = w->pl_id, m = w->team_order[w->team_no] ;
+
+	if( !host_tag || m < 0 || m > 2 ) return ;
+	if( !tag_now && !Sys->round && !w->team_no ) tag_hp[side][0] = tag_hp[side][1] = tag_hp[side][2] = 0 ;
+	if( Sys->win_player != side && tag_hp[side][m] ) w->damage_new = w->damage_old = w->damage_max * ( tag_hp[side][m] - 1 ) / 1000 ;
+}
+
+/* the member at team place j takes over where this one stands; the two trade places in the order, so the one
+   leaving waits among those still to fight */
+static void tag_to( PLAYER_WORK *w, int j )
+{
+	int side = w->pl_id, out = w->team_order[w->team_no], in = w->team_order[j] ;
+	__typeof__( w->xyz ) at = w->xyz ;
+	int face = w->chr_dir, gauge = w->sp_gauge, vital ;
+
+	if( out < 0 || out > 2 || in < 0 || in > 2 ) return ;
+	tag_exit_set( w ) ;
+	tag_keep_shots( w, out ) ;
+	tag_hp[side][out] = w->damage_new * 1000 / w->damage_max + 1 ;
+	vital = tag_hp[side][in] ;
+	w->team_order[w->team_no] = in ;
+	w->team_order[j] = out ;
+	w->load_pl_type = w->team_pl_type[in] ;
+	w->load_color = w->team_color[in] ;
+	Player_work_init( side ) ;
+	w->keep_sp_gauge = gauge ;
+	pl_data_load( w ) ;
+	pl_sound_load() ;
+	edit_player_set( w ) ;
+	tag_now = 1 ;
+	pl_init( w ) ;
+	tag_now = 0 ;
+	w->damage_new = w->damage_old = vital ? w->damage_max * ( vital - 1 ) / 1000 : w->damage_max ;
+	w->xyz = at ;
+	w->chr_dir = face ;
+	w->in_screen = 1 ;
+	pl_to_normal( w ) ;
+	tag_enter( w ) ;
+}
+
+/* free to leave: standing or crouching on the floor */
+static int tag_free( PLAYER_WORK *w )
+{
+	return w->routine_0 == 1 && w->routine_1 == 0 && !w->jump_flag && w->damage_new > 0 && !w->catch_flag && !w->vs_player->catch_flag
+		&& !w->win_flag && !Sys->no_attend_flag && !Sys->game_demo_flag && !Sys->here_busy_flag && !Sys->time_over_flag ;
+}
+
+/* MP+HK swaps to the next member in the order, HP+MK to the one after, as they are pressed. The pair is taken from
+   the buttons while it is held, so that no attack comes out with it */
+static void tag_check( PLAYER_WORK *w )
+{
+	static const Uint32 pair[2] = { KEY_MP | KEY_HK, KEY_HP | KEY_MK } ;
+	int k, j ;
+
+	if( !host_tag || w->pl_enemy_flag || Sys->battle_type == BATTLE_SINGLE ) return ;
+	if( tag_entry[w->pl_id] ){
+		if( !w->jump_flag ) tag_entry[w->pl_id] = 0 ;	/* down, or knocked out of it */
+		else if( tag_entry[w->pl_id] ++ == TAG_KICK ){
+			tag_entry[w->pl_id] = 0 ;
+			w->pl_sw_buff.new |= KEY_HK ;
+			w->pl_sw_buff.on |= KEY_HK ;
+			w->pl_sw_buff.trg |= KEY_HK ;
+			w->pl_sp_buff.new |= KEY_HK ;
+			w->pl_sp_buff.on |= KEY_HK ;
+			w->pl_sp_buff.trg |= KEY_HK ;
+			w->atck_lever |= KEY_HK ;
+		}
+		return ;
+	}
+	for( k = 0 ; k < 2 ; k ++ ){
+		int pressed = ( w->pl_sw_buff.on & pair[k] ) != 0 ;
+
+		j = w->team_no + 1 + k ;
+		if( j >= w->team_cnt || ( w->pl_sw_buff.new & pair[k] ) != pair[k] ) continue ;
+		w->pl_sw_buff.new &= ~pair[k] ;
+		w->pl_sw_buff.on &= ~pair[k] ;
+		w->pl_sw_buff.trg &= ~pair[k] ;
+		w->pl_sp_buff.new &= ~pair[k] ;
+		w->pl_sp_buff.on &= ~pair[k] ;
+		w->pl_sp_buff.trg &= ~pair[k] ;
+		w->atck_lever &= ~pair[k] ;
+		if( pressed && tag_free( w ) ){
+			tag_to( w, j ) ;
+			return ;
+		}
+	}
+}
+#endif
 
 /*==============================================================*/
 /*	The guard at its start: full, less in the grooves that		*/

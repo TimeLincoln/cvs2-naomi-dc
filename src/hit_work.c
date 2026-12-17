@@ -88,8 +88,7 @@ static void pl_local_work_init( PLAYER_WORK *w )
 	w->pl_type = w->load_pl_type ;
 	w->pl_color = w->load_color ;
 	w->chain_no = W_PL ;
-	w->table_bin = &pl_table_bin[w->pl_id] ;
-	w->obj_color = w->pl_id == 0 ? 0 : 8 ;
+	pl_bank_set( w ) ;
 	w->vs_player = &player_work[1 - w->pl_id] ;
 }
 

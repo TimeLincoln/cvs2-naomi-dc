@@ -165,6 +165,38 @@ void scene_file_set( int no )
 	scene_load( no ) ;
 }
 
+/*==============================================================*/
+/*	The fighter's bank: its side's, or with tag its member's	*/
+/*==============================================================*/
+int pl_bank( PLAYER_WORK *pl )
+{
+#if defined( HOST_PORT ) && defined( TARGET_DC )
+	if( host_tag && Sys->battle_type != BATTLE_SINGLE && pl->team_no >= 0 && pl->team_no < 3 ){
+		int m = pl->team_order[pl->team_no] ;
+
+		if( m > 0 && m < 3 ) return pl->pl_id + 2 * m ;
+	}
+#endif
+	return pl->pl_id ;
+}
+
+/* its bank's memory, its PL_ADRS and its first palette line */
+void pl_bank_set( PLAYER_WORK *pl )
+{
+	int b = pl_bank( pl ) ;
+
+	pl->table_bin = &pl_table_bin[b] ;
+	pl->obj_color = b < 2 ? b * 8 : 16 + 8 * ( b - 2 ) ;
+}
+
+static Uint8 *pl_bank_ram( PLAYER_WORK *pl )
+{
+#if defined( HOST_PORT ) && defined( TARGET_DC )
+	if( pl_bank( pl ) >= 2 ) return host_tag_bank( pl_bank( pl ) - 2 ) ;
+#endif
+	return ( Uint8 * )RAM_ADRS( 0x0c700000 ) + pl->pl_id * 0x180000 ;
+}
+
 #ifdef TARGET_DC
 /****************************************************************/
 /*			A fighter's four data files read, and its data set	*/
@@ -174,12 +206,11 @@ void pl_data_load( PLAYER_WORK *pl )
 	Uint8 *adrs ;
 	int no ;
 
-	pl->ram_adrs = ( Sint32 * )( adrs = ( Uint8 * )RAM_ADRS( 0x0c700000 ) + pl->pl_id * 0x180000 ) ;
+	pl->ram_adrs = ( Sint32 * )( adrs = pl_bank_ram( pl ) ) ;
 	no = pl->load_pl_type ;
 	pl->pl_type = no ;
 	pl->chain_no = W_PL ;
-	pl->table_bin = &pl_table_bin[pl->pl_id] ;
-	pl->obj_color = pl->pl_id == 0 ? 0 : 8 ;
+	pl_bank_set( pl ) ;
 	file_load( pl_file_tbl[no], adrs, 1 ) ;
 	file_load( pl_tbl_file_tbl[no], adrs + 0x150000, 1 ) ;
 	file_load( pl_hit_file_tbl[no], adrs + 0x15a000, 1 ) ;
@@ -195,11 +226,12 @@ void load_req_player( PLAYER_WORK *pl, int no, int mode )
 {
 	register Uint8 *adrs ;
 
-	pl->ram_adrs = ( Sint32 * )( adrs = ( Uint8 * )RAM_ADRS( 0x0c700000 ) + pl->pl_id * 0x180000 ) ;
-	if( mode == 1 ) adrs = ( Uint8 * )RAM_ADRS( 0x0c500000 ) ;
 	pl->chain_no = W_PL ;
-	pl->table_bin = &pl_table_bin[pl->pl_id] ;
-	pl->obj_color = pl->pl_id == 0 ? 0 : 8 ;
+	if( mode == 1 ) adrs = ( Uint8 * )RAM_ADRS( 0x0c500000 ) ;	/* the bank changes in pl_data_copy: the one fallen is still drawn */
+	else {
+		pl->ram_adrs = ( Sint32 * )( adrs = pl_bank_ram( pl ) ) ;
+		pl_bank_set( pl ) ;
+	}
 	LoadBinReq( pl_file_tbl[no], adrs ) ;
 	LoadBinReq( pl_tbl_file_tbl[no], adrs + 0x150000 ) ;
 	LoadBinReq( pl_hit_file_tbl[no], adrs + 0x15a000 ) ;
@@ -215,12 +247,11 @@ void pl_data_load( PLAYER_WORK *pl )
 	Sint32 *adrs ;
 	int no ;
 
-	pl->ram_adrs = adrs = ( Sint32 * )( RAM_ADRS( 0x0c700000 ) + pl->pl_id * 0x180000 ) ;
+	pl->ram_adrs = adrs = ( Sint32 * )pl_bank_ram( pl ) ;
 	no = pl->load_pl_type ;
 	pl->pl_type = no ;
 	pl->chain_no = W_PL ;
-	pl->table_bin = &pl_table_bin[pl->pl_id] ;
-	pl->obj_color = pl->pl_id == 0 ? 0 : 8 ;
+	pl_bank_set( pl ) ;
 	file_load( pl_file_tbl[no], adrs, 1 ) ;
 	pl_data_set( pl ) ;
 }
@@ -233,11 +264,12 @@ void load_req_player( PLAYER_WORK *pl, int no, int mode )
 {
 	Uint8 *adrs ;
 
-	pl->ram_adrs = ( Sint32 * )( adrs = ( Uint8 * )RAM_ADRS( 0x0c700000 ) + pl->pl_id * 0x180000 ) ;
-	if( mode == 1 ) adrs = ( Uint8 * )RAM_ADRS( 0x0c500000 ) ;
 	pl->chain_no = W_PL ;
-	pl->table_bin = &pl_table_bin[pl->pl_id] ;
-	pl->obj_color = pl->pl_id == 0 ? 0 : 8 ;
+	if( mode == 1 ) adrs = ( Uint8 * )RAM_ADRS( 0x0c500000 ) ;	/* the bank changes in pl_data_copy: the one fallen is still drawn */
+	else {
+		pl->ram_adrs = ( Sint32 * )( adrs = pl_bank_ram( pl ) ) ;
+		pl_bank_set( pl ) ;
+	}
 	LoadBinReq( pl_file_tbl[no], adrs ) ;
 }
 
@@ -248,6 +280,8 @@ void load_req_player( PLAYER_WORK *pl, int no, int mode )
 /****************************************************************/
 void pl_data_copy( PLAYER_WORK *pl )
 {
+	pl->ram_adrs = ( Sint32 * )pl_bank_ram( pl ) ;
+	pl_bank_set( pl ) ;
 	memcpy( pl->ram_adrs, ( void * )RAM_ADRS( 0x0c500000 ), 0x180000 ) ;
 }
 

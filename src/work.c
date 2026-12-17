@@ -99,8 +99,8 @@ Sint8 FontON ;
 Sint32 bg_type ;
 Sint32 uv_keep_num ;
 Float uv_keep[512] ;
-COL_WORK ColorRam[16] ;
-Uint16 ColorRam1[16 * 16] ;
+COL_WORK ColorRam[COL_LINES] ;
+Uint16 ColorRam1[COL_LINES * 16] ;
 #ifdef TARGET_DC
 Uint8 unk_0C225E54[0x10] ;
 #elif defined( TARGET_US )
@@ -127,14 +127,14 @@ Sint16 shot_free_cnt ;
 Uint8 unk_0C240B14[0xc] ;
 
 PLAYER_WORK player_work[2] ;
-PL_ADRS pl_table_bin[2] ;
+PL_ADRS pl_table_bin[PL_BANKS] ;
 PLAYER_WORK *Trans_stk_ptr[PRIO_MAX][128] ;
 Sint8 Trans_stk_ctr[PRIO_MAX] ;
 Float prio_z[PRIO_MAX] ;
 
 Uint8 char_buff[0x2000] ;
 CHAR_CACHE char_cache[0x4000] ;
-CHAR_DATA char_data[2] ;
+CHAR_DATA char_data[PL_BANKS] ;
 Sint32 char_tex_top ;
 AFTER_IMG afterimg_buf[2][24] ;
 AFTER_IMG *pl_bak_ptr[2][2] ;

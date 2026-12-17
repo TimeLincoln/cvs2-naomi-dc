@@ -152,7 +152,7 @@ void pl_data_set( PLAYER_WORK *pl )
 	}
 #ifdef TARGET_DC
 	/* the character data is read whole, 0x180000 bytes for each side */
-	chr = ( Uint8 * )RAM_ADRS( 0x0c700000 ) + pl->pl_id * 0x180000 ;
+	chr = ( Uint8 * )pl->ram_adrs ;	/* its bank's */
 	pa->bin_tbl = chr + 0x150000 ;
 	pa->bin_hit = chr + 0x15a000 ;
 	tbl = ( Sint32 * )( chr + 0x167000 ) ;
@@ -182,11 +182,18 @@ void pl_data_set( PLAYER_WORK *pl )
 	for( i = 0 ; i < n ; i ++ ) a[i] += ( Uint32 )a ;
 	n = b[0] >> 2 ;
 	for( i = 0 ; i < n ; i ++ ) b[i] += ( Uint32 )b ;
-	char_data[pl->pl_id].data = pl->ram_adrs ;
-	char_data[pl->pl_id].part = ( Uint8 ** )pl->table_bin->bin_bin ;
-	char_data[pl->pl_id].spr = ( Sint16 ** )pl->table_bin->bin_trs ;
-	char_data[pl->pl_id].cache = char_cache + pl->pl_id * 0x300 ;
-	char_data_set( &char_data[pl->pl_id], ( Uint8 ** )a, ( Sint16 ** )b ) ;
+	i = pl->table_bin - pl_table_bin ;
+	char_data[i].data = pl->ram_adrs ;
+	char_data[i].part = ( Uint8 ** )pl->table_bin->bin_bin ;
+	char_data[i].spr = ( Sint16 ** )pl->table_bin->bin_trs ;
+	char_data[i].cache = char_cache + i * 0x300 ;
+	if( i >= 2 ){	/* these banks' strip textures, out of the way of the rest */
+		n = char_tex_top ;
+		char_tex_top = 0xe00 + ( i - 2 ) * 48 ;
+		char_init( &char_data[i] ) ;
+		char_tex_top = n ;
+	}
+	char_data_set( &char_data[i], ( Uint8 ** )a, ( Sint16 ** )b ) ;
 }
 
 /****************************************************************/
