@@ -42,6 +42,9 @@ static void esel_crsini_set( Sint32 side ) ;
 int esel_crs_seek( Sint8 side, Sint8 no ) ;
 static int esel_crsini_sub( int side, Sint8 dy, Sint8 dx ) ;
 static void esel_pl_main( PLAYER_WORK *w ) ;
+#ifdef HOST_PORT
+extern int host_tag ;
+#endif
 
 /* the select's type, by Sys->cs_mode_flag */
 static Sint8 sel_type_tbl[12] = { 0, 2, 1, 3, 0, 5, 4, 0 } ;
@@ -292,6 +295,9 @@ static void esel_init_sub( void )
 	} else if( sw->freeDT == 4 || sw->freeDT == 3 || sw->freeDT == 2 ){
 		Sys->sanka_flag = Sys->cs_player_flag ;
 		sw->end_ratio = 1 ;
+#ifdef HOST_PORT
+		if( sw->freeDT == 3 && host_tag ) sw->end_ratio = Sys->fix_mode ;	/* training with tag: whole teams */
+#endif
 	}
 	sw->keep_sanka_flag |= Sys->sanka_flag ;
 	stage_type = 0 ;

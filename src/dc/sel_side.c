@@ -48,6 +48,7 @@ extern void ex_bank_take( int side, int k ) ;
 
 #ifdef HOST_PORT
 extern void host_font_load( void ) ;
+extern int host_tag ;
 Sint8 ex_pick[2] ;		/* the EX groove each side has */
 
 /* a groove a fighter: the side's members each with their own, by the slot picked into: 0 to 5, 6 to 13 EX1 to EX8 */
@@ -439,6 +440,12 @@ void esel_tr_ratio( PLAYER_WORK *w )
 {
 	Uint16 key ;
 
+#ifdef HOST_PORT
+	if( host_tag ){	/* a tag team's ratios, as a match's */
+		esel_ratio( w ) ;
+		return ;
+	}
+#endif
 	switch( w->routine_0 ){
 	case 0 :
 		w->routine_0 ++ ;

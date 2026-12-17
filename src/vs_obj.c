@@ -11,10 +11,15 @@
 /* the value a part t of the way from a to b */
 #define VS_LERP( a, b, t )	( ( a ) + ( ( b ) - ( a ) ) * ( t ) )
 
+#if defined( HOST_PORT ) && defined( TARGET_DC )
+#define TAG_ON	host_tag
+#else
+#define TAG_ON	0
+#endif
 /* a fight of one on each side: on the Dreamcast, always in survival, training and the replays */
 #ifdef TARGET_DC
 extern int surv_fallen( PLAYER_WORK *pl, int slot ) ;	/* a ratio run's fallen member (surv.c) */
-#define VS_SINGLE	( ( Sys->cs_mode_flag == HOME_SURVIVAL && !surv_team ) || Sys->cs_mode_flag == HOME_TRAINING || Sys->cs_mode_flag == HOME_REPLAY \
+#define VS_SINGLE	( ( Sys->cs_mode_flag == HOME_SURVIVAL && !surv_team ) || ( Sys->cs_mode_flag == HOME_TRAINING && !TAG_ON ) || Sys->cs_mode_flag == HOME_REPLAY \
 			|| ( Sys->cs_mode_flag == HOME_ARCADE && Sys->battle_type == BATTLE_SINGLE ) || ( Sys->cs_mode_flag == HOME_VERSUS && Sys->battle_type == BATTLE_SINGLE ) )
 #else
 #define VS_SINGLE	( Sys->battle_type == BATTLE_SINGLE )

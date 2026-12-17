@@ -200,7 +200,7 @@ extern void host_box( Float x0, Float y0, Float x1, Float y1, Float z, Uint32 co
 #define SETUP_MODE( m )	( ( m ) == HOME_ARCADE || ( m ) == HOME_VERSUS || ( m ) == HOME_SURVIVAL || ( m ) == HOME_TRAINING )
 static Sint8 vs_match ;		/* the choices last made, kept through the run: single, first to 3, 5, 10 */
 static Sint8 vs_is_ex ;
-static Sint8 team_kind[4] ;	/* each mode's (ARCADE, VERSUS, SURVIVAL): ratio, 3 on 3, single, ratio tag, 3 on 3 tag; SURVIVAL's all, endless, ratio */
+static Sint8 team_kind[4] ;	/* each mode's (ARCADE, VERSUS, SURVIVAL): ratio, 3 on 3, single, ratio tag, 3 on 3 tag; SURVIVAL's all, endless, ratio, ratio tag */
 Sint8 setup_on ;			/* the screen is up (home_help.c draws nothing then) */
 static void setup_open( void ) ;
 static void setup_run( void ) ;
@@ -554,7 +554,10 @@ void cs_main_menu05( void )
 		surv_team = 0 ;
 #ifdef HOST_PORT
 		setup_on = 0 ;
-		if( SETUP_MODE( Sys->cs_mode_flag ) && Sys->battle_type >= 3 ){
+		if( Sys->cs_mode_flag == HOME_SURVIVAL && Sys->battle_type == 3 ){	/* the ratio team's, tagging */
+			host_tag = 1 ;
+			Sys->battle_type = 2 ;
+		} else if( SETUP_MODE( Sys->cs_mode_flag ) && Sys->battle_type >= 3 ){
 			host_tag = 1 ;
 			Sys->battle_type -= 3 ;	/* ratio and 3 on 3, as the game's own */
 		}
@@ -593,7 +596,12 @@ void cs_main_menu05( void )
 			Sys->here_disable = 1 ;
 			Sys->continue_on = 0 ;
 			Sys->timer_type = 3 ;
+#ifdef HOST_PORT	/* the team chosen on the setup screen, in the game's numbering */
+			if( Sys->battle_type == 1 ) Sys->battle_type = 2 ;
+			else if( Sys->battle_type == 2 ) Sys->battle_type = 1 ;
+#else
 			Sys->battle_type = 0 ;
+#endif
 			GameEntrance( Sys->cs_player_flag ) ;
 			break ;
 		case HOME_COLOR_EDIT:
@@ -1370,7 +1378,7 @@ static int setup_mode_index( void )
 static int setup_has( int mode, int row )
 {
 	if( row == ROW_MATCH ) return mode == 1 ;
-	return row >= ROW_START || mode != 3 ;	/* TRAINING has nothing to choose */
+	return row == ROW_TEAM || row >= ROW_START || mode != 3 ;	/* TRAINING has only the team */
 }
 
 static Sint8 *setup_ex( int mode )
@@ -1576,10 +1584,13 @@ static void setup_run( void )
 	}
 	if( ( key & ( KEY_LEFT | KEY_RIGHT ) ) && setup_row < ROW_START ){
 		d = key & KEY_LEFT ? -1 : 1 ;
-		count = mode == 2 ? 3 : 5 ;
+		count = mode == 2 ? 4 : 5 ;
 		Sys->cnt_3 = 8 ;
 		CpSnd_cm_sd_Req( 0x90, 8 ) ;
-		if( setup_row == ROW_TEAM ) team_kind[mode] = ( team_kind[mode] + d + count ) % count ;
+		if( setup_row == ROW_TEAM ){
+			do team_kind[mode] = ( team_kind[mode] + d + count ) % count ;
+			while( mode == 3 && ( team_kind[mode] == 1 || team_kind[mode] == 2 ) ) ;	/* TRAINING: single, or a tag team */
+		}
 		else if( setup_row == ROW_MATCH ) vs_match = ( vs_match + d + 4 ) % 4 ;
 		else *setup_ex( mode ) ^= 1 ;
 		Sys->battle_type = team_kind[mode] ;

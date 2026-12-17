@@ -424,6 +424,12 @@ static void tag_enter( PLAYER_WORK *w )
 	tag_entry[w->pl_id] = 1 ;
 }
 
+/* a tagged-out member's vitality in thousandths, -1 if it never left */
+int tag_left_vital( int side, int member )
+{
+	return host_tag ? tag_hp[side][member] - 1 : -1 ;
+}
+
 /* a member who was tagged out comes back with what it left with; a new match forgets */
 static void tag_vital( PLAYER_WORK *w )
 {
@@ -432,6 +438,7 @@ static void tag_vital( PLAYER_WORK *w )
 	if( !tag_now ) tag_point[side] = tag_cue[side] = 0 ;
 	if( !host_tag || m < 0 || m > 2 ) return ;
 	if( !tag_now && !Sys->round && !w->team_no ) tag_hp[side][0] = tag_hp[side][1] = tag_hp[side][2] = 0 ;
+	if( Sys->cs_mode_flag == HOME_TRAINING ) return ;	/* training fills everyone up */
 	if( Sys->win_player != side && tag_hp[side][m] ) w->damage_new = w->damage_old = w->damage_max * ( tag_hp[side][m] - 1 ) / 1000 ;
 }
 

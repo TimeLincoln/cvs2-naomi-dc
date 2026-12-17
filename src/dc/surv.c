@@ -264,6 +264,9 @@ void surv_team_start( void )
 
 /* a fight of the ratio run ended: w, the person's side, keeps what is left of its member's vitality, and, in a match won, each member
    still in gets the bonus */
+#ifdef HOST_PORT
+extern int tag_left_vital( int side, int member ) ;	/* pl_main.c */
+#endif
 void surv_team_fight_end( PLAYER_WORK *w, int match_won )
 {
 	int i, now, slot, add ;
@@ -276,6 +279,11 @@ void surv_team_fight_end( PLAYER_WORK *w, int match_won )
 	now = ( w->damage_new + ( match_won ? w->recover_damage : 0 ) ) * 1000 / w->damage_max ;
 	add = match_won ? w->recover_damage * 1000 / w->damage_max : 0 ;
 	surv_hp[slot] = now > 1000 ? 1000 : now ;
+#ifdef HOST_PORT
+	for( i = 0 ; i < 3 ; i ++ ){	/* one tagged out keeps what it left with */
+		if( i != slot && ( now = tag_left_vital( w->pl_id, i ) ) >= 0 ) surv_hp[i] = now ;
+	}
+#endif
 	for( i = 0 ; i < 3 ; i ++ ){
 		if( i == slot || w->team_pl_type[i] < 0 || ( surv_lost & ( 1 << surv_orig[i] ) ) ) continue ;
 		surv_hp[i] += add ;
@@ -1944,7 +1952,7 @@ Float host_setup_row_y( int mode, int row )
 void host_setup_draw( int mode, int setup_row, int team_kind, int ex_on, int vs_match )
 {
 	static const char *const team[5] = { "RATIO", "3 ON 3", "SINGLE", "RATIO TAG", "3 ON 3 TAG" } ;
-	static const char *const type[3] = { "ALL", "ENDLESS", "RATIO" } ;
+	static const char *const type[4] = { "ALL", "ENDLESS", "RATIO", "RATIO TAG" } ;
 	static const char *const title[4] = { "ARCADE", "VS", "SURVIVAL", "TRAINING" } ;
 	static const char *const ex[2] = { "OFF", "ON" } ;
 	static const char *const match[4] = { "SINGLE", "FT3", "FT5", "FT10" } ;
@@ -1976,13 +1984,13 @@ void host_setup_draw( int mode, int setup_row, int team_kind, int ex_on, int vs_
 		int here = row == setup_row ;
 		Uint32 name = here ? 0xffffffffu : 0xff707070u, lit = 0xffffc800u, off = here ? 0xffffffffu : 0xff707070u ;
 
-		if( ( row == 2 && mode != 1 ) || ( row < 3 && mode == 3 ) ) continue ;
+		if( ( row == 2 && mode != 1 ) || ( row == 1 && mode == 3 ) ) continue ;
 		y = host_setup_row_y( mode, row ) ;
 		if( here && row < 3 ) host_box( 50.0f, y - 9.0f, 591.0f, y + 27.0f, 105.0f, 0xfff02800u ) ;	/* START and EXIT only light */
 		if( row >= 3 ) setup_text( SETUP_FOOT_X( row ), y, label[row], 19.0f, name ) ;
 		else setup_word( 95.0f, y, mode == 2 && row == 0 ? "TYPE" : label[row], 19.0f, name ) ;
 		if( row == 0 || row == 2 ){	/* one choice shown, between its arrows */
-			setup_text( 466.0f, y, row == 2 ? match[vs_match] : mode == 2 ? type[team_kind] : team[team_kind], 19.0f, lit ) ;
+			setup_text( 466.0f, y, row == 2 ? match[vs_match] : mode == 2 ? type[team_kind] : mode == 3 && !team_kind ? team[2] : team[team_kind], 19.0f, lit ) ;
 			for( i = 0 ; i < 6 ; i ++ ){	/* the arrows either side of the one shown */
 				host_box( 356.0f + i * 2.0f, y + 10.0f - i - 1.0f, 358.0f + i * 2.0f, y + 10.0f + i + 1.0f, 1.2f, off ) ;
 				host_box( 574.0f - i * 2.0f, y + 10.0f - i - 1.0f, 576.0f - i * 2.0f, y + 10.0f + i + 1.0f, 1.2f, off ) ;
@@ -1999,7 +2007,11 @@ void host_setup_draw( int mode, int setup_row, int team_kind, int ex_on, int vs_
 		}
 	}
 	if( setup_row == 0 ){
-		if( mode == 2 ) help = team_kind < 2 ? ( const char *const * )home_help[12 + team_kind] : ratio_help ;
+		if( mode == 2 && team_kind == 3 ){
+			tag_help[0] = ratio_help[0] ;
+			help = tag_help ;
+		} else if( mode == 3 && !team_kind ) help = ( const char *const * )home_help[11] ;
+		else if( mode == 2 ) help = team_kind < 2 ? ( const char *const * )home_help[12 + team_kind] : ratio_help ;
 		else if( team_kind < 3 ) help = ( const char *const * )home_help[9 + team_kind] ;
 		else {
 			tag_help[0] = home_help[9 + team_kind - 3][0] ;

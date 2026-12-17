@@ -4,6 +4,12 @@
 #include "dc.h"
 #include "scr.h"
 #include "player.h"
+#ifdef HOST_PORT
+extern int host_tag ;	/* training with tag picks whole teams */
+#define TAG_TEAMS	host_tag
+#else
+#define TAG_TEAMS	0
+#endif
 
 extern Sint32 cursor_point[2][2] ;	/* select.c: each side's cursor's place, x then y */
 
@@ -261,7 +267,7 @@ void esel_work_mov16( PLAYER_WORK *w )
 		w->routine_0 ++ ;
 		w->in_screen = 0 ;
 		w->col = esel_fad_tbl[4] ;
-		if( SelectWork.freeDT == 4 || w->id == SEL_DC_END && ( Sys->fix_mode || SelectWork.freeDT == 3 || SelectWork.freeDT == 2 ) ){
+		if( SelectWork.freeDT == 4 || w->id == SEL_DC_END && ( Sys->fix_mode || ( SelectWork.freeDT == 3 && !TAG_TEAMS ) || SelectWork.freeDT == 2 ) ){
 			w->in_screen = 1 ;
 			return ;
 		}
