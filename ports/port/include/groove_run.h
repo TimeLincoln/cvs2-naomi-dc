@@ -37,6 +37,7 @@ enum {
     GRK_HEAL_FRONT,     /* the front member is at full vitality */
     GRK_ABILITY,        /* a = the Groove Edit ability's bit, 0 to 15 (blocking, just defend, chain ...) */
     GRK_GAUGE,          /* a = the gauge, 0 to 5 (C, A, P, S, N, K): replaces the held one */
+    GRK_PENALTY,        /* a = family, b = value: the family made worse by it, for score (gr_card_pay) */
     GRK_KINDS
 };
 typedef struct {
@@ -113,6 +114,8 @@ int gr_seen_gauge(void);
 /* 1 once after the held gauge card changed since it was last asked: the gauge kept from the last round is the old one's */
 int gr_gauge_changed(void);
 
+/* the score a card pays on being taken: 0 for all but a penalty */
+int gr_card_pay(const GR_CARD* c);
 int gr_card_change(const GR_CARD* c, const GR_CONTEXT* ctx, char* now, char* then);
 
 

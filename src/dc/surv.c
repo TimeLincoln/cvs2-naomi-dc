@@ -1494,16 +1494,17 @@ static void gd_take( const GR_CARD *c )
 {
 	PLAYER_WORK *pl = gd_player() ;
 
-	gr_pick( c, &gd_ctx ) ;
+	if( gr_pick( c, &gd_ctx ) && gr_card_pay( c ) ) gd_player()->gp_point += gr_card_pay( c ) ;
 	if( c->kind == GRK_REVIVE ) gd_revive( pl ) ;
 	else if( c->kind == GRK_HEAL_FRONT ) gd_heal_front( pl ) ;
 }
 
-/* the first card that can be taken, or 0 */
+/* the first card that can be taken, a penalty only when there is nothing else, or 0 */
 static Sint8 gd_first( void )
 {
 	Sint8 i ;
 
+	for( i = 0 ; i < GR_OFFER_SIZE ; i ++ ) if( gd_offer.card[i].kind != GRK_PENALTY && gr_effective( &gd_offer.card[i], &gd_ctx ) ) return i ;
 	for( i = 0 ; i < GR_OFFER_SIZE ; i ++ ) if( gr_effective( &gd_offer.card[i], &gd_ctx ) ) return i ;
 	return 0 ;
 }
@@ -1707,7 +1708,7 @@ static void gd_line( Float cx, Float y, const char *s, Float height, Float most,
 }
 
 /* a card's title, centred, in the ranking's letters (their black edge is their own) */
-static void gd_title( Float cx, Float y, const char *s, Float height, Float most )
+static void gd_title( Float cx, Float y, const char *s, Float height, Float most, Uint32 argb )
 {
 	Float w = host_font_width( s, height ), h = height ;
 
@@ -1716,7 +1717,7 @@ static void gd_title( Float cx, Float y, const char *s, Float height, Float most
 		y += ( height - h ) / 2.0f ;
 		w = most ;
 	}
-	host_font_text( cx - w / 2.0f, y, 3.0f - gd_lift, s, h, 0 ) ;
+	host_font_text( cx - w / 2.0f, y, 3.0f - gd_lift, s, h, argb ) ;
 }
 
 /* a box of one colour (ARGB) */
@@ -1741,6 +1742,7 @@ static void gd_card_disp( int n, Float x0 )
 	Float x1 = x0 + 176.0f, y0 = 104.0f, y1 = 354.0f, cx = x0 + 88.0f ;
 	Uint32 rgb = gr_card_colour( c ), edge ;
 	int ok = gr_effective( c, &gd_ctx ), sel = n == gd_cur && gd_state == 2 ;
+	Uint32 ink = c->kind == GRK_PENALTY ? 0xffffff00 : 0 ;	/* a penalty's lettering is all yellow */
 
 	gr_card_face( c, title, value, l1, l2 ) ;
 	if( !ok ) rgb = 0x707070 ;
@@ -1751,13 +1753,13 @@ static void gd_card_disp( int n, Float x0 )
 	} else gd_box( x0 - 4.0f, y0 - 4.0f, x1 + 4.0f, y1 + 4.0f, 3.3f, edge ) ;
 	gd_box( x0, y0, x1, y1, 3.2f, sel ? 0xf0181008 : 0xe0100c08 ) ;
 	gd_box( x0, y0, x1, y0 + 36.0f, 3.1f, 0xff000000 | ( ok ? rgb : 0x505050 ) ) ;
-	gd_title( cx, y0 + 9.0f, title, 19.0f, 166.0f ) ;
-	if( value[0] ) gd_line( cx, y0 + 48.0f, value, 38.0f, 166.0f, 0 ) ;
-	gd_line( cx, y0 + 102.0f, l1, 16.0f, 164.0f, 0 ) ;
-	if( l2[0] ) gd_line( cx, y0 + 126.0f, l2, 16.0f, 164.0f, 0 ) ;
+	gd_title( cx, y0 + 9.0f, title, 19.0f, 166.0f, ink ) ;
+	if( value[0] ) gd_line( cx, y0 + 48.0f, value, 38.0f, 166.0f, ink ) ;
+	gd_line( cx, y0 + 102.0f, l1, 16.0f, 164.0f, ink ) ;
+	if( l2[0] ) gd_line( cx, y0 + 126.0f, l2, 16.0f, 164.0f, ink ) ;
 	if( gr_card_change( c, &gd_ctx, now, then ) ){	/* a percentage card: what the stat is now, and what it becomes */
 		gd_box( x0 + 12.0f, y0 + 160.0f, x1 - 12.0f, y0 + 162.0f, 3.0f, edge ) ;
-		gd_line( cx, y0 + 172.0f, now, 18.0f, 164.0f, 0 ) ;
+		gd_line( cx, y0 + 172.0f, now, 18.0f, 164.0f, ink ) ;
 		gd_line( cx, y0 + 198.0f, then, 18.0f, 164.0f, 0xffffff00 ) ;
 	}
 	if( !ok ) gd_line( cx, y0 + 224.0f, "NO EFFECT NOW", 15.0f, 164.0f, 0xffff4040 ) ;
@@ -1940,7 +1942,7 @@ static void vd_card_disp( int n, Float x0, Float y0, Float k, Float tall, int se
 	gd_box( x0 - 3.0f, y0 - 3.0f, x1 + 3.0f, y1 + 3.0f, 3.3f, edge ) ;
 	gd_box( x0, y0, x1, y1, 3.2f, taken ? 0xff303030 : 0xf8181008 ) ;
 	gd_box( x0, y0, x1, y0 + 28.0f * k, 3.1f, edge ) ;
-	gd_title( cx, y0 + 7.0f * k, title, 16.0f * k, most ) ;
+	gd_title( cx, y0 + 7.0f * k, title, 16.0f * k, most, 0 ) ;
 	if( value[0] ) gd_line( cx, y0 + 34.0f * k, value, 26.0f * k, most, 0 ) ;
 	gd_line( cx, y0 + 66.0f * k, l1, 13.0f * k, most, 0 ) ;
 	if( l2[0] ) gd_line( cx, y0 + 83.0f * k, l2, 13.0f * k, most, 0 ) ;
@@ -1949,7 +1951,7 @@ static void vd_card_disp( int n, Float x0, Float y0, Float k, Float tall, int se
 		gd_line( cx, y0 + 108.0f * k, now, 15.0f * k, most, 0 ) ;
 		gd_line( cx, y0 + 127.0f * k, then, 15.0f * k, most, 0xffffff00 ) ;
 	}
-	if( taken ) gd_line( cx, y0 + ( tall - 30.0f ) * k, who[taken - 1], 17.0f * k, most, taken == 1 ? 0xffff4040 : 0xff40a0ff ) ;
+	if( taken ) gd_title( cx, y0 + ( tall - 30.0f ) * k, who[taken - 1], 17.0f * k, most, taken == 1 ? 0xffff4040 : 0xff40a0ff ) ;
 }
 
 #define ZOOM_FRAMES 5	/* the draft's card under the cursor comes forward this fast */

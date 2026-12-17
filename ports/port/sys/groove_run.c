@@ -123,6 +123,9 @@ static int is_reduction(int family) {
 
 int gr_effective(const GR_CARD* c, const GR_CONTEXT* ctx) {
     switch (c->kind) {
+    case GRK_PENALTY:   /* always costs something, but for a gauge that doesn't gain */
+        return c->a != GR_GAUGE_GAIN || ctx->gauge_type == 0 || ctx->gauge_type == 1 || ctx->gauge_type == 2
+               || ctx->gauge_type == 4;
     case GRK_PERCENT:
         if (c->a == GR_VITALITY) {
             return ctx->vit_max < GR_VIT_CEILING;
@@ -150,6 +153,18 @@ int gr_effective(const GR_CARD* c, const GR_CONTEXT* ctx) {
     return 0;
 }
 
+/* a percentage or penalty card's factor in thousandths */
+static uint32_t card_factor(const GR_CARD* c) {
+    const int pct = gr_value_pct[c->b];
+    const int down = is_reduction(c->a) != (c->kind == GRK_PENALTY);
+    return (uint32_t)(10 * (down ? 100 - pct : 100 + pct));
+}
+
+/* 20% pays 5000 GP (a stored 5,000,000), the rest in proportion */
+int gr_card_pay(const GR_CARD* c) {
+    return c->kind == GRK_PENALTY && c->b >= 0 && c->b < GR_VALUES ? gr_value_pct[c->b] * 250000 : 0;
+}
+
 static uint32_t mult_by(uint32_t m, uint32_t thousandths) {
     uint64_t v = (uint64_t)m * thousandths / MULT_ONE;
     if (v > MULT_MAX) {
@@ -166,11 +181,10 @@ int gr_pick(const GR_CARD* c, const GR_CONTEXT* ctx) {
         return 0;
     }
     switch (c->kind) {
-    case GRK_PERCENT: {
-        const int pct = gr_value_pct[c->b];
-        run.mult[c->a] = mult_by(run.mult[c->a], (uint32_t)(10 * (is_reduction(c->a) ? 100 - pct : 100 + pct)));
+    case GRK_PERCENT:
+    case GRK_PENALTY:
+        run.mult[c->a] = mult_by(run.mult[c->a], card_factor(c));
         break;
-    }
     case GRK_GAUGE_NEXT:
         run.gauge_next = 1;
         break;
@@ -284,6 +298,10 @@ void gr_offer(GR_OFFER* out, const GR_CONTEXT* ctx) {
         for (tries = 0; tries < 64; tries++) {
             GR_CARD c = main_card();
             int j, dup = 0;
+            /* one percentage card in seven is a penalty; rolled before the look for a twin */
+            if (c.kind == GRK_PERCENT && rnd_below(100) < 15) {
+                c.kind = GRK_PENALTY;
+            }
             for (j = 0; j < GR_OFFER_SIZE; j++) {
                 if (fixed[j] && same_card(&out->card[j], &c)) {
                     dup = 1;
@@ -329,6 +347,10 @@ void gr_card_text(const GR_CARD* c, char* out, int size) {
     switch (c->kind) {
     case GRK_PERCENT:
         snprintf(out, (size_t)size, "%s %s%d%%", family[c->a], c->a == GR_REDUCTION || c->a == GR_CHIP_RED ? "-" : "+",
+                 gr_value_pct[c->b]);
+        break;
+    case GRK_PENALTY:
+        snprintf(out, (size_t)size, "%s %s%d%%", family[c->a], c->a == GR_REDUCTION || c->a == GR_CHIP_RED ? "+" : "-",
                  gr_value_pct[c->b]);
         break;
     case GRK_GAUGE_NEXT:
@@ -412,6 +434,17 @@ void gr_card_face(const GR_CARD* c, char* title, char* value, char* line1, char*
         snprintf(line1, GR_FACE_LEN, "%s GAUGE", c->a >= 0 && c->a < GR_GAUGES ? gauge[c->a] : "?");
         snprintf(line2, GR_FACE_LEN, "REPLACES YOUR OWN");
         break;
+    case GRK_PENALTY: {
+        static const char* const worse[GR_FAMILIES] = {
+            "YOU HIT SOFTER", "LESS VITALITY", "YOU TAKE MORE", "GAUGE FILLS LESS", "SMALLER GUARD", "LESS CHIP DAMAGE",
+            "YOU TAKE MORE CHIP", "COMBOS HIT SOFTER", "LESS HEALING",
+        };
+        snprintf(title, GR_FACE_LEN, "%s", family[c->a]);
+        snprintf(value, GR_FACE_LEN, "%s%d%%", c->a == GR_REDUCTION || c->a == GR_CHIP_RED ? "+" : "-", gr_value_pct[c->b]);
+        snprintf(line1, GR_FACE_LEN, "%s", worse[c->a]);
+        snprintf(line2, GR_FACE_LEN, "PAYS %d GP", gr_card_pay(c) / 1000);
+        break;
+    }
     default:
         snprintf(title, GR_FACE_LEN, "?");
         break;
@@ -487,14 +520,12 @@ static void pct_text(char* out, uint32_t mult) {
 int gr_card_change(const GR_CARD* c, const GR_CONTEXT* ctx, char* now, char* then) {
     char a[16], b[16];
     (void)ctx;
-    int pct;
     now[0] = then[0] = 0;
-    if (c->kind != GRK_PERCENT || c->a < 0 || c->a >= GR_FAMILIES || c->b < 0 || c->b >= GR_VALUES) {
+    if ((c->kind != GRK_PERCENT && c->kind != GRK_PENALTY) || c->a < 0 || c->a >= GR_FAMILIES || c->b < 0 || c->b >= GR_VALUES) {
         return 0;
     }
-    pct = gr_value_pct[c->b];
     pct_text(a, run.mult[c->a]);
-    pct_text(b, mult_by(run.mult[c->a], (uint32_t)(10 * (is_reduction(c->a) ? 100 - pct : 100 + pct))));
+    pct_text(b, mult_by(run.mult[c->a], card_factor(c)));
     snprintf(now, GR_FACE_LEN, "NOW %s", a);
     snprintf(then, GR_FACE_LEN, "NEW %s", b);
     return 1;
@@ -513,6 +544,7 @@ uint32_t gr_card_colour(const GR_CARD* c) {
         0x90d030,   /* healing: lime */
     };
     switch (c->kind) {
+    case GRK_PENALTY:
     case GRK_PERCENT: return family[c->a >= 0 && c->a < GR_FAMILIES ? c->a : 0];
     case GRK_GAUGE_NEXT: return 0xd0a040;
     case GRK_GAUGE_EVERY: return 0xf0d060;
@@ -640,7 +672,7 @@ int gr_heal(int heal, int damage_max) {
         return heal;
     }
     out = scaled(heal, run.mult[GR_HEAL], damage_max);
-    if (out < heal) {
+    if (run.mult[GR_HEAL] >= MULT_ONE && out < heal) {
         out = heal < damage_max ? heal : damage_max;
     }
     note("round heal", heal, out);

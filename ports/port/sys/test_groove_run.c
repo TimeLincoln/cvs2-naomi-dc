@@ -12,6 +12,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <assert.h>
 #include "groove_run.h"
 
 static int failed;
@@ -347,6 +348,29 @@ int main(void) {
     if (failed) {
         printf("%d checks failed\n", failed);
         return 1;
+    }
+    /* penalties: a run's offers hold some, each pays in proportion, worsens its family and shows the change */
+    {
+        GR_CONTEXT c = { GRM_ALL, 0, 15000, 48, 0, 0, 1, 0, 0, 0, 0 };
+        GR_OFFER o;
+        GR_CARD p = { GRK_PENALTY, GR_DAMAGE, GR_VALUES - 1 };
+        char now[GR_FACE_LEN], then[GR_FACE_LEN];
+        int k, j, seen = 0;
+        gr_run_start(7, 0, 0);
+        for (k = 0; k < 200; k++) {
+            gr_offer(&o, &c);
+            for (j = 0; j < GR_OFFER_SIZE; j++) {
+                seen += o.card[j].kind == GRK_PENALTY;
+                assert((gr_card_pay(&o.card[j]) > 0) == (o.card[j].kind == GRK_PENALTY));
+            }
+        }
+        assert(seen > 30);
+        assert(gr_card_pay(&p) == 5000000);
+        assert(gr_card_change(&p, &c, now, then) && strcmp(then, "NEW -20%") == 0);
+        assert(gr_pick(&p, &c) && gr_mult(GR_DAMAGE) == 800);
+        p.a = GR_REDUCTION;
+        assert(gr_pick(&p, &c) && gr_mult(GR_REDUCTION) == 1200);
+        gr_run_end();
     }
     printf("all checks passed\n");
     return 0;
