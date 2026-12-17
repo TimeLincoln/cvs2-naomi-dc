@@ -1706,6 +1706,19 @@ static void gd_line( Float cx, Float y, const char *s, Float height, Float most,
 	gd_text( CVS_FONT_OPTION, cx, y, s, height, most, argb ) ;
 }
 
+/* a card's title, centred, in the ranking's letters (their black edge is their own) */
+static void gd_title( Float cx, Float y, const char *s, Float height, Float most )
+{
+	Float w = host_font_width( s, height ), h = height ;
+
+	if( w > most ){
+		h = height * most / w ;
+		y += ( height - h ) / 2.0f ;
+		w = most ;
+	}
+	host_font_text( cx - w / 2.0f, y, 3.0f - gd_lift, s, h, 0 ) ;
+}
+
 /* a box of one colour (ARGB) */
 static void gd_box( Float x0, Float y0, Float x1, Float y1, Float z, Uint32 col )
 {
@@ -1738,7 +1751,7 @@ static void gd_card_disp( int n, Float x0 )
 	} else gd_box( x0 - 4.0f, y0 - 4.0f, x1 + 4.0f, y1 + 4.0f, 3.3f, edge ) ;
 	gd_box( x0, y0, x1, y1, 3.2f, sel ? 0xf0181008 : 0xe0100c08 ) ;
 	gd_box( x0, y0, x1, y0 + 36.0f, 3.1f, 0xff000000 | ( ok ? rgb : 0x505050 ) ) ;
-	gd_line( cx, y0 + 9.0f, title, 20.0f, 166.0f, 0 ) ;
+	gd_title( cx, y0 + 9.0f, title, 19.0f, 166.0f ) ;
 	if( value[0] ) gd_line( cx, y0 + 48.0f, value, 38.0f, 166.0f, 0 ) ;
 	gd_line( cx, y0 + 102.0f, l1, 16.0f, 164.0f, 0 ) ;
 	if( l2[0] ) gd_line( cx, y0 + 126.0f, l2, 16.0f, 164.0f, 0 ) ;
@@ -1927,7 +1940,7 @@ static void vd_card_disp( int n, Float x0, Float y0, Float k, Float tall, int se
 	gd_box( x0 - 3.0f, y0 - 3.0f, x1 + 3.0f, y1 + 3.0f, 3.3f, edge ) ;
 	gd_box( x0, y0, x1, y1, 3.2f, taken ? 0xff303030 : 0xf8181008 ) ;
 	gd_box( x0, y0, x1, y0 + 28.0f * k, 3.1f, edge ) ;
-	gd_line( cx, y0 + 7.0f * k, title, 16.0f * k, most, 0 ) ;
+	gd_title( cx, y0 + 7.0f * k, title, 16.0f * k, most ) ;
 	if( value[0] ) gd_line( cx, y0 + 34.0f * k, value, 26.0f * k, most, 0 ) ;
 	gd_line( cx, y0 + 66.0f * k, l1, 13.0f * k, most, 0 ) ;
 	if( l2[0] ) gd_line( cx, y0 + 83.0f * k, l2, 13.0f * k, most, 0 ) ;
