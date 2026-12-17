@@ -525,6 +525,7 @@ void gc_init( PLAYER_WORK *w )
 	if( w->blocking_flag == 1 ) w->guard_max = w->guard_max * 80 / 100 ;
 	if( w->just_defence_ok == 1 ) w->guard_max = w->guard_max * 90 / 100 ;
 #ifdef HOST_PORT
+	gr_side( w->pl_id ) ;
 	if( w->pl_enemy_flag == 0 ) w->guard_max = gr_guard( w->guard_max ) ;	/* Groove Endless's guard cards */
 	if( w->pl_enemy_flag == 0 ) gr_note_guard( w->team_no >= 0 && w->team_no < 3 ? w->team_order[w->team_no] : -1, w->guard_max ) ;
 #endif

@@ -5,6 +5,18 @@
 #include "pl_work.h"
 #include "shinobi.h"
 #include "vms.h"
+#if defined( HOST_PORT ) && defined( TARGET_DC )	/* of the eight EX grooves (dc/groove_edit.c), the card has the first two */
+extern const EDIT_GROOVE *ex_card_groove( int i ) ;
+extern const EDIT_GROOVE *ex_card_save_groove( int i ) ;
+extern void ex_card_loaded( int i ) ;
+#define EX_CARD_GROOVE( i )	ex_card_groove( i )
+#define EX_SAVE_GROOVE( i )	ex_card_save_groove( i )
+#define EX_LOADED_GROOVE( i )	ex_card_loaded( i )
+#else
+#define EX_CARD_GROOVE( i )	( &CS_Groove_Work[i] )
+#define EX_SAVE_GROOVE( i )	( &CS_Groove_Work[i] )
+#define EX_LOADED_GROOVE( i )	( ( void )0 )
+#endif
 
 extern void *memset( void *d, int c, unsigned long n ) ;
 extern void *memcpy( void *d, const void *s, unsigned long n ) ;
@@ -1770,7 +1782,10 @@ static int vms_file_unpack( int no, void *data )
 				if( vms_groove_no < 0 ){
 					for( i = 0 ; i < 2 ; i ++ ) memcpy( &CS_Groove_Work[i], &VMS_SYS_BUF->groove[i], sizeof( EDIT_GROOVE ) ) ;
 				} else {
+					{
 					memcpy( &CS_Groove_Work[vms_groove_no], &VMS_SYS_BUF->groove[vms_groove_no], sizeof( EDIT_GROOVE ) ) ;
+					EX_LOADED_GROOVE( vms_groove_no ) ;
+				}
 				}
 			} else return VMS_ERR_FILE ;
 			break ;
@@ -1785,10 +1800,10 @@ static int vms_file_unpack( int no, void *data )
 			if( VMS_SYS_BUF->sum == vms_sum( VMS_BUF, &VMS_SYS_BUF->sum2 ) ){
 				if( VMS_SYS_BUF->ver != VMS_SYS_VER ) return VMS_ERR_FILE ;
 				if( vms_groove_no < 0 ){
-					for( i = 0 ; i < 2 ; i ++ ) memcpy( &VMS_SYS_BUF->groove[i], &CS_Groove_Work[i], sizeof( EDIT_GROOVE ) ) ;
+					for( i = 0 ; i < 2 ; i ++ ) memcpy( &VMS_SYS_BUF->groove[i], EX_CARD_GROOVE( i ), sizeof( EDIT_GROOVE ) ) ;
 					VMS_SYS_BUF->ver = VMS_SYS_VER ;
 				} else {
-					memcpy( &VMS_SYS_BUF->groove[vms_groove_no], &CS_Groove_Work[vms_groove_no], sizeof( EDIT_GROOVE ) ) ;
+					memcpy( &VMS_SYS_BUF->groove[vms_groove_no], EX_SAVE_GROOVE( vms_groove_no ), sizeof( EDIT_GROOVE ) ) ;
 					VMS_SYS_BUF->ver = VMS_SYS_VER ;
 				}
 			} else return VMS_ERR_FILE ;
@@ -1896,7 +1911,7 @@ static void vms_data_make( int no, void *data, int size )
 		for( i = 0 ; i < PL_MAX ; i ++ ) memcpy( VMS_SYS_BUF->col[i], EditColor[i], sizeof( VMS_SYS_BUF->col[i] ) ) ;
 		for( i = 0 ; i < PL_MAX ; i ++ ) memcpy( VMS_SYS_BUF->col_name[i], PlayerName[i], 8 ) ;
 		for( i = 0 ; i < 6 ; i ++ ) memcpy( VMS_SYS_BUF->msg[i], quick_msg[i], sizeof( VMS_SYS_BUF->msg[i] ) ) ;
-		for( i = 0 ; i < 2 ; i ++ ) memcpy( &VMS_SYS_BUF->groove[i], &CS_Groove_Work[i], sizeof( EDIT_GROOVE ) ) ;
+		for( i = 0 ; i < 2 ; i ++ ) memcpy( &VMS_SYS_BUF->groove[i], EX_CARD_GROOVE( i ), sizeof( EDIT_GROOVE ) ) ;
 		VMS_SYS_BUF->chr_bit[0] = chr_open_bit[0] ;
 		VMS_SYS_BUF->chr_bit[1] = chr_open_bit[1] ;
 		VMS_SYS_BUF->col_bit[0] = col_open_bit[0] ;

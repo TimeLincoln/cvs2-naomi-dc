@@ -151,7 +151,7 @@ buttons are its X Y L A B R. A `gamecontrollerdb.txt` next to the executable add
 
 | Key                          |                                                                   |
 |------------------------------|-------------------------------------------------------------------|
-| F1, or Back + right shoulder | the menu, controls, settings and netplay, over the paused game     |
+| F1, or Start + Back          | the menu, controls, settings and netplay, over the paused game     |
 | F2                           | the arcade's test button, which opens its test program            |
 | 9                            | the arcade's service button                                       |
 | F3                           | game and drawing time per frame, and the frame rate               |

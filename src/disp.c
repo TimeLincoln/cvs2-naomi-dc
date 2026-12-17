@@ -183,6 +183,8 @@ typedef struct {
 	int	conn_ok ;		/* the move met, and what it measured then differs from the move's own */
 	FD_SHOWN conn ;		/* a move has been measured */
 	FD_SHOWN last ;		/* the last move's frames */
+	int	shot ;			/* the move's frames before its projectile, or -1 */
+	int	had_shot ;		/* one already out when it began, not this move's */
 	int	stun ;			/* the ticks the other side was held after the last attack met */
 	int	adv_ok, adv, adv_guard ;	/* the last advantage, and whether it was guarded */
 } FRAMEDATA ;
@@ -223,6 +225,17 @@ static int framedata_moving( PLAYER_WORK *w )
 static int framedata_live( PLAYER_WORK *w )
 {
 	return w->code_ptr && w->code_ptr->atck_no != 0 && w->be_flag == 1 ;	/* the frame carries an attack, hit or not yet */
+}
+
+/* a projectile of side s's that can hit is in the game's hit check */
+static int framedata_shot( int s )
+{
+	PLAYER_WORK *w ;
+
+	for( w = Hitck_chain_top[0] ; w ; w = w->work_next ){
+		if( w->master_id == s && w->no_hit_flag == 0 && framedata_live( w ) ) return 1 ;
+	}
+	return 0 ;
 }
 
 /* one tick of a move: startup till its attack first shows, then its runs of active ticks and the gaps between them */
@@ -279,6 +292,8 @@ void framedata_move( void )
 			f->touched = 0 ;
 			f->startup = f->active = f->recovery = 0 ;
 			f->flash = -1 ;
+			f->shot = -1 ;
+			f->had_shot = framedata_shot( s ) ;
 			f->nseg = f->gap = 0 ;
 			if( !f->pend ) f->adv_ok = 0 ;	/* the last move's advantage is not this one's */
 			if( f->att_free < 0 ) f->pend = 0 ;	/* a new move before the other side was timed: that one goes on */
@@ -317,9 +332,19 @@ void framedata_move( void )
 						f->conn_ok = strcmp( now.active, f->last.active ) != 0 || now.recovery != f->last.recovery || now.total != f->last.total ;	/* a hit's stop cuts the count short */
 					}
 				}
+				if( !f->active && f->shot >= 0 ){	/* it hits by a projectile, not by its own box */
+					sprintf( f->last.startup, "%d", f->shot ) ;
+					strcpy( f->last.active, "PROJ" ) ;
+					f->last.recovery = f->startup - f->shot + 1 ;
+					f->last.total = f->startup + 1 ;
+					f->has_last = 1 ;
+					f->conn_ok = 0 ;
+				}
 				if( f->pend && f->att_free < 0 ) f->att_free = framedata_clock + 1 ;
 			} else {
 				framedata_count( f, w ) ;
+				if( f->had_shot ) f->had_shot = framedata_shot( s ) ;
+				else if( f->shot < 0 && framedata_shot( s ) ) f->shot = f->startup > 0 ? f->startup - 1 : 0 ;
 			}
 			if( f->busy && f->hit_prev == 0 && w->hit_flag != 0 ){
 				f->pend = 1 ;

@@ -280,6 +280,7 @@ set(NAOMI_SOURCES
     ${PORT}/naomi/test_settings.c
     ${PORT}/nl/nl_xmtr.c
     ${PORT}/nl/nl_tex.c
+    ${PORT}/nl/cvs_fonts.c
     ${PORT}/nl/nl_lz.c
     ${PORT}/nl/nl_sprite.c
     ${PORT}/nl/nl_strip.c

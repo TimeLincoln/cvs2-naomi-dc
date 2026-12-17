@@ -383,6 +383,9 @@ void Replay_record( void )
 	int top ;	/* where this side's names start in the text */
 
 	rtc_date_get( ( SYS_RTC_DATE * )&ReplayWork ) ;
+#if defined( HOST_PORT ) && defined( TARGET_DC )
+	{ extern void groove_mix_record( void ) ; groove_mix_record() ; }	/* dc/sel_side.c: ahead of the seed below */
+#endif
 	rec_cnt[0] = 0 ;
 	rec_cnt[1] = 0 ;
 	rec_frame[0] = 0 ;
@@ -700,6 +703,9 @@ void Replay_play_set( void )
 	rec_frame[1] = 0 ;
 	play_now[0] = 0 ;
 	play_now[1] = 0 ;
+#if defined( HOST_PORT ) && defined( TARGET_DC )
+	{ extern void groove_mix_play( void ) ; groove_mix_play() ; }
+#endif
 	Sys->battle_type = ReplayWork.info.battle_type & 15 ;
 	Sys->round_mode = 0 ;
 	if( Sys->battle_type == BATTLE_SINGLE ){

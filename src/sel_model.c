@@ -1188,6 +1188,15 @@ static void sel_item01( PLAYER_WORK *w )
 /*==============================================================*/
 /*			A groove's name, lit while a side's cursor is on	*/
 /*			it, and each side's mark							*/
+#if defined( HOST_PORT ) && defined( TARGET_DC )	/* the list's cursor on MIXED GROOVE (dc/sel_side.c): no row is lit */
+extern Sint8 mix_list[2] ;
+#define SEL_LIT( side, k )	( !mix_list[side] && player_work[side].groove == ( k ) )
+#define SEL_HIDE_MIXED( w )	( ( w )->in_screen = !mix_list[( w )->pl_type] )
+#else
+#define SEL_LIT( side, k )	( player_work[side].groove == ( k ) )
+#define SEL_HIDE_MIXED( w )	( ( void )0 )
+#endif
+
 /*==============================================================*/
 static void sel_item02( PLAYER_WORK *w )
 {
@@ -1294,8 +1303,8 @@ static void sel_item02( PLAYER_WORK *w )
 		case 7:
 			switch( w->routine_1 ){
 			case 0:
-				if( ( player_work[0].groove == w->type && ( Sys->sanka_flag & ( 1 << player_work[0].pl_id ) ) )
-				 || ( player_work[1].groove == w->type && ( Sys->sanka_flag & ( 1 << player_work[1].pl_id ) ) ) ){
+				if( ( SEL_LIT( 0, w->type ) && ( Sys->sanka_flag & ( 1 << player_work[0].pl_id ) ) )
+				 || ( SEL_LIT( 1, w->type ) && ( Sys->sanka_flag & ( 1 << player_work[1].pl_id ) ) ) ){
 					w->col.r = 1.0f ;
 					w->col.g = 1.0f ;
 					w->col.b = 1.0f ;
@@ -1310,6 +1319,7 @@ static void sel_item02( PLAYER_WORK *w )
 		case 8:
 			switch( w->routine_1 ){
 			case 0:
+				SEL_HIDE_MIXED( w ) ;
 				if( player_work[w->pl_type].groove != w->dir ){
 					w->dir = player_work[w->pl_type].groove ;
 					w->col.r = sel_obj2_col[w->dir].x ;
@@ -1361,6 +1371,7 @@ static void sel_item02( PLAYER_WORK *w )
 		case 9:
 			switch( w->routine_1 ){
 			case 0:
+				SEL_HIDE_MIXED( w ) ;
 				if( player_work[w->pl_type].groove != w->dir ){
 					w->dir = player_work[w->pl_type].groove ;
 #ifdef TARGET_DC

@@ -47,7 +47,7 @@ game's own window, so it works with a controller in Steam's Game Mode.
 | start           | 1               | 2               |
 
 - 5: coin. 9: service.
-- F1: the menu, on tabs. On a pad, hold the right shoulder and press Back, or press Start and Back together.
+- F1: the menu, on tabs. On a pad, press Start and Back together.
   Tab, or a shoulder button on a pad, changes the tab. Shift+Tab goes back. Escape (B on a pad) closes the menu.
   The mouse works too: click a tab or a row, click a value to change it (the `<` goes back, a right click too), or
   turn the wheel over it.
@@ -154,7 +154,7 @@ The timer, gauges, text and menus:
     size, like on the arcade's monitor.
   - `fit`: as large as fits, at 4:3. Some pixels come out a little wider than others.
   - `stretch`: fills the whole window.
-- `pillars`: what goes around a smaller picture. `on` (default) shows CvS2's diamonds, `off` shows black.
+- `pillars`: what goes around a smaller picture. `on` (default) shows the mode menu's yellow diamonds, `off` shows black.
 - `fullscreen` (also F1's FULL SCREEN):
   - `off` (default): a window.
   - `desktop`: the whole screen, at your desktop's settings.
@@ -285,10 +285,10 @@ The Dreamcast version can play in English with Derek Pascarella's English transl
 (https://github.com/DerekPascarella/Capcomvs.SNK2-EnglishPatchDreamcast/releases/tag/1.2). Download its `.dcp` file
 and put it in `disc` or beside the executable. Don't patch the disc yourself.
 
-The next time the game starts, it asks whether to install it. It keeps the English files in `CVS2ENG.PAK` in `disc`
+The next time the game starts, it installs it and plays in English. It keeps the English files in `CVS2ENG.PAK` in `disc`
 and leaves your disc untouched. You can delete the `.dcp` afterwards.
 
-- `language = en`: English (installs the patch first if its `.dcp` is there).
+- `language = en`: English, the default when the patch is found (installs the patch first if its `.dcp` is there).
 - `language = ja`: Japanese.
 
 F1's DC LANGUAGE sets it too, from the next start. The patch only works on the Japanese disc, version 1.001 as

@@ -673,6 +673,12 @@ void pl_type_set( PLAYER_WORK *w )
 	HIT_ST *st ;
 	Sint32 *tbl ;
 
+#ifdef HOST_PORT
+	{	/* a groove a fighter: this one's */
+		extern void groove_mix_apply( PLAYER_WORK *w ) ;
+		groove_mix_apply( w ) ;
+	}
+#endif
 	w->pl_ism_flag = w->groove ;
 	w->dm_rate = w->load_dm_rate ;
 	hd = ( PL_DATA_HEAD * )w->table_bin->bin_hit ;
@@ -744,6 +750,10 @@ void pl_type_set( PLAYER_WORK *w )
 	pl_ism_set( w ) ;
 #ifdef HOST_PORT
 	if( w->pl_enemy_flag == 0 ) groove_cards_set( w ) ;	/* Groove Endless's ability and gauge cards */
+	{
+		extern void groove_mix_meter( PLAYER_WORK *w ) ;
+		groove_mix_meter( w ) ;
+	}
 #endif
 	switch( w->gauge_type ){
 	case 0 :
@@ -776,6 +786,7 @@ void pl_type_set( PLAYER_WORK *w )
 	}
 	w->power_up_flag = 0 ;
 #ifdef HOST_PORT
+	gr_side( w->pl_id ) ;
 	if( w->pl_enemy_flag == 0 && gr_gauge_fill_now() ) groove_gauge_fill( w ) ;	/* Groove Endless: a round that starts with a full gauge */
 #endif
 #ifdef TARGET_DC
@@ -891,6 +902,7 @@ void pl_type_set( PLAYER_WORK *w )
 		break ;
 	}
 #ifdef HOST_PORT
+	gr_side( w->pl_id ) ;
 	if( w->pl_enemy_flag == 0 ) w->damage_max = gr_vitality( w->damage_max ) ;	/* Groove Endless's vitality cards: the bar shows the same size */
 	if( w->pl_enemy_flag == 0 ) gr_note_vit( w->team_no >= 0 && w->team_no < 3 ? w->team_order[w->team_no] : -1, w->damage_max ) ;	/* the draft's offer reads the size from here: the fight clears the fighter */
 #endif
@@ -1930,25 +1942,34 @@ static void groove_cards_set( PLAYER_WORK *w )
 		| ( w->roll_flag == -1 ) << 9 | ( w->gc_attack_ok == 1 ) << 10 | ( w->gc_roll_ok == 1 ) << 11
 		| ( w->air_guard_flag == 1 ) << 12 | ( w->small_jump_flag == 1 ) << 13 | ( w->down_delay_flag == 1 ) << 14
 		| ( w->down_escape_ok == 1 ) << 15 ;
+	gr_side( w->pl_id ) ;
+#ifdef TARGET_DC
+	{	extern int gd_fighter_slot( PLAYER_WORK *w ) ;	/* dc/surv.c: cards are kept per member */
+
+		gr_fighter( gd_fighter_slot( w ) ) ;
+	}
+#endif
 	gr_note_groove( own, w->gauge_type ) ;
 	if( !gr_active() ) return ;
 	has = gr_abilities_with( own ) ;
-	if( has & 0x0001 ) w->blocking_flag = 1 ;
-	if( has & 0x0002 ) w->just_defence_ok = 1 ;
-	if( has & 0x0004 ) w->chain_combo_flag = 1 ;
-	if( has & 0x0008 ) w->air_chain_flag = 1 ;
-	if( has & 0x0010 ) w->super_cancel_flag = 1 ;
-	if( has & 0x0020 ) w->all_cancel_ok = 1 ;
-	if( has & 0x0040 ) w->run_dash_flag = 1 ;
-	if( has & 0x0080 ) w->run_dash_flag = -1 ;
-	if( has & 0x0100 ) w->roll_flag = 1 ;
-	if( has & 0x0200 ) w->roll_flag = -1 ;
-	if( has & 0x0400 ) w->gc_attack_ok = 1 ;
-	if( has & 0x0800 ) w->gc_roll_ok = 1 ;
-	if( has & 0x1000 ) w->air_guard_flag = 1 ;
-	if( has & 0x2000 ) w->small_jump_flag = 1 ;
-	if( has & 0x4000 ) w->down_delay_flag = 1 ;
-	if( has & 0x8000 ) w->down_escape_ok = 1 ;
+	if( gr_groups() & 1 ){	/* a system card's set in place of the groove's; Morrigan keeps her chains */
+		w->blocking_flag = has & 1 ;
+		w->just_defence_ok = has >> 1 & 1 ;
+		w->chain_combo_flag = ( has >> 2 & 1 ) || w->pl_type == PL_MORRIGAN ;
+		w->air_chain_flag = has >> 3 & 1 ;
+		w->super_cancel_flag = has >> 4 & 1 ;
+		w->all_cancel_ok = has >> 5 & 1 ;
+	}
+	if( gr_groups() & 2 ){	/* and a sub system card's */
+		w->run_dash_flag = has & 0x0040 ? 1 : has & 0x0080 ? -1 : 0 ;
+		w->roll_flag = has & 0x0100 ? 1 : has & 0x0200 ? -1 : 0 ;
+		w->gc_attack_ok = has >> 10 & 1 ;
+		w->gc_roll_ok = has >> 11 & 1 ;
+		w->air_guard_flag = has >> 12 & 1 ;
+		w->small_jump_flag = has >> 13 & 1 ;
+		w->down_delay_flag = has >> 14 & 1 ;
+		w->down_escape_ok = has >> 15 & 1 ;
+	}
 	gauge = gr_gauge() ;
 	if( gauge >= 0 ){
 		w->gauge_type = gauge ;

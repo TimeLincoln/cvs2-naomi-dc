@@ -41,6 +41,140 @@ static void esel_same_char_ck( PLAYER_WORK *w ) ;
 static void esel_sel_gv( PLAYER_WORK *w ) ;
 static void esel_sel_gv_sub0( Sint8 *list, Sint8 *n, Sint8 side ) ;
 static int esel_sel_gv_inick( PLAYER_WORK *w ) ;
+#ifdef HOST_PORT
+extern int ex_bank_listed( int k ) ;
+extern void ex_bank_take( int side, int k ) ;
+#endif
+
+#ifdef HOST_PORT
+extern void host_font_load( void ) ;
+Sint8 ex_pick[2] ;		/* the EX groove each side has */
+
+/* a groove a fighter: the side's members each with their own, by the slot picked into: 0 to 5, 6 to 13 EX1 to EX8 */
+#define MIX_ENTRY 14			/* its entry in the groove list, after the last */
+Sint8 mix_on[2] ;
+Sint8 mix_cursor[2] ;		/* the list's cursor is on that entry */
+Sint8 mix_gr[2][3] ;
+static Sint8 mix_meter_type[2] ;	/* the gauge the meter kept was filled in, -1 none yet */
+static Uint8 mix_set[2] ;			/* the slots whose groove is chosen, a bit each */
+Sint8 mix_list[2] ;				/* the arcade's groove list's cursor is on MIXED GROOVE */
+static Sint8 mix_from ;				/* the arcade's list handed over to this select */
+static Sint8 mix_side[2], mix_kept[2] ;	/* what each side chose there: mixed, else its groove */
+static Sint8 mix_easy ;				/* Sys->easy_sel_flag to put back */
+extern Float host_outline_text( Float x, Float y, Float z, const char *str, Float height, Uint32 argb ) ;
+
+/* the teams it is offered to, and played in: more than one fighter, offline, and no replay (it keeps one groove a side) */
+static int mix_mode( void )
+{
+	if( Sys->cs_mode_flag != HOME_ARCADE && Sys->cs_mode_flag != HOME_VERSUS && Sys->cs_mode_flag != HOME_SURVIVAL ) return 0 ;
+	return Sys->battle_type != BATTLE_SINGLE && Sys->fix_mode != 1 ;
+}
+
+int groove_mix_active( PLAYER_WORK *w )
+{
+	return mix_on[w->pl_id] && !w->pl_enemy_flag && mix_mode() ;
+}
+
+/* a computer team facing a side that has it: a groove of the six for each of its members, drawn again for a new team */
+static int mix_cpu( PLAYER_WORK *w )
+{
+	static Sint32 team[2] ;
+	Sint32 now ;
+	int i, side = w->pl_id ;
+
+	if( !w->pl_enemy_flag || !groove_mix_active( &player_work[side ^ 1] ) ) return 0 ;
+	now = ( ( w->team_pl_type[0] & 0xff ) | ( w->team_pl_type[1] & 0xff ) << 8 | ( w->team_pl_type[2] & 0xff ) << 16 ) + 0x1000000 ;
+	if( now != team[side] ){
+		team[side] = now ;
+		for( i = 0 ; i < 3 ; i ++ ) mix_gr[side][i] = Rnd() % 6 ;
+		mix_meter_type[side] = -1 ;
+	}
+	return 1 ;
+}
+
+/* the side's groove set to the fighter's who is in */
+/* ---- a remix in a replay: each member's groove in the file's spare bytes. "GR", the remixed sides a bit each, then a
+   side's three members of four bytes: the groove, and an EX one's abilities (two) and gauge ---- */
+extern unsigned ex_bank_bits( int k, int *gauge ) ;	/* groove_edit.c */
+extern void ex_set( int side, unsigned bits, int gauge ) ;
+
+/* before the recording takes its random seed: the computer's grooves are rolled here if they are to be */
+void groove_mix_record( void )
+{
+	Uint8 *p = ReplayWork.free, *q ;
+	int side, m, g, gauge ;
+	unsigned bits ;
+
+	memset( p, 0, sizeof( ReplayWork.free ) ) ;
+	for( side = 0 ; side < 2 ; side ++ ){
+		PLAYER_WORK *w = &player_work[side] ;
+
+		if( !groove_mix_active( w ) && !mix_cpu( w ) ) continue ;
+		p[0] = 'G' ;
+		p[1] = 'R' ;
+		p[2] |= 1 << side ;
+		for( m = 0 ; m < 3 ; m ++ ){
+			q = p + 3 + side * 12 + m * 4 ;
+			g = mix_gr[side][m] ;
+			q[0] = g ;
+			if( g < 6 ) continue ;
+			bits = ex_bank_bits( g - 6, &gauge ) ;
+			q[1] = bits & 0xff ;
+			q[2] = bits >> 8 ;
+			q[3] = gauge < 0 ? 6 : gauge ;
+		}
+	}
+}
+
+void groove_mix_play( void )
+{
+	mix_meter_type[0] = mix_meter_type[1] = -1 ;
+}
+
+static int mix_replayed( PLAYER_WORK *w )
+{
+	const Uint8 *p = ReplayWork.free ;
+
+	return Sys->cs_mode_flag == HOME_REPLAY && p[0] == 'G' && p[1] == 'R' && ( p[2] >> w->pl_id & 1 ) ;
+}
+
+void groove_mix_apply( PLAYER_WORK *w )
+{
+	int m, g ;
+
+	if( !mix_replayed( w ) && !groove_mix_active( w ) && !mix_cpu( w ) ) return ;
+	m = w->team_order[w->team_no] ;
+	if( m < 0 || m > 2 ) return ;
+	g = mix_replayed( w ) ? ReplayWork.free[3 + w->pl_id * 12 + m * 4] : mix_gr[w->pl_id][m] ;
+	if( g < 6 ) w->groove = g ;
+	else if( mix_replayed( w ) ){
+		const Uint8 *q = ReplayWork.free + 3 + w->pl_id * 12 + m * 4 ;
+
+		ex_set( w->pl_id, q[1] | q[2] << 8, q[3] ) ;
+		w->groove = 6 + w->pl_id ;
+	} else {
+		ex_bank_take( w->pl_id, g - 6 ) ;
+		ex_pick[w->pl_id] = g - 6 ;
+		w->groove = 6 + w->pl_id ;
+	}
+#ifdef CVS2_REV2
+	w->snk_groove = player_face_type_check( w->pl_id, w->groove ) ;
+#else
+	w->snk_groove = player_face_type_check( w->groove ) ;
+#endif
+}
+
+/* meter from another kind of gauge keeps the same share of its own */
+void groove_mix_meter( PLAYER_WORK *w )
+{
+	static const Sint16 full[6] = { 168, 144, 192, 100, 216, 72 } ;
+	int old = mix_meter_type[w->pl_id], now = w->gauge_type ;
+
+	if( ( !mix_replayed( w ) && !groove_mix_active( w ) && !mix_cpu( w ) ) || now < 0 || now > 5 ) return ;
+	if( old >= 0 && old != now ) w->keep_sp_gauge = w->keep_sp_gauge * full[now] / full[old] ;
+	mix_meter_type[w->pl_id] = now ;
+}
+#endif
 
 /*==============================================================*/
 /*	The groove															*/
@@ -56,6 +190,28 @@ void esel_gr( PLAYER_WORK *w )
 		SelectWork.groove_cur[w->pl_id] = 0 ;
 		SelectWork.sel_wait_flag[w->pl_id] = 0 ;
 		SelectWork.free_timer1[w->pl_id] = 4 ;
+#ifdef HOST_PORT
+		mix_on[w->pl_id] = mix_cursor[w->pl_id] = 0 ;
+		mix_set[w->pl_id] = 0 ;
+		mix_meter_type[w->pl_id] = -1 ;
+		ex_pick[w->pl_id] = w->pl_id ;
+		host_font_load() ;	/* the EX grooves' names, and the mixed entry's */
+#endif
+#ifdef HOST_PORT
+		if( mix_from ){		/* chosen on the arcade's list already */
+			int g = mix_kept[w->pl_id] ;
+
+			SelectWork.rnd_pl_type[w->pl_id] = 0 ;
+			mix_cursor[w->pl_id] = mix_side[w->pl_id] ;
+			if( g >= 6 ){
+				ex_bank_take( w->pl_id, g - 6 ) ;
+				ex_pick[w->pl_id] = g - 6 ;
+				g = 6 + w->pl_id ;
+			}
+			w->groove = g ;
+			goto decide ;
+		}
+#endif
 		if( esel_sel_gv_inick( w ) ) goto decide ;
 		SelectWork.rnd_pl_type[w->pl_id] = 0 ;
 	case 1 :
@@ -75,6 +231,10 @@ void esel_gr( PLAYER_WORK *w )
 		if( -- w->timer0 <= 0 ) w->routine_0 ++ ;
 		break ;
 	case 3 :
+#ifdef HOST_PORT
+		mix_on[w->pl_id] = mix_cursor[w->pl_id] ;
+		mix_cursor[w->pl_id] = 0 ;
+#endif
 		w->snk_groove = player_face_type_check( w->pl_id, w->groove ) ;
 		SelectWork.pl_r_no[w->pl_id] ++ ;
 		w->routine_0 = 0 ;
@@ -126,6 +286,20 @@ void esel_char( PLAYER_WORK *w )
 			sw->free_timer1[w->pl_id] = 1 ;
 			esel_char_rnd( w ) ;
 			if( w->pl_type != SEL_DC_END || Sys->fix_mode || !w->team_cnt ) w->team_cnt ++ ;
+#ifdef HOST_PORT	/* mixed: the groove of the one just picked, before going on */
+			if( mix_on[w->pl_id] && w->pl_type != SEL_DC_END && w->team_cnt ){
+				esel_same_char_ck( w ) ;
+				if( Sys->cs_mode_flag != HOME_COLOR_EDIT && Sys->back_load_flag ) load_req_player_face_once( w, w->team_cnt - 1 ) ;
+				w->routine_0 = 10 ;
+				w->rate_y = 0 ;
+				sw->groove_cur[w->pl_id] = 0 ;
+				sw->rnd_pl_type[w->pl_id] = 0 ;
+				sw->free_timer1[w->pl_id] = 4 ;
+				sw->sel_wait_flag[w->pl_id] = 0 ;
+				esel_sel_gv_inick( w ) ;
+				break ;
+			}
+#endif
 		} else {
 			w->team_pl_type[w->team_cnt] = -1 ;
 			w->team_pl_type[w->team_cnt + 1] = -1 ;
@@ -164,6 +338,43 @@ void esel_char( PLAYER_WORK *w )
 		w->timer0 = 0 ;
 		sw->pl_r_no[w->pl_id] ++ ;
 		break ;
+#ifdef HOST_PORT
+	case 10 :	/* the fighter's groove */
+		key = w->sys_sw_buff->on ;
+		if( !sw->sel_timer ) key = KEY_BUTTON ;
+		if( !( key & KEY_BUTTON ) ){
+			esel_sel_gv( w ) ;
+			break ;
+		}
+		cs_snd_ok2( w->pl_id ) ;
+		if( w->team_cnt >= 1 && w->team_cnt <= 3 ){
+			mix_gr[w->pl_id][w->team_cnt - 1] = w->groove < 6 ? w->groove : 6 + ex_pick[w->pl_id] ;
+			mix_set[w->pl_id] |= 1 << ( w->team_cnt - 1 ) ;
+		}
+		w->routine_0 = 11 ;
+		w->timer0 = 16 ;
+		sw->sel_wait_flag[w->pl_id] = 1 ;
+		break ;
+	case 11 :	/* and back to the grid, or done */
+		if( -- w->timer0 > 0 ) break ;
+		w->rate_y = 1 ;
+		sw->groove_cur[w->pl_id] = 0 ;
+		sw->rnd_pl_type[w->pl_id] = 0 ;
+		sw->free_timer1[w->pl_id] = 1 ;
+		esel_char_rnd( w ) ;
+		if( esel_char_exit_ck( w ) ){
+			w->routine_0 = 3 ;
+			w->timer0 = 32 ;
+			sw->sel_wait_flag[w->pl_id] = 1 ;
+			w->pl_type = -1 ;
+			net_col_copy( w->pl_id ) ;
+		} else {
+			w->routine_0 = 1 ;
+			w->timer0 = 0 ;
+			sw->sel_wait_flag[w->pl_id] = 0 ;
+		}
+		break ;
+#endif
 	}
 }
 
@@ -975,19 +1186,29 @@ end :
 }
 
 /* the groove's cursor moved by the stick, or turned round by itself */
+#ifdef HOST_PORT
+extern int ex_bank_listed( int k ) ;
+extern void ex_bank_take( int side, int k ) ;
+#endif
+
 static void esel_sel_gv( register PLAYER_WORK *w )
 {
 	Sint8 n ;
 	Uint16 on, ex, key ;
 	Sint8 old ;
-	Sint8 list[6] ;
+	Sint8 list[15] ;	/* six grooves, eight EX and the mixed entry */
+	Sint8 cur ;
 
 	on = w->sys_sw_buff->on ;
 	key = ( on | w->sys_sw_buff->repeat ) & ( KEY_UP | KEY_DOWN ) ;
 	ex = on & KEY_START ;
-	old = w->groove ;
+	old = SelectWork.groove_cur[w->pl_id] ;
 	n = 0 ;
 	esel_sel_gv_sub0( list, &n, w->pl_id ) ;
+#ifdef HOST_PORT
+	if( w->rate_y == 0 && w->routine_0 < 10 && mix_mode() ) list[n ++] = MIX_ENTRY ;
+	mix_cursor[w->pl_id] = 0 ;
+#endif
 	if( ex ) SelectWork.rnd_pl_type[w->pl_id] ^= 1 ;
 	if( SelectWork.rnd_pl_type[w->pl_id] ){
 		if( -- SelectWork.free_timer1[w->pl_id] <= 0 ){
@@ -999,8 +1220,22 @@ static void esel_sel_gv( register PLAYER_WORK *w )
 	} else if( key & KEY_DOWN ){
 		SelectWork.groove_cur[w->pl_id] = ( SelectWork.groove_cur[w->pl_id] + 1 ) % n ;
 	}
-	w->groove = list[SelectWork.groove_cur[w->pl_id]] ;
-	if( old != w->groove ) cs_snd_cur3( w->pl_id ) ;
+	cur = SelectWork.groove_cur[w->pl_id] ;
+	w->groove = list[cur] ;
+#ifdef HOST_PORT
+	if( list[cur] == MIX_ENTRY ){
+		mix_cursor[w->pl_id] = 1 ;
+		w->groove = list[0] ;
+	}
+#endif
+#ifdef HOST_PORT	/* 6 to 13 in the list: an EX groove, played from the side's own place */
+	if( Sys->cs_mode_flag != HOME_NETWORK && list[cur] >= 6 && list[cur] != MIX_ENTRY ){
+		w->groove = 6 + w->pl_id ;
+		ex_bank_take( w->pl_id, list[cur] - 6 ) ;
+		ex_pick[w->pl_id] = list[cur] - 6 ;
+	}
+#endif
+	if( old != cur ) cs_snd_cur3( w->pl_id ) ;
 }
 
 /* the grooves a side may choose, in order */
@@ -1024,10 +1259,18 @@ static void esel_sel_gv_sub0( Sint8 *list, Sint8 *n, Sint8 side )
 	}
 	if( Sys->cs_mode_flag != HOME_NETWORK ){
 		if( Sys->edit_groove_flag ){
+#ifdef HOST_PORT
+			for( i = 0 ; i < 8 ; i ++ ){
+				if( !ex_bank_listed( i ) ) continue ;
+				list[cnt] = i + 6 ;
+				cnt ++ ;
+			}
+#else
 			for( i = 0 ; i < 2 ; i ++ ){
 				list[cnt] = i + 6 ;
 				cnt ++ ;
 			}
+#endif
 		}
 	} else if( Sys->edit_groove_flag ){
 		if( USER_PL_ID == player_work[side].pl_id ){
@@ -1072,3 +1315,95 @@ static int esel_sel_gv_inick( PLAYER_WORK *w )
 	if( n == 1 ) return 1 ;
 	return 0 ;
 }
+
+#ifdef HOST_PORT
+/*==============================================================*/
+/*	Mixed grooves: the badges, and the side's label				*/
+/*==============================================================*/
+static const Uint32 mix_colour[6] = { 0xff26ff00, 0xff00d2ff, 0xff00ffbf, 0xffc36dff, 0xfffaff19, 0xffff0c0c } ;
+
+/* each picked fighter's groove on the corner of the portrait: the letter in its colour, an EX groove's number */
+void mix_select_badges( void )
+{
+	static const Float row[3] = { 30.0f, 126.0f, 222.0f } ;
+	char s[4] ;
+	int side, slot, g ;
+
+	for( side = 0 ; side < 2 ; side ++ ){
+		if( !mix_on[side] ) continue ;
+		/* the side's choice, under the column's GROOVE SELECT */
+		host_outline_text( ( side ? 460.0f : 180.0f ) - host_outline_text( 0.0f, 0.0f, 0.0f, "GROOVE RMX", 14.0f, 0 ) / 2.0f, 448.0f, 3.0f, "GROOVE RMX", 14.0f, 0 ) ;
+		for( slot = 0 ; slot < 3 ; slot ++ ){
+			if( !( mix_set[side] & ( 1 << slot ) ) ) continue ;
+			g = mix_gr[side][slot] ;
+			if( g < 6 ) sprintf( s, "%c", "CAPSNK"[g] ) ;
+			else sprintf( s, "%d", g - 5 ) ;
+			host_outline_text( ( side ? 547.0f : 93.0f ) - host_outline_text( 0.0f, 0.0f, 0.0f, s, 24.0f, 0 ) / 2.0f, row[slot], 3.0f, s, 24.0f, g < 6 ? mix_colour[g] : 0 ) ;
+		}
+	}
+}
+/*==============================================================*/
+/*	The arcade's own select (select.c): MIXED GROOVE after the	*/
+/*	last groove of its list, and on to this select for the rest	*/
+/*==============================================================*/
+/* its groove step, a frame: 1 when the cursor's move was taken here. down and up are this frame's */
+int mix_list_move( PLAYER_WORK *w, int down, int up )
+{
+	int side = w->pl_id, last = Sys->edit_groove_flag ? 7 : 5 ;
+
+	if( !mix_mode() ) return 0 ;
+	if( mix_list[side] ){
+		if( down ) w->groove = 0 ;
+		else if( up ) w->groove = last ;
+		else return 1 ;
+		mix_list[side] = 0 ;
+		return 1 ;
+	}
+	if( ( down && w->groove == last ) || ( up && w->groove == 0 ) ){
+		mix_list[side] = 1 ;
+		return 1 ;
+	}
+	return 0 ;
+}
+
+void mix_list_label( PLAYER_WORK *w )
+{
+	const char *s = "GROOVE RMX" ;
+
+	if( mix_list[w->pl_id] ) host_outline_text( ( w->pl_id ? 528.0f : 112.0f ) - host_outline_text( 0.0f, 0.0f, 0.0f, s, 16.0f, 0 ) / 2.0f, 228.0f, 3.0f, s, 16.0f, 0 ) ;
+}
+
+/* the grooves chosen: 1 when a side took mixed, and this select takes over */
+int mix_list_leave( void )
+{
+	int i ;
+
+	if( !mix_list[0] && !mix_list[1] ) return 0 ;
+	for( i = 0 ; i < 2 ; i ++ ){
+		mix_side[i] = mix_list[i] ;
+		mix_kept[i] = mix_list[i] ? 0 : player_work[i].groove ;
+		mix_list[i] = 0 ;
+	}
+	mix_from = 1 ;
+	mix_easy = Sys->easy_sel_flag ;
+	Sys->easy_sel_flag = 1 ;
+	Sys->r_no_3 = 0 ;
+	return 1 ;
+}
+
+/* this select over */
+void mix_select_end( void )
+{
+	if( !mix_from ) return ;
+	mix_from = 0 ;
+	Sys->easy_sel_flag = mix_easy ;
+}
+
+/* a game starting: nothing left over from a select broken off */
+void mix_select_reset( void )
+{
+	mix_from = 0 ;
+	mix_on[0] = mix_on[1] = 0 ;
+	mix_list[0] = mix_list[1] = 0 ;
+}
+#endif

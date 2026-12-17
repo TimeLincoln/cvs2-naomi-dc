@@ -236,14 +236,14 @@ static const struct {
       "The game's volume, 0 (off) to 100 (the arcade's own level). The OSD's Game settings or the PSP's options set\n"
       "it too" },
     { "language", "en", ON_PC, NEEDS_DC,
-      "The Dreamcast's language with the English translation patch 1.2's .dcp there: en or ja. Unset, the game asks\n"
-      "once (F1's DC LANGUAGE sets it too)" },
+      "The Dreamcast's language with the English translation patch 1.2's .dcp there: en or ja. Unset, it is English\n"
+      "when the patch is found (F1's DC LANGUAGE sets it too)" },
     { "language", "en", ON_3DS | ON_PSP, NEEDS_DC,
-      "The Dreamcast's language with the English translation patch 1.2's .dcp there: en or ja. Unset, the game asks\n"
-      "once" },
+      "The Dreamcast's language with the English translation patch 1.2's .dcp there: en or ja. Unset, it is English\n"
+      "when the patch is found" },
     { "language", "en", ON_MISTER, NEEDS_DC,
-      "The Dreamcast's language with the English translation patch 1.2's .dcp there: en or ja. Unset, the patch is\n"
-      "installed when it is found" },
+      "The Dreamcast's language with the English translation patch 1.2's .dcp there: en or ja. Unset, it is English\n"
+      "when the patch is found" },
     { "rate", "dc", ON_PC | ON_MISTER, NEEDS_ANY,
       "The game's frames a second, the sound kept in time with them: dc (59.94, the default), arcade (59.79, the\n"
       "arcade board at 31 kHz), arcade15 (59.01, at 15 kHz) or a number from 57 to 61" },
@@ -1069,21 +1069,6 @@ static int unpack_disc(const char* dir) {
 #endif
 
 #ifdef CVS2_DC
-/* the English patch's question: 1 install, 0 no (Japanese, kept in cvs2.cfg), -1 not now */
-static int eng_ask(const char* text) {
-#if defined(__3DS__)
-    return ctr_ask_english(text);
-#elif defined(__PSP__)
-    return psp_ask_english(text);
-#elif defined(CVS2_MISTER)
-    (void)text;     /* no menu: a .dcp put there is the request */
-    host_log("english: installing it without asking (MiSTer); language = ja in " CONFIG " plays in Japanese");
-    return 1;
-#else
-    return sdl_ask_english(text);
-#endif
-}
-
 #if !defined(__3DS__) && !defined(__PSP__)
 static void eng_progress(uint32_t done, uint32_t total) {
 #ifdef CVS2_MISTER
@@ -1130,8 +1115,8 @@ static const char* eng_install(const char* dir, const char* dcp) {
 }
 
 /* English or Japanese for this start: CVS2_LANG, else cvs2.cfg's language = en or ja (a test run plays in Japanese
-   but with CVS2_LANG=en). The English patch's .dcp found and not installed, with no language set, is asked about
-   once; with language = en it is installed without asking */
+   but with CVS2_LANG=en). With none set it is English wherever the English patch is: a .dcp found and not installed
+   is installed without asking */
 static void english(const char* dir) {
     const char* env = getenv("CVS2_LANG");
     int test = getenv("CVS2_FRAMES") != NULL;
@@ -1158,23 +1143,6 @@ static void english(const char* dir) {
                 host_log("english: language = en, but no English patch 1.2 (.dcp) in %s or beside the program", dir);
             }
             return;
-        }
-        if (lang == NULL) {
-            int yes;
-            snprintf(text, sizeof text,
-                     "English patch found\n\nDerek Pascarella's English translation (1.2) puts the Dreamcast version's "
-                     "menus, command lists, win quotes and story in English. Install it?\n\n"
-                     "It is made once from the disc's files into %s; the disc is not changed. The language can be "
-                     "changed later (" CONFIG "'s language, or F1 on a PC).",
-                     dc_eng_pack_name);
-            host_log("english: %s found", dcp);
-            yes = eng_ask(text);
-            if (yes <= 0) {
-                if (yes == 0) {
-                    config_set("language", "ja");
-                }
-                return;
-            }
         }
         if ((err = eng_install(dir, dcp)) != NULL) {
             snprintf(text, sizeof text, "The English patch could not be installed: %s.\n\nThe game plays in Japanese.",

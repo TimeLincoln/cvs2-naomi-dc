@@ -2,6 +2,7 @@
    network's choice, each mode started, and the sides' decide and cancel buttons; and its works: the
    frame, the grid, the covers and the cursor, the pieces that follow the cursor and the picture of the
    mode it is on, and a mode's choices slid in and out beside it as they open. */
+#include "../../ports/port/include/cvs_fonts.h"
 #include "dc.h"
 #include "scr.h"
 #include "player.h"
@@ -180,24 +181,69 @@ static Sint8 mode_right[9] = { 1, 2, 0, 4, 6, 7, 3, 8, 5 } ;
 static Sint8 mode_left[9] = { 2, 0, 1, 6, 3, 8, 4, 5, 7 } ;
 
 #ifdef HOST_PORT
-/* Groove Survival: the Survival tile opens a menu of two (Survival, Groove Survival), then the three choices as before */
+/* Survival EX and Arcade EX: the tile opens a menu of two (the mode, the mode EX), then the three choices as before */
 Sint8 surv_groove ;
+static Sint8 arcade_groove ;
+#define EX_MODE( m )	( ( m ) == HOME_SURVIVAL || ( m ) == HOME_ARCADE )
+#define EX_CHOSEN	( *( Sys->cs_mode_flag == HOME_ARCADE ? &arcade_groove : &surv_groove ) )	/* the mode's own, as last left */
 Sint8 surv_step ;	/* 0 in the menu of two, 1 in the menu of three */
 #define SURV_BAR_TWO	9	/* a bar's type (id 5's, else 0) in the menu of two, and */
 #define SURV_BAR_THREE	8	/* in the menu of three: it slides out once its step is over */
-const char *const surv_kind_name[2] = { "SURVIVAL", "SURVIVAL EX" } ;
-static Sint16 surv_age ;	/* the frames since the menu of two opened */
+#define BAR_PX		4.25f	/* the screen's pixels a unit, where the bars are */
 static void menu_model_set02( void ) ;
-static void surv_two_disp( void ) ;
-static void ex_label_load( void ) ;
+static void surv_two_name( PLAYER_WORK *w ) ;
+void host_scene_sprites( int scene, int slot, int count ) ;
+extern void host_font_load( void ) ;	/* surv.c: the ranking's letters, and text drawn with them */
+extern Float host_font_width( const char *str, Float height ) ;
+extern void host_font_text( Float x, Float y, Float z, const char *str, Float height, Uint32 argb ) ;
 extern void groove_run_begin( void ) ;
 extern void groove_run_end( void ) ;
 extern void font_scale_set( Float s ) ;
 #endif
 
+#ifdef HOST_PORT
+/* VERSUS's sets: before the kinds of team, single match or set, then the set's length, each on the tile's bars */
+extern void host_font_load( void ) ;
+extern Float host_menu_font_text( Float x, Float y, Float z, const char *str, Float height, Uint32 argb ) ;
+extern void host_style_load( int style ) ;
+extern float host_style_text( int style, float x, float y, float z, const char *str, float height, unsigned argb ) ;
+#define VS_BAR		20	/* a VERSUS bar's type: this and its step */
+/* the steps in their order */
+#define VS_EX		0	/* VERSUS or VERSUS EX */
+#define VS_KIND		1	/* single match or set */
+#define VS_LENGTH	2	/* the set's length */
+#define VS_TEAMS	3	/* the kinds of team */
+Sint8 vs_step ;	/* (home_help.c) */
+static Sint8 vs_is_set ;	/* the choices last made, kept through the run */
+static Sint8 vs_length ;
+static Sint8 vs_is_ex ;
+extern void vs_ex_begin( void ) ;	/* surv.c */
+extern void vs_ex_lost( int side ) ;
+extern int vs_draft_main( void ) ;
+extern void gr_run_end( void ) ;
+static const Sint8 vs_first_to[3] = { 3, 5, 10 } ;
+int vs_set_to ;			/* the wins the running set needs, 0 for single matches */
+int vs_set_wins[2] ;
+int vs_set_winner ;		/* a side + 1 once the set is won */
+static void vs_bars_set( int n ) ;
+static void vs_bar_name( PLAYER_WORK *w ) ;
+
+/* a VERSUS match is over: side won it (-1: a draw) */
+void vs_set_count( int side )
+{
+	if( !vs_set_to || vs_set_winner || side < 0 || side > 1 ) return ;
+	if( ++ vs_set_wins[side] >= vs_set_to ) vs_set_winner = side + 1 ;
+	else vs_ex_lost( side ^ 1 ) ;
+}
+#endif
+
 /* the menu started, with its music */
 void cs_main_menu00( void )
 {
+#ifdef HOST_PORT
+	vs_set_to = vs_set_winner = vs_set_wins[0] = vs_set_wins[1] = 0 ;
+	gr_run_end() ;
+#endif
 #ifdef HOST_PORT
 	groove_run_end() ;	/* a run of cards ends at the menu, so no card reaches another mode */
 #endif
@@ -323,10 +369,18 @@ void cs_main_menu03( void )
 			Sys->cnt_3 = 30 ;
 			Sys->cnt_4 = 1 ;
 #ifdef HOST_PORT
-			if( Sys->cs_mode_flag == HOME_SURVIVAL ){
+			if( Sys->cs_mode_flag == HOME_VERSUS ){
+				vs_step = 0 ;
+				Sys->battle_type = vs_is_ex ;
+				host_font_load() ;
+				vs_bars_set( 2 ) ;
+				break ;
+			}
+			if( EX_MODE( Sys->cs_mode_flag ) ){
 				surv_step = 0 ;
-				Sys->battle_type = surv_groove ;
-				ex_label_load() ;
+				Sys->battle_type = EX_CHOSEN ;
+				host_scene_sprites( SCENE_GROOVE_EDIT, 3000, 40 ) ;
+				host_font_load() ;
 				menu_model_set02() ;
 				break ;
 			}
@@ -376,7 +430,6 @@ void cs_main_menu31( void )
 	Rnd() ;
 	dc00_mes_disp() ;
 #ifdef HOST_PORT
-	if( Sys->cs_mode_flag == HOME_SURVIVAL && surv_step == 0 ) surv_two_disp() ;
 #endif
 	if( mode_pad_enable_sub() ){
 		Sys->r_no_1 = 3 ;
@@ -390,7 +443,56 @@ void cs_main_menu31( void )
 	if( Sys->cnt_3 == 0 ){
 		Sys->cnt_4 = 1 ;
 #ifdef HOST_PORT
-		if( Sys->cs_mode_flag == HOME_SURVIVAL ){
+		if( Sys->cs_mode_flag == HOME_VERSUS && vs_step < VS_TEAMS ){
+			int n = vs_step == VS_LENGTH ? 3 : 2 ;
+
+			if( !joy_cancel_ck() ){
+				if( key & ( KEY_UP | KEY_DOWN ) ){
+					Sys->cnt_3 = 8 ;
+					CpSnd_cm_sd_Req( 0x90, 8 ) ;
+					Sys->battle_type = ( Sys->battle_type + ( key & KEY_UP ? n - 1 : 1 ) ) % n ;
+					return ;
+				}
+				if( ( side = cs_menu_in_check() ) ){
+					CpSnd_cm_sd_Req( 0x92, 8 ) ;
+					Sys->cnt_3 = 30 ;
+					if( vs_step == VS_EX ){
+						vs_is_ex = Sys->battle_type ;
+						vs_step = VS_KIND ;
+						Sys->battle_type = vs_is_set ;
+					} else if( vs_step == VS_KIND ){
+						vs_is_set = Sys->battle_type ;
+						vs_step = vs_is_set ? VS_LENGTH : VS_TEAMS ;
+						Sys->battle_type = vs_length ;
+					} else {
+						vs_length = Sys->battle_type ;
+						vs_step = VS_TEAMS ;
+					}
+					if( vs_step == VS_TEAMS ){
+						Sys->battle_type = 0 ;
+						menu_model_set01() ;
+					} else vs_bars_set( vs_step == VS_LENGTH ? 3 : 2 ) ;
+				}
+				return ;
+			}
+			if( vs_step != VS_EX ){	/* a step back */
+				CpSnd_cm_sd_Req( 0x93, 8 ) ;
+				vs_step -- ;
+				Sys->battle_type = vs_step == VS_EX ? vs_is_ex : vs_is_set ;
+				Sys->cnt_3 = 30 ;
+				vs_bars_set( 2 ) ;
+				return ;
+			}
+			/* the first step: cancel leaves as the others do */
+		} else if( Sys->cs_mode_flag == HOME_VERSUS && joy_cancel_ck() ){
+			CpSnd_cm_sd_Req( 0x93, 8 ) ;
+			vs_step = vs_is_set ? VS_LENGTH : VS_KIND ;
+			Sys->battle_type = vs_is_set ? vs_length : vs_is_set ;
+			Sys->cnt_3 = 30 ;
+			vs_bars_set( vs_is_set ? 3 : 2 ) ;
+			return ;
+		}
+		if( EX_MODE( Sys->cs_mode_flag ) ){
 			if( surv_step == 0 ){
 				/* the menu of two: up and down choose, decide opens the three choices, cancel leaves as the others do */
 				if( !joy_cancel_ck() ){
@@ -398,12 +500,12 @@ void cs_main_menu31( void )
 						Sys->cnt_3 = 8 ;
 						CpSnd_cm_sd_Req( 0x90, 8 ) ;
 						Sys->battle_type = ( Sys->battle_type + 1 ) % 2 ;
-						surv_groove = Sys->battle_type ;
+						EX_CHOSEN = Sys->battle_type ;
 						return ;
 					}
 					if( ( side = cs_menu_in_check() ) ){
 						CpSnd_cm_sd_Req( 0x92, 8 ) ;
-						surv_groove = Sys->battle_type ;
+						EX_CHOSEN = Sys->battle_type ;
 						surv_step = 1 ;
 						Sys->battle_type = 0 ;
 						Sys->cnt_3 = 30 ;
@@ -414,7 +516,7 @@ void cs_main_menu31( void )
 			} else if( joy_cancel_ck() ){
 				CpSnd_cm_sd_Req( 0x93, 8 ) ;
 				surv_step = 0 ;
-				Sys->battle_type = surv_groove ;
+				Sys->battle_type = EX_CHOSEN ;
 				Sys->cnt_3 = 30 ;
 				menu_model_set02() ;
 				return ;
@@ -487,8 +589,12 @@ void cs_main_menu31( void )
 					Sys->cnt_0 = 60 ;
 					Sys->cs_player_flag = side ;
 #ifdef HOST_PORT
-					if( Sys->cs_mode_flag == HOME_SURVIVAL ){	/* Survival EX: a run of cards begins; the plain survival has none */
-						if( surv_groove ) groove_run_begin() ;
+					if( Sys->cs_mode_flag == HOME_VERSUS ){
+						if( vs_is_ex ) vs_ex_begin() ;
+						else gr_run_end() ;
+					}
+					if( EX_MODE( Sys->cs_mode_flag ) ){	/* an EX mode: a run of cards begins; the plain mode has none */
+						if( EX_CHOSEN ) groove_run_begin() ;
 						else groove_run_end() ;
 					}
 #endif
@@ -538,6 +644,9 @@ void cs_main_menu05( void )
 		mode = Sys->cs_mode_flag ;
 		if( mode == HOME_ARCADE || mode == HOME_SURVIVAL || mode == HOME_VERSUS || mode == HOME_TRAINING ) sdStreamFadeOutN( 60 ) ;
 	}
+#ifdef HOST_PORT
+	if( Sys->cnt_0 == 1 && Sys->cs_mode_flag == HOME_VERSUS && vs_draft_main() ) return ;	/* EX: the cards first */
+#endif
 	if( -- Sys->cnt_0 == 0 ){
 		Sys->r_no_1 = 7 ;
 		Sys->r_no_2 = Sys->r_no_3 = Sys->r_no_4 = Sys->r_no_5 = Sys->r_no_6 = Sys->r_no_7 = 0 ;
@@ -568,6 +677,10 @@ void cs_main_menu05( void )
 			Sys->event_flag = 1 ;
 			Sys->continue_on = 0 ;
 			sdStreamStopN() ;
+#ifdef HOST_PORT
+			vs_set_to = vs_is_set ? vs_first_to[vs_length] : 0 ;
+			vs_set_winner = vs_set_wins[0] = vs_set_wins[1] = 0 ;
+#endif
 			GameEntrance( 3 ) ;
 			break ;
 		case HOME_TRAINING:
@@ -1039,7 +1152,8 @@ void cs_menu_005( PLAYER_WORK *w )
 		break ;
 	case 2:
 #ifdef HOST_PORT
-		if( Sys->cnt_1 == 0 || ( w->type == SURV_BAR_TWO && surv_step != 0 ) || ( w->type == SURV_BAR_THREE && surv_step == 0 ) ){
+		if( Sys->cnt_1 == 0 || ( w->type == SURV_BAR_TWO && surv_step != 0 ) || ( w->type == SURV_BAR_THREE && surv_step == 0 )
+		 || ( w->type >= VS_BAR && w->type - VS_BAR != vs_step ) ){
 #else
 		if( Sys->cnt_1 == 0 ){
 #endif
@@ -1087,6 +1201,12 @@ void cs_menu_005( PLAYER_WORK *w )
 		Push_work( w ) ;
 		break ;
 	}
+#ifdef HOST_PORT
+	if( w->in_screen ){
+		if( w->type == SURV_BAR_TWO ) surv_two_name( w ) ;
+		else if( w->type >= VS_BAR && w->type < VS_BAR + VS_TEAMS ) vs_bar_name( w ) ;
+	}
+#endif
 }
 
 /* a choice's name, on the choice in master_add: white while chosen, grey while not */
@@ -1261,7 +1381,8 @@ void menu_model_set01( void )
 		w->col.g = 0.168f ;
 		w->col.b = 0.0f ;
 #ifdef HOST_PORT
-		if( Sys->cs_mode_flag == HOME_SURVIVAL ) w->type = SURV_BAR_THREE ;
+		if( EX_MODE( Sys->cs_mode_flag ) ) w->type = SURV_BAR_THREE ;
+		if( Sys->cs_mode_flag == HOME_VERSUS ) w->type = VS_BAR + VS_TEAMS ;
 #endif
 		if( ( nw = Pull_work( NULL, 3, 0 ) ) == NULL ) return ;
 		nw->jmp_addr = cs_menu_move ;
@@ -1287,13 +1408,13 @@ void menu_model_set01( void )
 }
 
 #ifdef HOST_PORT
-/* The Groove Edit scene's labels texture (its EXIT, EX1, EX2), read into a temporary buffer and kept in spare
-   texture slots from EX_SLOT, for the EX after SURVIVAL: a cut-out of its baked EX */
+/* A screen's sprite textures (its first count), read from the disc into a temporary buffer and kept in spare texture
+   slots from slot: the Groove Edit scene's labels for the EX after SURVIVAL, and the ranking's letters (surv.c) */
 #define EX_SLOT	3000
 extern int nl_tex_offset ;
-static void ex_label_load( void )
+static void scene_sprites( int scene, int first, int slot, int count )
 {
-	const Sint16 *file = &scene_file_tbl[SCENE_GROOVE_EDIT * 2] ;
+	const Sint16 *file = &scene_file_tbl[scene * 2] ;
 	Uint32 size0 = stream_tbl[file[0]].size, size1 = stream_tbl[file[1]].size ;
 	Uint8 *comp = ( Uint8 * )host_temp_alloc( size1 + 4096 ), *buf = ( Uint8 * )host_temp_alloc( 0x500000 + size0 + 4096 ) ;
 	SCENE_HEAD *head ;
@@ -1305,14 +1426,33 @@ static void ex_label_load( void )
 		file_load( file[0], buf + 0x500000, 1 ) ;
 		obj_file_reloc( buf + 0x500000, buf ) ;
 		head = ( SCENE_HEAD * )( buf + 0x500000 ) ;
-		nlSetCommonTextureOffset( EX_SLOT ) ;
-		for( i = 0 ; head->thd[i].width ; i ++ ){
-			nlSpriteLoadTextureOnce( head->thd, NULL, i ) ;
+		nlSetCommonTextureOffset( slot ) ;
+		for( i = 0 ; i < count && head->thd[first + i].width ; i ++ ){
+			nlSpriteLoadTextureOnce( head->thd + first, NULL, i ) ;
 		}
 		nlSetCommonTextureOffset( was ) ;
 	}
 	host_temp_free( comp ) ;
 	host_temp_free( buf ) ;
+}
+
+void host_scene_sprites( int scene, int slot, int count )
+{
+	scene_sprites( scene, 0, slot, count ) ;
+}
+
+/* one texture of a screen's, by its number */
+void host_scene_sprite( int scene, int texture, int slot )
+{
+	scene_sprites( scene, texture, slot, 1 ) ;
+}
+
+/* a lettering style's texture made, from the screens' textures (port/nl/cvs_fonts.c) */
+void host_style_load( int style )
+{
+	extern void host_style_build( int style, void ( *read )( int scene, int texture, int slot ) ) ;
+
+	host_style_build( style, host_scene_sprite ) ;
 }
 
 /* the menu of two's bars: the choices' bars of menu_model_set01, two of them, without labels (their names are text) */
@@ -1324,7 +1464,6 @@ static void menu_model_set02( void )
 	PLAYER_WORK *w ;
 	int i ;
 
-	surv_age = 0 ;
 	for( i = 0 ; i < 2 ; i ++ ){
 		if( ( w = Pull_work( NULL, 3, 0 ) ) == NULL ) return ;
 		w->jmp_addr = cs_menu_move ;
@@ -1345,58 +1484,90 @@ static void menu_model_set02( void )
 }
 
 /* the two names, on their bars: the baked word SURVIVAL (a rectangle of the menu's labels texture, which the models draw
-   from this slot), with EX after the second; bright on the one chosen, dim on the other */
+   from this slot) or ARCADE (put together from the same texture's letters), with EX after the second; bright on the one
+   chosen, dim on the other */
 #define SURV_LABEL_SLOT	2192	/* the menu scene's first texture (scene offset 2192): the tile and option labels, 256 x 256 */
-static void surv_two_disp( void )
+static void surv_two_name( PLAYER_WORK *w )
 {
 	NLsprarg spr ;
-	Sint8 i ;
+	Sint8 i = w->type0, lit = w->col.r > 0.75f ;
+	Float dx = w->pos.x * BAR_PX ;	/* as far as the bar is from its place */
 
-	if( surv_age < 40 ){	/* the bars slide in first */
-		surv_age ++ ;
-		if( surv_age < 32 ) return ;
-	}
 	memset( &spr, 0, sizeof spr ) ;
-	for( i = 0 ; i < 2 ; i ++ ){
+	{
+		Float ex_x = 359.0f + 126.0f + dx ;	/* where the second's EX goes */
+
+		spr.z = 11.91f ;
+		spr.trnsl = 1.0f ;
+		spr.listType = -1 ;
+		spr.attr = NLSPR_DISP_LT | NLSPR_BILINEAR | ( lit ? 0 : 0x20000 ) ;
+		spr.base_color = lit ? 0 : ( Sint32 )0xff808080 ;
+		spr.offset_color = 0 ;
+		if( Sys->cs_mode_flag == HOME_ARCADE ){	/* no such word is baked: the ranking's letters, centred as SURVIVAL is */
+			const char *str = i == 0 ? "ARCADE" : "ARCADE EX" ;
+
+			host_font_text( dx + 440.0f - host_font_width( str, 21.0f ) / 2.0f, 168.0f + i * 68.0f, 11.91f, str, 21.0f,
+				lit ? 0 : 0xff808080 ) ;
+		} else {
 		/* the word's rectangle in the texture, in pixels: x 104 to 196, y 202 to 220 (its letters 15 high, white rows 203 to 217) */
 		spr.sprno = SURV_LABEL_SLOT ;
 		spr.u0 = 104.0f / 256.0f ;
 		spr.u1 = 196.0f / 256.0f ;
-		spr.v0 = 202.0f / 256.0f ;
+		spr.v0 = 203.0f / 256.0f ;	/* from the letters' first row: the one above has marks */
 		spr.v1 = 220.0f / 256.0f ;
 		spr.zm_x = 1.3f * ( 196.0f - 104.0f ) / 256.0f ;
-		spr.zm_y = 1.3f * ( 220.0f - 202.0f ) / 256.0f ;
+		spr.zm_y = 1.3f * ( 220.0f - 203.0f ) / 256.0f ;
 		/* centred between the diamond's edge (x 240) and the screen's (640), x 440: the word is 119.6 wide, with the EX 161.9;
 		   and on the bar's middle (the bars are 31 high from y 162 and 230): the letters' middle is 11 below the sprite's top */
-		spr.x = i == 0 ? 380.2f : 359.0f ;
-		spr.y = 166.0f + i * 68.0f ;
-		spr.z = 11.91f ;
-		spr.trnsl = 1.0f ;
-		spr.listType = -1 ;
-		spr.attr = NLSPR_DISP_LT | NLSPR_BILINEAR | ( Sys->battle_type == i ? 0 : 0x20000 ) ;
-		spr.base_color = Sys->battle_type == i ? 0 : ( Sint32 )0xff808080 ;
-		spr.offset_color = 0 ;
+		spr.x = dx + ( i == 0 ? 380.2f : 359.0f ) ;
+		spr.y = 166.8f + i * 68.0f ;
 		nlSprPut( &spr ) ;
-		if( i == 1 ){	/* the baked EX of the Groove Edit scene's EXIT (texture x 94 on, y 89 to 121; its white rows 92 to 116: 25 high),
-				   scaled to the word's 15: 15 / 25 of the word's 1.3. The I of EXIT leans into the X, so it is cut in strips
-				   of 4 rows, each ending at its row's I-free edge: a diagonal cut */
-			static const Sint16 ex_edge[8] = { 140, 140, 140, 139, 139, 137, 136, 136 } ;	/* the strips' right edges, from y 89 */
-			const float k = 1.3f * 15.0f / 25.0f ;
-			Sint8 g ;
-
-			spr.sprno = EX_SLOT ;
-			spr.u0 = 94.0f / 256.0f ;
-			spr.x = 359.0f + 126.0f ;
-			for( g = 0 ; g < 8 ; g ++ ){
-				spr.u1 = ex_edge[g] / 256.0f ;
-				spr.v0 = ( 89.0f + g * 4.0f ) / 256.0f ;
-				spr.v1 = ( 93.0f + g * 4.0f ) / 256.0f ;
-				spr.zm_x = k * ( ex_edge[g] - 94.0f ) / 256.0f ;
-				spr.zm_y = k * 4.0f / 256.0f ;
-				spr.y = 166.0f + i * 68.0f + 1.3f - 3.0f * k + g * 4.0f * k ;
-				nlSprPut( &spr ) ;
-			}
+		}
+		if( i == 1 && Sys->cs_mode_flag != HOME_ARCADE ){	/* EX in the ranking's letters, as high as the baked word */
+			host_font_text( ex_x, 167.0f + i * 68.0f, 11.91f, "EX", 21.0f, lit ? 0 : 0xff808080 ) ;
 		}
 	}
+}
+
+/* VERSUS's bars for a step: two or three, without the models' labels */
+static const float vs_bar_y[2][3] = { { 8.0f, -8.0f, 0.0f }, { 13.0f, 0.0f, -13.0f } } ;
+
+static void vs_bars_set( int count )
+{
+	PLAYER_WORK *w ;
+	int i ;
+
+	for( i = 0 ; i < count ; i ++ ){
+		if( ( w = Pull_work( NULL, 3, 0 ) ) == NULL ) return ;
+		w->jmp_addr = cs_menu_move ;
+		w->in_screen = 0 ;
+		w->draw_type |= OBJ_POS | OBJ_FADE ;
+		w->rate_x = 7 ;
+		w->obj_no = w->rate_x ;
+		w->obj = scene_head->obj[( Sint16 )w->rate_x] ;
+		w->id = 5 ;
+		w->type = VS_BAR + vs_step ;
+		w->type0 = i ;
+		w->pos.x = 150.0f ;
+		w->pos.y = vs_bar_y[count == 3][i] ;
+		w->pos.z = -74.985f ;
+		w->rot = op_p3_tbl[1] ;
+		w->col.r = 1.0f ;
+		w->col.g = 0.168f ;
+		w->col.b = 0.0f ;
+	}
+}
+
+/* its name in the tiles' lettering, riding on it */
+static void vs_bar_name( PLAYER_WORK *w )
+{
+	static const char *const name[3][3] = { { "VS MODE", "VS MODE EX", "" }, { "SINGLE MATCH", "SET MATCH", "" },
+		{ "FIRST TO 3", "FIRST TO 5", "FIRST TO 10" } } ;
+	const char *str = name[w->type - VS_BAR][w->type0] ;
+	/* the bar's middle: the screen is BAR_PX pixels a unit, its middle row 211 */
+	Float y = 211.0f - w->pos.y * BAR_PX - 9.0f ;
+
+	host_font_text( 440.0f + w->pos.x * BAR_PX - host_font_width( str, 21.0f ) / 2.0f, y, 11.91f, str, 21.0f,
+		w->col.r > 0.75f ? 0 : 0xff909090 ) ;
 }
 #endif

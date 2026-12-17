@@ -35,8 +35,11 @@ enum {
     GRK_GAUGE_EVERY,    /* every round starts with a full gauge (the rest of the run) */
     GRK_REVIVE,         /* the fallen return and everyone is at full vitality (a ratio team) */
     GRK_HEAL_FRONT,     /* the front member is at full vitality */
-    GRK_ABILITY,        /* a = the Groove Edit ability's bit, 0 to 15 (blocking, just defend, chain ...) */
+    GRK_SYSTEM,         /* a = a whole system set (ed_ability bits 0 to 5): replaces the fighter's */
+    GRK_SUB,            /* a, b = a whole sub system set (bits 6 to 15, shifted down; low byte, high): replaces it */
     GRK_GAUGE,          /* a = the gauge, 0 to 5 (C, A, P, S, N, K): replaces the held one */
+    GRK_PENALTY,        /* a = family, b = value: the family made worse by it, for score (gr_card_pay) */
+    GRK_GROOVE,         /* a = the groove: 0 to 5 (C, A, P, S, N, K), 6 to 13 EX1 to EX8; replaces the whole groove */
     GRK_KINDS
 };
 typedef struct {
@@ -57,6 +60,10 @@ typedef struct {
     int abilities;      /* 1 when the game side applies the ability and gauge cards; 0, and they are not dealt */
     unsigned owned;     /* the abilities the groove itself has, a bit each (ed_ability's order) */
     int ability_due;    /* 1: one slot is surely an ability or a gauge that can be taken */
+    int no_front_heal;  /* 1: every fight starts at full vitality, so the front member's heal is not dealt */
+    int no_round_heal;  /* 1: nothing is healed between rounds, so the healing cards are not dealt */
+    unsigned grooves;   /* the grooves a card may change to, a bit each (GRK_GROOVE's a); 0: none are dealt */
+    int groove;         /* the one held now */
 } GR_CONTEXT;
 
 #define GR_OFFER_SIZE 3
@@ -66,6 +73,7 @@ typedef struct {
 #define GR_GUARD_CEILING 127        /* the game's 8-bit guard */
 #define GR_ABILITIES 16
 #define GR_GAUGES 6
+#define GR_GROOVES 14       /* the six and the eight EX */
 
 typedef struct {
     GR_CARD card[GR_OFFER_SIZE];
@@ -101,6 +109,13 @@ int gr_seen_guard(int slot);
 
 /* a percentage card's change for the foot of its face: the run's compounded bonus now ("NOW 0%") and then ("NEW +10%").
    Returns 0 and writes nothing for the other kinds. Changes nothing. */
+/* a team's cards are kept per member (0 to 2). gr_fighter chooses whose the calls read and gr_effective judges;
+   gr_target whom a system, sub system, gauge or groove card goes to, -1 (the default) the whole team */
+void gr_fighter(int slot);
+void gr_target(int slot);
+int gr_groups(void);                /* bit 0: the fighter's system is a card's; bit 1: its sub system */
+unsigned gr_card_mask(const GR_CARD* c);        /* a set card's abilities, in ed_ability's bits */
+const char* gr_ability_name(int bit);
 /* the abilities the fighter has with a run's cards: the groove's own with those taken, a taken step, run, roll or dodge
    replacing its partner */
 unsigned gr_abilities_with(unsigned owned);
@@ -111,6 +126,8 @@ int gr_seen_gauge(void);
 /* 1 once after the held gauge card changed since it was last asked: the gauge kept from the last round is the old one's */
 int gr_gauge_changed(void);
 
+/* the score a card pays on being taken: 0 for all but a penalty */
+int gr_card_pay(const GR_CARD* c);
 int gr_card_change(const GR_CARD* c, const GR_CONTEXT* ctx, char* now, char* then);
 
 
@@ -129,5 +146,23 @@ int gr_guard(int guard_max);        /* at most GR_GUARD_CEILING */
 int gr_gauge_gain(int gain, int attacker_player, int gauge_type);
 int gr_heal(int heal, int damage_max);     /* at most damage_max */
 int gr_gauge_fill_now(void);        /* 1 when this round's start gets a full gauge (takes the "next round" card's turn) */
+
+/* ---- EX VERSUS: a run a side ---- */
+/* In a versus run each side has its own cards. gr_side chooses whose the calls above read (nothing outside versus);
+   the damage and chip calls take both, told by gr_pair before them. */
+void gr_vs_start(uint32_t seed);
+int gr_versus(void);
+void gr_side(int side);
+void gr_pair(int attacker, int defender);
+#define GR_VS_POOL 8        /* the snake draft's table: sides 0 1 1 0 0 1 */
+#define GR_VS_PICKS 6
+void gr_vs_deal(int loser);         /* loser < 0: the snake draft's table; else GR_OFFER_SIZE cards for that side */
+int gr_vs_turn(void);               /* the side to pick, -1 when nothing is being picked */
+int gr_vs_count(void);              /* cards on the table */
+const GR_CARD* gr_vs_card(int i);
+int gr_vs_taken(int i);             /* the side + 1 that has it, 0 on the table */
+int gr_vs_ok(int i);                /* the side to pick may take it */
+int gr_vs_take(int i);              /* 0 when it may not */
+int gr_vs_change(int i, char* now, char* then);   /* gr_card_change for the side to pick */
 
 #endif
