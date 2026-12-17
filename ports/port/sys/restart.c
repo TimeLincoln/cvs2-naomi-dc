@@ -76,6 +76,7 @@ void* host_keep_block(size_t size) {
 }
 
 void (*host_restart_hook)(int after);
+void (*host_stop_hook)(void);
 
 /* the switch between the game and its test program keeps what the board's backup memory holds: the
    credits and the coin book-keeping */
@@ -89,6 +90,9 @@ void host_restart(void) {
         size = 0;
     }
     memcpy(board, backup, size);
+    if (host_stop_hook != NULL) {
+        host_stop_hook();
+    }
     board_stop();
     if (host_restart_hook != NULL) {
         host_restart_hook(0);

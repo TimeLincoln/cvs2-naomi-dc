@@ -36,7 +36,8 @@ No game data comes with it. You need at least one of these:
   `games/cvs2/roms/cvs2`. That's the CHD, `gdl-0007a.chd` or `gdl-0008.chd`, plus `cvs2gd.zip` (or `cvs2.zip`),
   which is the same for both. An already decrypted `SNKGD_SL.BIN` works too.
 - The Dreamcast: your own Japanese disc in `games/cvs2/disc`, as a `.chd`, a `.gdi` with its tracks, a `.cue` with
-  its `.bin`s, an `.iso` of track 3, or its files (`1ST_READ.BIN` and the rest).
+  its `.bin`s, an `.iso` of track 3, or its files (`1ST_READ.BIN` and the rest). Once the game is running, it reads
+  the disc into memory in the background (under a minute for a CHD), so loads stay smooth.
 
 The first start of each arcade disc turns its CHD into a plain image next to it, so later loads are quick. It takes
 about two minutes and 159 MB of space. After that you can delete the CHD and the zip.

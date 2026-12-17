@@ -29,6 +29,9 @@
 
 #include "aica.h"
 #include "naomi_host.h"
+#ifdef CVS2_DC_HOLD
+#include "disc_hold.h"
+#endif
 #ifdef CVS2_NETPLAY
 #include "net_play.h"
 #endif
@@ -1516,6 +1519,9 @@ int start_game(void) {
 #endif
         host_log("country: %s", host_arcade.country == HOST_COUNTRY_AUTO ? "auto, the disc's"
                                                                          : host_country_names[host_arcade.country]);
+#ifdef CVS2_DC_HOLD
+        disc_hold_drop();   /* the Dreamcast disc's memory the arcade's */
+#endif
 #if !defined(__3DS__) && !defined(__PSP__)
         if (!unpack_arcade()) {
             return 0;
@@ -1547,7 +1553,13 @@ int start_game(void) {
         HOST_CRUMB("host_keep_program");
         host_keep_program(&dc_program);
         HOST_CRUMB("dc_init");
-        return dc_init(&dc_program, path[mode]);
+        if (!dc_init(&dc_program, path[mode])) {
+            return 0;
+        }
+#ifdef CVS2_DC_HOLD
+        disc_hold_start(path[mode]);
+#endif
+        return 1;
     }
 #endif
     return 0;
