@@ -190,9 +190,9 @@ Sint8 surv_step ;	/* 0 in the menu of two, 1 in the menu of three */
 #define SURV_BAR_TWO	9	/* a bar's type (id 5's, else 0) in the menu of two, and */
 #define SURV_BAR_THREE	8	/* in the menu of three: it slides out once its step is over */
 const char *const surv_kind_name[2] = { "SURVIVAL", "SURVIVAL EX" } ;
-static Sint16 surv_age ;	/* the frames since the menu of two opened */
+#define BAR_PX		4.25f	/* the screen's pixels a unit, where the bars are */
 static void menu_model_set02( void ) ;
-static void surv_two_disp( void ) ;
+static void surv_two_name( PLAYER_WORK *w ) ;
 void host_scene_sprites( int scene, int slot, int count ) ;
 extern void host_font_load( void ) ;	/* surv.c: the ranking's letters, and text drawn with them */
 extern Float host_font_width( const char *str, Float height ) ;
@@ -227,7 +227,7 @@ int vs_set_to ;			/* the wins the running set needs, 0 for single matches */
 int vs_set_wins[2] ;
 int vs_set_winner ;		/* a side + 1 once the set is won */
 static void vs_bars_set( int n ) ;
-static void vs_bars_disp( void ) ;
+static void vs_bar_name( PLAYER_WORK *w ) ;
 
 /* a VERSUS match is over: side won it (-1: a draw) */
 void vs_set_count( int side )
@@ -431,8 +431,6 @@ void cs_main_menu31( void )
 	Rnd() ;
 	dc00_mes_disp() ;
 #ifdef HOST_PORT
-	if( EX_MODE( Sys->cs_mode_flag ) && surv_step == 0 ) surv_two_disp() ;
-	if( Sys->cs_mode_flag == HOME_VERSUS && vs_step < VS_TEAMS ) vs_bars_disp() ;
 #endif
 	if( mode_pad_enable_sub() ){
 		Sys->r_no_1 = 3 ;
@@ -1129,15 +1127,6 @@ void cs_menu_004( PLAYER_WORK *w )
    choices close */
 void cs_menu_005( PLAYER_WORK *w )
 {
-#ifdef HOST_PORT
-	/* a step left behind: its bars are gone at once; only closing the menu slides them out */
-	if( Sys->cnt_1 != 0 && ( w->routine_0 == 1 || w->routine_0 == 2 )
-	 && ( ( w->type == SURV_BAR_TWO && surv_step != 0 ) || ( w->type == SURV_BAR_THREE && surv_step == 0 )
-	 || ( w->type >= VS_BAR && w->type - VS_BAR != vs_step ) ) ){
-		w->in_screen = 0 ;
-		w->routine_0 = 4 ;
-	}
-#endif
 	switch( w->routine_0 ){
 	case 0:
 		w->routine_0 ++ ;
@@ -1163,7 +1152,12 @@ void cs_menu_005( PLAYER_WORK *w )
 		dm09_pos_add( &w->pos, &w->spd, &w->acc ) ;
 		break ;
 	case 2:
+#ifdef HOST_PORT
+		if( Sys->cnt_1 == 0 || ( w->type == SURV_BAR_TWO && surv_step != 0 ) || ( w->type == SURV_BAR_THREE && surv_step == 0 )
+		 || ( w->type >= VS_BAR && w->type - VS_BAR != vs_step ) ){
+#else
 		if( Sys->cnt_1 == 0 ){
+#endif
 			w->routine_0 ++ ;
 			w->acc = w->pos ;
 			w->acc.x = 150.0f ;
@@ -1208,6 +1202,12 @@ void cs_menu_005( PLAYER_WORK *w )
 		Push_work( w ) ;
 		break ;
 	}
+#ifdef HOST_PORT
+	if( w->in_screen ){
+		if( w->type == SURV_BAR_TWO ) surv_two_name( w ) ;
+		else if( w->type >= VS_BAR && w->type < VS_BAR + VS_TEAMS ) vs_bar_name( w ) ;
+	}
+#endif
 }
 
 /* a choice's name, on the choice in master_add: white while chosen, grey while not */
@@ -1465,7 +1465,6 @@ static void menu_model_set02( void )
 	PLAYER_WORK *w ;
 	int i ;
 
-	surv_age = 0 ;
 	for( i = 0 ; i < 2 ; i ++ ){
 		if( ( w = Pull_work( NULL, 3, 0 ) ) == NULL ) return ;
 		w->jmp_addr = cs_menu_move ;
@@ -1489,31 +1488,28 @@ static void menu_model_set02( void )
    from this slot) or ARCADE (put together from the same texture's letters), with EX after the second; bright on the one
    chosen, dim on the other */
 #define SURV_LABEL_SLOT	2192	/* the menu scene's first texture (scene offset 2192): the tile and option labels, 256 x 256 */
-static void surv_two_disp( void )
+static void surv_two_name( PLAYER_WORK *w )
 {
 	NLsprarg spr ;
-	Sint8 i ;
+	Sint8 i = w->type0, lit = w->col.r > 0.75f ;
+	Float dx = w->pos.x * BAR_PX ;	/* as far as the bar is from its place */
 
-	if( surv_age < 40 ){	/* the bars slide in first */
-		surv_age ++ ;
-		if( surv_age < 32 ) return ;
-	}
 	memset( &spr, 0, sizeof spr ) ;
-	for( i = 0 ; i < 2 ; i ++ ){
-		Float ex_x = 359.0f + 126.0f ;	/* where the second's EX goes */
+	{
+		Float ex_x = 359.0f + 126.0f + dx ;	/* where the second's EX goes */
 
 		spr.z = 11.91f ;
 		spr.trnsl = 1.0f ;
 		spr.listType = -1 ;
-		spr.attr = NLSPR_DISP_LT | NLSPR_BILINEAR | ( Sys->battle_type == i ? 0 : 0x20000 ) ;
-		spr.base_color = Sys->battle_type == i ? 0 : ( Sint32 )0xff808080 ;
+		spr.attr = NLSPR_DISP_LT | NLSPR_BILINEAR | ( lit ? 0 : 0x20000 ) ;
+		spr.base_color = lit ? 0 : ( Sint32 )0xff808080 ;
 		spr.offset_color = 0 ;
 		if( Sys->cs_mode_flag == HOME_ARCADE ){	/* no such word is baked: the ranking's letters, centred as SURVIVAL is */
 			Float w = host_font_width( "ARCADE", 21.0f ) ;
-			Float x = 440.0f - ( i == 0 ? w : w + 6.4f + 35.9f ) / 2.0f ;
+			Float x = dx + 440.0f - ( i == 0 ? w : w + 6.4f + 35.9f ) / 2.0f ;
 
 			ex_x = x + w + 6.4f ;
-			host_font_text( x, 166.5f + i * 68.0f, 11.91f, "ARCADE", 21.0f, Sys->battle_type == i ? 0 : 0xff808080 ) ;
+			host_font_text( x, 166.5f + i * 68.0f, 11.91f, "ARCADE", 21.0f, lit ? 0 : 0xff808080 ) ;
 		} else {
 		/* the word's rectangle in the texture, in pixels: x 104 to 196, y 202 to 220 (its letters 15 high, white rows 203 to 217) */
 		spr.sprno = SURV_LABEL_SLOT ;
@@ -1525,7 +1521,7 @@ static void surv_two_disp( void )
 		spr.zm_y = 1.3f * ( 220.0f - 202.0f ) / 256.0f ;
 		/* centred between the diamond's edge (x 240) and the screen's (640), x 440: the word is 119.6 wide, with the EX 161.9;
 		   and on the bar's middle (the bars are 31 high from y 162 and 230): the letters' middle is 11 below the sprite's top */
-		spr.x = i == 0 ? 380.2f : 359.0f ;
+		spr.x = dx + ( i == 0 ? 380.2f : 359.0f ) ;
 		spr.y = 166.0f + i * 68.0f ;
 		nlSprPut( &spr ) ;
 		}
@@ -1561,7 +1557,6 @@ static void vs_bars_set( int count )
 	PLAYER_WORK *w ;
 	int i ;
 
-	surv_age = 0 ;
 	for( i = 0 ; i < count ; i ++ ){
 		if( ( w = Pull_work( NULL, 3, 0 ) ) == NULL ) return ;
 		w->jmp_addr = cs_menu_move ;
@@ -1583,24 +1578,16 @@ static void vs_bars_set( int count )
 	}
 }
 
-/* their names in the tiles' lettering */
-static void vs_bars_disp( void )
+/* its name in the tiles' lettering, riding on it */
+static void vs_bar_name( PLAYER_WORK *w )
 {
 	static const char *const name[3][3] = { { "VS MODE", "VS MODE EX", "" }, { "SINGLE MATCH", "SET MATCH", "" },
 		{ "FIRST TO 3", "FIRST TO 5", "FIRST TO 10" } } ;
-	int n = vs_step == VS_LENGTH ? 3 : 2, i ;
+	const char *str = name[w->type - VS_BAR][w->type0] ;
+	Float width = host_style_text( CVS_FONT_TITLE, 0.0f, 0.0f, 0.0f, str, 18.0f, 0 ) ;
+	/* the bar's middle: the screen is BAR_PX pixels a unit, its middle row 211 */
+	Float y = 211.0f - w->pos.y * BAR_PX - 9.0f ;
 
-	if( surv_age < 40 ){	/* the bars slide in first */
-		surv_age ++ ;
-		if( surv_age < 32 ) return ;
-	}
-	for( i = 0 ; i < n ; i ++ ){
-		const char *str = name[vs_step][i] ;
-		Float width = host_style_text( CVS_FONT_TITLE, 0.0f, 0.0f, 0.0f, str, 18.0f, 0 ) ;
-		/* each bar's middle: the screen is 4.25 pixels a unit, its middle row 211 */
-		Float y = 211.0f - vs_bar_y[n == 3][i] * 4.25f - 9.0f ;
-
-		host_style_text( CVS_FONT_TITLE, 440.0f - width * 0.5f, y, 11.91f, str, 18.0f, Sys->battle_type == i ? 0xffffffff : 0xff909090 ) ;
-	}
+	host_style_text( CVS_FONT_TITLE, 440.0f + w->pos.x * BAR_PX - width * 0.5f, y, 11.91f, str, 18.0f, w->col.r > 0.75f ? 0xffffffff : 0xff909090 ) ;
 }
 #endif
