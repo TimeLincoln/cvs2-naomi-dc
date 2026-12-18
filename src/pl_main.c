@@ -436,9 +436,9 @@ static void tag_enter( PLAYER_WORK *w )
 	w->sjump_flag = w->small_jump_flag = 0 ;
 	w->dir = 1 ;
 	w->rate_x = TAG_SPEED ;	/* forwards */
-	w->rate_y = 0x20000 ;
+	w->rate_y = 0 ;	/* no rise: it comes down across the screen */
 	w->rate_gx = 0 ;
-	w->rate_gy = -0x5000 ;
+	w->rate_gy = -0x6000 ;	/* Marvel vs. Capcom 2's fall, 0.375 a frame a frame */
 	rate_x_dir( w ) ;
 	pl_char_set( w, 0, 19 ) ;
 	pl_jump_sd( w ) ;
