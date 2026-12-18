@@ -309,11 +309,12 @@ static Sint32 tag_point[2] ;	/* frames the fighter has been in, for the computer
 Uint8 tag_cue[2] ;				/* the computer has just picked an attack script (cpu.c): it may tag instead */
 static Uint8 tag_entry[2] ;	/* frames since the incoming fighter jumped in, 0 when none has */
 
-#define TAG_KICK	8	/* the entry's attack: a jumping heavy kick, this many frames in */
+#define TAG_KICK	1	/* the entry's attack: a jumping heavy kick, this many frames in (at once, as in Marvel vs. Capcom 2) */
 static Uint8 tag_air[2] ;		/* the incoming fighter has not landed yet */
 static Uint8 tag_ko[2] ;		/* frames a fallen member has lain */
-#define TAG_BEHIND	150	/* how far behind the leaving fighter's place it starts */
-#define TAG_HIGH	90	/* and how far above the floor */
+#define TAG_OUT	80	/* how far outside the screen's edge behind the leaving fighter it starts, as in Marvel vs. Capcom 2's */
+#define TAG_HIGH	64	/* and how far above the floor */
+#define TAG_SPEED	0x120000	/* its speed across the screen, 18 a frame: Marvel vs. Capcom 2's 30 of its units, of 1.667 to a dot */
 
 /* the ghost is an effect's work, smaller than a fighter's: every field it is given must be inside it */
 _Static_assert( __builtin_offsetof( PLAYER_WORK, master_add ) + sizeof( ((PLAYER_WORK *)0)->master_add ) <= WORK_SIZE, "master_add is past an effect's slot" ) ;
@@ -424,8 +425,8 @@ static void tag_exit_set( PLAYER_WORK *w )
 /* the incoming fighter in the air behind the place, on its way in */
 static void tag_enter( PLAYER_WORK *w )
 {
-	w->xyz.x.w.h += w->chr_dir ? -TAG_BEHIND : TAG_BEHIND ;
-	w->xyz.y.w.h += TAG_HIGH ;
+	w->xyz.x.w.h = scroll_work.center_x.w.h + ( w->chr_dir ? -( 192 + TAG_OUT ) : 192 + TAG_OUT ) ;
+	w->xyz.y.w.h = w->land_pos + TAG_HIGH ;
 	w->routine_0 = 1 ;
 	w->routine_1 = 0 ;
 	w->routine_2 = 3 ;
@@ -434,7 +435,7 @@ static void tag_enter( PLAYER_WORK *w )
 	w->jump_flag = 1 ;
 	w->sjump_flag = w->small_jump_flag = 0 ;
 	w->dir = 1 ;
-	w->rate_x = 0x50000 ;	/* forwards */
+	w->rate_x = TAG_SPEED ;	/* forwards */
 	w->rate_y = 0x20000 ;
 	w->rate_gx = 0 ;
 	w->rate_gy = -0x5000 ;
