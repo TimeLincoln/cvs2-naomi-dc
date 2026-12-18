@@ -17,7 +17,7 @@ typedef struct MES_FONT {
 	Sint32	low;	/* 1: the letters of the texture's lower half */
 } MES_FONT;
 
-static const MES_FONT mes_font_tbl[32] = {
+static const MES_FONT mes_font_tbl[33] = {
 	{ { 0, 0, 0, 0 }, 12.0f, 9.0f, 0 },
 	{ { 0, 0, 0, 0 }, 16.0f, 12.0f, 0 },
 	{ { 1, 1, 1, 1 }, 16.0f, 12.0f, 0 },
@@ -50,13 +50,14 @@ static const MES_FONT mes_font_tbl[32] = {
 	{ { 17, 17, 17, 17 }, 16.0f, 14.0f, 0 },
 	{ { 11, 11, 11, 11 }, 16.0f, 14.0f, 0 },
 	{ { 0, 0, 0, 0 }, 9.0f, 8.0f, 1 },	/* 31: the name font's (16) at 9 dots, its step 8: 8 letters take 64 (at 10 the H reads like an R; 9 and 11 are clear): the waiting teammates' names (disp.c) */
+	{ { 20, 20, 20, 20 }, 16.0f, 14.0f, 1 },	/* 32: the name font (16) in black: the ratio boxes' numbers on the versus screen (s_play.c) */
 } ;
 
 /* the letters' colours; marks 0x99 and 0x9a take the colour four on */
-static Uint32 mes_col_tbl[20] = {
+static Uint32 mes_col_tbl[21] = {
 	0xffffffff, 0xffff0000, 0xff00ff00, 0xffff9900, 0xffffff00, 0xff0000ff, 0xffff00ff, 0xffffa000,
 	0xffb000ff, 0xff00ffff, 0xffa0a0a0, 0xffb2b2b2, 0xff26ff00, 0xff00d2ff, 0xff00ffbf, 0xffc36dff,
-	0xfffaff19, 0xffff0c0c, 0xff808080, 0xffffffff,
+	0xfffaff19, 0xffff0c0c, 0xff808080, 0xffffffff, 0xff000000,
 } ;
 
 /****************************************************************/

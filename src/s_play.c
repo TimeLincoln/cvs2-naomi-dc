@@ -351,7 +351,7 @@ static void surv_vs_ratio_disp( void )
 			share = w_->team_ratio[w_->team_order[i]] + 1 ;
 			x1 = x + w * share / sum ;
 			surv_vs_box( x + 1.0f, 411.0f, x1 - 1.0f, 433.0f, 3.1f, surv_fallen( w_, w_->team_order[i] ) ? 0xff606060 : share == 1 ? 0xfffff809 : share == 2 ? 0xff20f809 : share == 3 ? 0xff09d2ff : 0xffb88cff ) ;
-			GTrPrint( ( int )( ( x + x1 ) / 2.0f - 8.0f ), 414, 16, "%d", i + 1 ) ;	/* the fighter's place in the team, not its ratio */
+			GTrPrint( ( int )( ( x + x1 ) / 2.0f - 8.0f ), 414, 32, "%d", i + 1 ) ;	/* the fighter's place in the team, not its ratio */
 			x = x1 ;
 		}
 		GTrPrint( ( int )x0, 388, 16, "RATIO" ) ;
