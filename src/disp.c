@@ -986,6 +986,8 @@ static void mate_disp( void )
 	for( side = 0 ; side < 2 ; side ++ ){
 		PLAYER_WORK *w = &player_work[side] ;
 
+		int n = w->team_cnt - w->team_no - 1 ;	/* the teammates waiting: one takes the whole width */
+
 		for( k = 0 ; k < 2 ; k ++ ){
 			Float xl, xr, y0, y1, dir, fw, hp, red, a ;
 			MES_WORK mes ;
@@ -1004,6 +1006,10 @@ static void mate_disp( void )
 			if( red < hp ) red = hp ;
 			xr = 255.0f - ( 1 - k ) * 80.0f ;	/* player 1's, at the bottom edge: the second to tag in nearest the diamond */
 			xl = xr - 76.0f ;	/* a 4 dot gap, white line to white line, to the large portrait's border (leaning the same way) and to the diamond's, and 4 between the two */
+			if( n < 2 ){
+				xr = 255.0f ;
+				xl = 99.0f ;
+			}
 			dir = 1.0f ;
 			if( side ){
 				a = xl ;
@@ -1012,16 +1018,16 @@ static void mate_disp( void )
 				dir = -1.0f ;
 			}
 			y1 = Sys->pit_y + 25.0f ;
-			y0 = y1 - 7.0f ;
+			y0 = Sys->pit_y + 12.0f ;	/* the top border level with the large portrait's side vertex */
 			mate_quad( xl, xr, y0, y1, y1, dir, 0xffffffff ) ;
-			mate_quad( xl + 1.0f, xr - 1.0f, y0 + 1.0f, y1 - 1.0f, y1, dir, 0xff000000 ) ;
-			fw = xr - xl - 4.0f ;
+			mate_quad( xl + 3.0f, xr - 3.0f, y0 + 2.0f, y1 - 2.0f, y1, dir, 0xff000000 ) ;	/* the slanted ends 3 across, to look 2 thick as the main bar's */
+			fw = xr - xl - 8.0f ;
 			if( side == 0 ){	/* player 1's drain from the outside, toward the middle: anchored at the right end */
-				if( red > hp ) mate_quad( xr - 2.0f - fw * red, xr - 2.0f, y0 + 2.0f, y1 - 2.0f, y1, dir, 0xffe82010 ) ;
-				mate_quad( xr - 2.0f - fw * hp, xr - 2.0f, y0 + 2.0f, y1 - 2.0f, y1, dir, 0xffffff18 ) ;
+				if( red > hp ) mate_quad( xr - 4.0f - fw * red, xr - 4.0f, y0 + 3.0f, y1 - 3.0f, y1, dir, 0xffe82010 ) ;
+				mate_quad( xr - 4.0f - fw * hp, xr - 4.0f, y0 + 3.0f, y1 - 3.0f, y1, dir, 0xffffff18 ) ;
 			} else {
-				if( red > hp ) mate_quad( xl + 2.0f, xl + 2.0f + fw * red, y0 + 2.0f, y1 - 2.0f, y1, dir, 0xffe82010 ) ;
-				mate_quad( xl + 2.0f, xl + 2.0f + fw * hp, y0 + 2.0f, y1 - 2.0f, y1, dir, 0xffffff18 ) ;
+				if( red > hp ) mate_quad( xl + 4.0f, xl + 4.0f + fw * red, y0 + 3.0f, y1 - 3.0f, y1, dir, 0xffe82010 ) ;
+				mate_quad( xl + 4.0f, xl + 4.0f + fw * hp, y0 + 3.0f, y1 - 3.0f, y1, dir, 0xffffff18 ) ;
 			}
 			no2code( pl_name_code[w->team_pl_type[m]], full ) ;
 			sh = mate_short( full ) ;
