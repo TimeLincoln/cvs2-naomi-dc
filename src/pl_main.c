@@ -483,6 +483,11 @@ void red_move( void )
 			tag_beat[side][m] = 0 ;
 			tag_hp[side][m] += 7 ;	/* a 144th of the bar, in thousandths */
 			if( tag_hp[side][m] > tag_red[side][m] ) tag_hp[side][m] = tag_red[side][m] ;
+			{	/* and its picture in the top bar */
+				extern void tag_faces_send( PLAYER_WORK *pl ) ;	/* tex_load.c */
+
+				tag_faces_send( w ) ;
+			}
 		}
 	}
 }
@@ -501,6 +506,12 @@ int red_gap( PLAYER_WORK *w )
 int tag_left_vital( int side, int member )
 {
 	return host_tag ? tag_hp[side][member] - 1 : -1 ;
+}
+
+/* and its red health's ceiling, -1 if it has none */
+int tag_left_red( int side, int member )
+{
+	return host_tag && host_red && tag_red[side][member] ? tag_red[side][member] - 1 : -1 ;
 }
 
 /* a member who was tagged out comes back with what it left with; a new match forgets */
