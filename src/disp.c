@@ -1002,8 +1002,8 @@ static void mate_disp( void )
 			hp = v < 0 ? 1.0f : v / 1000.0f ;
 			red = r < 0 ? hp : r / 1000.0f ;
 			if( red < hp ) red = hp ;
-			xr = 257.0f - ( 1 - k ) * 83.0f ;	/* player 1's, at the bottom edge: the second to tag in nearest the diamond */
-			xl = xr - 81.0f ;	/* 2 off the large portrait's lower side (which leans the same way) and the diamond's, and 2 between the two */
+			xr = 257.0f - ( 1 - k ) * 81.0f ;	/* player 1's, at the bottom edge: the second to tag in nearest the diamond */
+			xl = xr - 79.0f ;	/* a 2 dot gap, white line to white line, to the large portrait's border (leaning the same way) and to the diamond's, and 2 between the two */
 			dir = 1.0f ;
 			if( side ){
 				a = xl ;
