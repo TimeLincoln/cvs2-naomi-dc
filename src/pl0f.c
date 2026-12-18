@@ -1463,7 +1463,7 @@ static void pl0f_sp075( PLAYER_WORK *w )
 		ef_phit_set( w, x, +32 + ( Rnd() & 31 ) ) ;	/* +32 in a register of its own */
 		catch_out2( w, 83 ) ;
 		gouki_mp_off( em ) ;
-		if( em->damage_new < 0 ){
+		if( pl_finishes( em ) ){
 			w->routine_0 = PL_FIGHT ;
 			w->routine_1 = 4 ;
 			w->routine_2 = 2 ;

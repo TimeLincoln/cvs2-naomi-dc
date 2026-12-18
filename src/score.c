@@ -622,8 +622,8 @@ static void pit02_mv08( PLAYER_WORK *ew )
 			ew->obj = scene_head->obj[236] ;
 			if( !ew->pl_no ) ew->pos.x = -95.853f ;
 			else ew->pos.x = 95.853f ;
-			ew->scroll_u = pl_w->dm_rate * 0.125f ;
 		}
+		ew->scroll_u = pl_w->dm_rate * 0.125f ;	/* each frame: a tag brings in another ratio */
 	} else ew->in_screen = 0 ;
 	score_flag = 0 ;
 }

@@ -586,6 +586,7 @@ static void fko_mark_add( PLAYER_WORK *at_w, HIT_DATA *hd, Sint32 pts )
 		if( at_w->pl_type == PL_SHIN_GOUKI && at_w->pl_sp_kind == 11 && at_w->routine_2 == 8 && at_w->routine_3 == 6 ) Sys->akebono_type = 4 ;
 		if( at_w->pl_type == PL_EVIL_RYU && at_w->pl_sp_kind == 7 && at_w->routine_2 == 8 && at_w->routine_3 == 6 ) Sys->akebono_type = 4 ;
 		if( at_w->pl_type == PL_GOD_RUGAL && at_w->pl_sp_kind == 12 && at_w->routine_2 == 8 && at_w->routine_3 == 6 ) Sys->akebono_type = 4 ;
+		if( !pl_finishes( em ) ) Sys->akebono_type = 0 ;	/* a tag team's next is still to come */
 	}
 }
 
@@ -2525,6 +2526,7 @@ void atck_calc( PLAYER_WORK *w )
 	if( w->oricom_flag ) dm_buff = dm_buff * 80 / 100 ;
 	if( w->pl_type == PL_VEGA ) dm_buff = dm_buff * 95 / 100 ;
 #ifdef HOST_PORT
+	if( host_dmg != 4 && host_dmg <= 20 ) dm_buff = dm_buff * host_dmg / 4 ;	/* the setup screen's DAMAGE, in quarters */
 	gr_pair( w->pl_id, em->pl_id ) ;
 	dm_buff = gr_hit_damage( dm_buff, !w->pl_enemy_flag, !em->pl_enemy_flag, em->dm_dm_cnt ) ;	/* Groove Endless's damage, reduction and combo cards, before the floor below */
 #endif
@@ -2541,6 +2543,19 @@ void atck_calc( PLAYER_WORK *w )
 static void total_calc( PLAYER_WORK *dm_w, HIT_DATA *atck_ad )
 {
 	vital_buff0[dm_w->pl_id] = dm_buff ;
+#ifdef HOST_PORT
+	if( host_dmg > 20 && Sys->game_status != PLAY_DEMO ){
+		/* 1 HIT or 2 HIT: the first of a combo, or a lone blow, takes one of that many parts of the bar and the last one beats the
+		   fighter; the rest of the combo and what a guard takes take nothing. The count is the bar's, so it goes with a member
+		   tagged out and back */
+		int n = 23 - host_dmg, left ;	/* 21 is 2 HIT, 22 is 1 HIT */
+
+		if( dm_w->dam_type != -1 && dm_w->dm_dm_cnt <= 1 && dm_w->damage_new >= 0 ){
+			left = ( dm_w->damage_new * n + dm_w->damage_max - 1 ) / dm_w->damage_max - 1 ;	/* the parts it has, less this hit's */
+			dm_w->damage_new = left > 0 ? dm_w->damage_max * left / n : -1 ;
+		}
+	} else
+#endif
 	if( Sys->game_status != PLAY_DEMO ){
 		if( Sys->life_type[dm_w->pl_id] != 3 ) dm_w->damage_new = dm_w->damage_new - vital_buff0[dm_w->pl_id] ;
 	}
@@ -2577,6 +2592,10 @@ static void total_calc( PLAYER_WORK *dm_w, HIT_DATA *atck_ad )
 		break ;
 	}
 	if( atck_ad->waz_kind == WAZA_NODEATH && dm_w->damage_new < 0 ) dm_w->damage_new = 0 ;
+#ifdef HOST_PORT
+	/* the vitality cheat tops a fighter up once a frame, before the hits: a hit bigger than a whole bar still beat it */
+	if( ( host_cheats & ( 1 << dm_w->pl_id ) ) && dm_w->damage_new < 0 ) dm_w->damage_new = 0 ;
+#endif
 }
 
 /*==============================================================*/
@@ -3248,6 +3267,7 @@ int dm_die_ck( PLAYER_WORK *w, int no )
 	PLAYER_WORK *em = w->vs_player ;
 	HIT_DATA *hd = &w->atck_tbl_ptr[no] ;
 
+	if( pl_has_next( em ) ) return 0 ;	/* a tag team's next is still to come: no kill to get ready for */
 	if( hd->atck_pow & 128 ) return 0 ;
 	if( Sys->game_status == PLAY_DEMO ) return 0 ;
 	switch( Sys->life_type[w->pl_id] ){

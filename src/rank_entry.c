@@ -9,6 +9,9 @@
 static int ex_option_ck( PLAYER_WORK *pl_w ) ;
 #ifdef TARGET_DC
 static int sv_rank_ck( PLAYER_WORK *pl_w, RANK_DATA *rd ) ;
+#ifdef HOST_PORT
+extern void host_log( const char *, ... ) ;
+#endif
 #endif
 
 /****************************************************************/
@@ -160,7 +163,7 @@ void sort_survival( PLAYER_WORK *pl_w )
 
 	if( Sys->cs_mode_flag != HOME_SURVIVAL ) return ;
 	rank = pl_w->pl_disp_rank ;
-	if( surv_team ) up = rd = &RatioRankWork[rank] ;	/* the ratio run's own ranking */
+	if( surv_team ) up = rd = &RatioRankWork[surv_table][rank] ;	/* each team run's own ranking */
 	else if( !Sys->battle_type ) up = rd = &RankingWork[6][rank] ;
 	else if( Sys->battle_type == BATTLE_SINGLE ) up = rd = &RankingWork[7][rank] ;
 	up -- ;
@@ -188,6 +191,9 @@ void sort_survival( PLAYER_WORK *pl_w )
 		rd->name[3] = 42 ;
 	}
 	pl_w->pl_disp_rank = rank ;
+#ifdef HOST_PORT
+	if( surv_team ) host_log( "survival team: ranking table %d, place %d, wins %d", surv_table, rank, pl_w->rank.sv_wins ) ;
+#endif
 }
 
 /*--------------------------------------------------------------*/

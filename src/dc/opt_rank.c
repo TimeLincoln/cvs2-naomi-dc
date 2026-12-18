@@ -8,6 +8,7 @@
 
 extern char *strcpy( char *s1, const char *s2 ) ;
 extern unsigned long strlen( const char *s ) ;
+extern void host_rank_caption( int table, Float y ) ;	/* surv.c */
 
 void history_option_move( void ) ;
 static void his_mode_move( PLAYER_WORK *w ) ;
@@ -53,7 +54,7 @@ void history_option_move( void )
 		Sys->cnt_0 = 20 ;
 		Sys->cnt_3 = 0 ;
 		Sys->cnt_1 = Sys->cnt_1 % 3 ;
-		Sys->cnt_4 = Sys->cnt_4 % 3 ;
+		Sys->cnt_4 = Sys->cnt_4 % 10 ;
 		op_free = op_free % 3 ;
 		history_op_set00() ;
 		screen_fade_set( -1, Sys->cnt_0, SCREEN_FADE_IN ) ;
@@ -64,6 +65,7 @@ void history_option_move( void )
 		Sys->r_no_6 ++ ;
 		break ;
 	case 4:
+		if( Sys->cnt_4 >= 2 ) host_rank_caption( Sys->cnt_4 - 2, 420.0f ) ;
 		if( shot_ok_ck() ){
 			switch( Sys->cnt_2 ){
 			case 4:
@@ -123,7 +125,7 @@ void history_option_move( void )
 							Sys->cnt_4 ++ ;
 							opt_rank_lr = 2 ;
 						}
-						Sys->cnt_4 = ( Sys->cnt_4 + 3 ) % 3 ;
+						Sys->cnt_4 = ( Sys->cnt_4 + 10 ) % 10 ;
 						break ;
 					case 1:
 						cs_snd_cur2( 0 ) ;
@@ -373,7 +375,8 @@ static void his_model_004_sub( PLAYER_WORK *w )
 		break ;
 	case 2:
 		/* a third choice, the ratio match's: the first rows' RATIO MATCH label (model 13) */
-		w->obj_no = Sys->cnt_4 == 2 ? 13 : w->rate_x + Sys->cnt_4 ;
+		w->in_screen = Sys->cnt_4 < 2 ;	/* a team run's is named in words */
+		w->obj_no = Sys->cnt_4 >= 2 ? 13 : w->rate_x + Sys->cnt_4 ;
 		w->obj = scene_head->obj[w->obj_no] ;
 		break ;
 	}
@@ -716,7 +719,7 @@ static void history_op_set02( void )
 		w->jmp_addr = his_mode_move ;
 		w->draw_type = OBJ_POS ;
 		w->in_screen = 0 ;
-		w->rate_x = Sys->cnt_4 == 2 ? 23 : 23 - Sys->cnt_4 ;	/* the ratio table: the plain title, its subtitle below */
+		w->rate_x = Sys->cnt_4 >= 2 ? 23 : 23 - Sys->cnt_4 ;	/* the ratio table: the plain title, its subtitle below */
 		w->obj_no = w->rate_x ;
 		w->obj = scene_head->obj[+( Sint16 )w->rate_x] ;	/* kept apart from the else's */
 		MENU_WK( w )->type = 0 ;
@@ -726,22 +729,6 @@ static void history_op_set02( void )
 		w->timer0 = 0 ;
 		w->timer1 = 0 ;
 		MENU_WK( w )->item = 0 ;
-		if( Sys->cnt_4 == 2 ){	/* the subtitle the other tables show (RATIO MATCH, model 19) */
-			if( ( w = Pull_work( NULL, 3, 0 ) ) == NULL ) return ;
-			w->jmp_addr = his_mode_move ;
-			w->draw_type = OBJ_POS ;
-			w->in_screen = 0 ;
-			w->rate_x = 19 ;
-			w->obj_no = w->rate_x ;
-			w->obj = scene_head->obj[( Sint16 )w->rate_x] ;
-			MENU_WK( w )->type = 0 ;
-			w->pos = op_p3_tbl[0] ;
-			w->rot = op_p3_tbl[1] ;
-			w->col = op_argb_tbl[0] ;
-			w->timer0 = 0 ;
-			w->timer1 = 0 ;
-			MENU_WK( w )->item = 0 ;
-		}
 	} else {
 		if( ( w = Pull_work( NULL, 3, 0 ) ) == NULL ) return ;
 		w->jmp_addr = his_mode_move ;

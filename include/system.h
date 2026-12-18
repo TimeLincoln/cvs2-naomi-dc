@@ -28,6 +28,7 @@ extern int host_inputs ;	/* the host's input history (disp.c's inputs_move): 1 s
 extern int host_hitboxes ;	/* the host's hitbox overlay (disp.c's hitbox_disp): 1 draws the boxes the hit checks use */
 extern void *host_tag_bank( int i ) ;
 extern int host_tag ;	/* the host's tag = on: MP+HK or HP+MK brings a waiting team member in (pl_main.c) */
+extern int host_dmg ;	/* the match's damage, from the setup screen's DAMAGE row or a replay's (hit.c): 1 to 20 quarters of the game's (4 as it is), 21 and 22 the first to land 2 hits or 1 */
 extern int host_cheats ;	/* the host's cheats: bits 1 vitality, 2 gauge, 4 clock, kept full for both sides (s_play.c's cheat_apply) */
 extern int host_english ;	/* the host's language = en: the Dreamcast's English patch */
 #endif
@@ -269,6 +270,7 @@ typedef struct SYSTEM_WORK {
 #define HOME_OPTION		8
 #ifdef TARGET_DC
 extern Sint8 surv_team ;	/* survival's ratio endless (dc/surv.c): 1 from the mode menu's third survival choice to the run's end; the rules are the arcade's ratio match's (battle_type 0) */
+extern Sint8 surv_table ;	/* a team run's kind and ranking table: 4 for all + 2 for 3 on 3 + 1 for tag */
 extern Uint8 surv_lost ;	/* the fallen, by the slot each began the run in */
 extern Sint8 surv_orig[3] ;	/* the slot each member of the team now began the run in */	/* the ratio team's members lost, a bit for each (by its place in team_pl_type) */
 extern Sint16 surv_hp[3] ;	/* and what is left of each one's vitality, in thousandths */

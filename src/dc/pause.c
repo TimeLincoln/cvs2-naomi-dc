@@ -1079,6 +1079,22 @@ static void CS_ShutSetSub( PAUSE_WORK *w, int flag )
 	}
 }
 
+/* each side's fighter in the menu's list: the one in the fight now, which a tag changes */
+static void cmd_list_set( void )
+{
+	int i, j ;
+
+	for( i = 0 ; i < 2 ; i ++ ){
+		for( j = 0 ; j < PL_MAX ; j ++ ){
+			if( player_work[i].pl_type == pause_pl_order[j] ) break ;
+		}
+		if( j >= PL_MAX ) j = 0 ;
+		cmd_list[i] = j ;
+		cmd_top[i] = 0 ;
+		cmd_cur[i] = 0 ;
+	}
+}
+
 /*==============================================================*/
 /*			A side's start button opens the pause				*/
 /*==============================================================*/
@@ -1094,6 +1110,7 @@ static void CS_PauseSetSub( PAUSE_WORK *w )
 	w->key_r_no = 0 ;
 	w->cmd_list = 0 ;
 	w->cmd_r_no = 0 ;
+	cmd_list_set() ;
 	if( !Sys->sd_pause_flag ) CS_Music_Pause( 1 ) ;
 	pause_se( 0x92, 0 ) ;
 	w->timer0 = 18000 ;
@@ -1170,15 +1187,7 @@ void CS_PauseInit( void )
 	}
 	if( w->player & 1 ) w->pad[0] = 1 ;
 	if( w->player & 2 ) w->pad[1] = 1 ;
-	for( i = 0 ; i < 2 ; i ++ ){
-		for( j = 0 ; j < PL_MAX ; j ++ ){
-			if( player_work[i].pl_type == pause_pl_order[j] ) break ;
-		}
-		if( j >= PL_MAX ) j = 0 ;
-		cmd_list[i] = j ;
-		cmd_top[i] = 0 ;
-		cmd_cur[i] = 0 ;
-	}
+	cmd_list_set() ;
 }
 
 /****************************************************************/

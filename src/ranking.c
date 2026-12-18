@@ -77,7 +77,7 @@ static void rank_demo00( void )
 	Sys->cnt_6 = 10 ;
 	Dm08_set() ;
 	for( i = 0 ; i < 8 ; i ++ ) RankingWork[i][10].rankin = 0 ;
-	RatioRankWork[10].rankin = 0 ;
+	for( i = 0 ; i < 8 ; i ++ ) RatioRankWork[i][10].rankin = 0 ;
 #ifdef TARGET_DC
 	bgm_load( BGM_RANK ) ;
 #else
@@ -191,5 +191,5 @@ void Rank_work_init( void )
 	int ctr ;
 
 	for( ctr = 0 ; ctr < 8 ; ctr ++ ) memcpy( RankingWork[ctr], rank_def[ctr], sizeof( RankingWork[0] ) ) ;
-	memcpy( RatioRankWork, rank_def[6], sizeof( RatioRankWork ) ) ;
+	for( ctr = 0 ; ctr < 8 ; ctr ++ ) memcpy( RatioRankWork[ctr], rank_def[6], sizeof( RatioRankWork[0] ) ) ;
 }

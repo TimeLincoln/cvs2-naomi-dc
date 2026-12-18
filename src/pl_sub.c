@@ -431,7 +431,7 @@ int pl_win_ck( PLAYER_WORK *w )
 {
 	PLAYER_WORK *em = w->vs_player ;
 
-	if( ( em->routine_0 == 1 && em->routine_1 == 6 && em->routine_2 == 1 ) || Sys->time_over_flag ) return 1 ;
+	if( ( em->routine_0 == 1 && em->routine_1 == 6 && em->routine_2 == 1 && !pl_has_next( em ) ) || Sys->time_over_flag ) return 1 ;	/* a tag team's next to come: not over */
 	return 0 ;
 }
 

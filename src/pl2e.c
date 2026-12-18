@@ -2127,7 +2127,7 @@ static void pl2e_spc5( PLAYER_WORK *w )
 		gouki_mp_off( em ) ;
 		if( 0 ) gouki_mp_off( em ) ;	/* left out of the build */
 		CpSnd_pl_vo_Req( w, 25 ) ;
-		if( em->damage_new < 0 ){
+		if( pl_finishes( em ) ){
 			w->routine_0 = PL_FIGHT ;
 			w->routine_1 = 4 ;
 			w->routine_2 = 2 ;

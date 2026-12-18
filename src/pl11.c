@@ -1537,7 +1537,7 @@ static void pl11_sp64( PLAYER_WORK *w )
 		catch_out( w, 45 ) ;
 	}
 	if( w->cg_end_flag < 0 ){
-		if( em->damage_new < 0 ){
+		if( pl_finishes( em ) ){
 			w->routine_3 = 8 ;
 			pl_char_set( w, 2, w->atck_level + 47 ) ;
 		}

@@ -200,13 +200,14 @@ extern void host_box( Float x0, Float y0, Float x1, Float y1, Float z, Uint32 co
 #define SETUP_MODE( m )	( ( m ) == HOME_ARCADE || ( m ) == HOME_VERSUS || ( m ) == HOME_SURVIVAL || ( m ) == HOME_TRAINING )
 static Sint8 vs_match ;		/* the choices last made, kept through the run: single, first to 3, 5, 10 */
 static Sint8 vs_is_ex ;
-static Sint8 team_kind[4] ;	/* each mode's (ARCADE, VERSUS, SURVIVAL): ratio, 3 on 3, single, ratio tag, 3 on 3 tag; SURVIVAL's all, endless, ratio, ratio tag */
+static Sint8 team_kind[4] = { 0, 0, 2, 0 } ;	/* each mode's (ARCADE, VERSUS, SURVIVAL, TRAINING): ratio, 3 on 3, single, ratio tag, 3 on 3 tag */
+static Sint8 surv_endless ;	/* SURVIVAL's type: 0 all (48 matches), 1 endless */
 Sint8 setup_on ;			/* the screen is up (home_help.c draws nothing then) */
 static void setup_open( void ) ;
 static void setup_run( void ) ;
 /* surv.c's: the screen's drawing and all its text (a literal here would take the place of one of the game's in the
    English patch's order) */
-extern void host_setup_draw( int mode, int row, int team, int ex, int match ) ;
+extern void host_setup_draw( int mode, int row, int team, int ex, int match, int dmg ) ;
 extern Float host_setup_row_y( int mode, int row ) ;
 static void setup_draw( void ) ;
 static const Sint8 vs_first_to[3] = { 3, 5, 10 } ;
@@ -288,6 +289,7 @@ void cs_main_menu01( void )
 #ifdef HOST_PORT
 	setup_on = 0 ;
 	host_tag = 0 ;
+	host_dmg = 4 ;
 #endif
 	mode_cover_set() ;
 	screen_fade_set( -1, Sys->cnt_0, SCREEN_FADE_IN ) ;
@@ -535,6 +537,9 @@ void cs_main_menu04( void )
 void cs_main_menu05( void )
 {
 	int mode ;
+#ifdef HOST_PORT
+	static int surv_three ;	/* a survival team run under 3 on 3's rules */
+#endif
 
 	if( Sys->cnt_0 == 31 ){
 		screen_fade_set( -1, 30, SCREEN_FADE_OUT ) ;
@@ -554,9 +559,22 @@ void cs_main_menu05( void )
 		surv_team = 0 ;
 #ifdef HOST_PORT
 		setup_on = 0 ;
-		if( Sys->cs_mode_flag == HOME_SURVIVAL && Sys->battle_type == 3 ){	/* the ratio team's, tagging */
-			host_tag = 1 ;
-			Sys->battle_type = 2 ;
+		surv_three = 0 ;
+		if( Sys->cs_mode_flag == HOME_SURVIVAL ){	/* the screen's team and type, as the run's kind */
+			int team = Sys->battle_type ;
+
+			if( team >= 3 ){
+				host_tag = 1 ;
+				team -= 3 ;
+			}
+			if( team == 2 ) Sys->battle_type = surv_endless ? BATTLE_SINGLE : 0 ;	/* one fighter: the game's endless, or all */
+			else {
+				surv_three = team == 1 ;
+				surv_table = ( surv_endless ? 0 : 4 ) + surv_three * 2 + host_tag ;
+				Sys->battle_type = 2 ;	/* a team run, below */
+			}
+			host_log( "survival: team %d, tag %d, endless %d, battle type %d, team run table %d", team, host_tag, surv_endless, Sys->battle_type,
+				Sys->battle_type == 2 ? surv_table : -1 ) ;
 		} else if( SETUP_MODE( Sys->cs_mode_flag ) && Sys->battle_type >= 3 ){
 			host_tag = 1 ;
 			Sys->battle_type -= 3 ;	/* ratio and 3 on 3, as the game's own */
@@ -572,7 +590,11 @@ void cs_main_menu05( void )
 			if( Sys->battle_type == 2 ){	/* the ratio team's: the arcade's ratio match rules, with endless's fighters */
 				surv_team = 1 ;
 				surv_team_start() ;
+#ifdef HOST_PORT
+				Sys->battle_type = surv_three ? BATTLE_3ON3 : 0 ;
+#else
 				Sys->battle_type = 0 ;
+#endif
 			}
 			Sys->here_disable = 1 ;
 			Sys->continue_on = 0 ;
@@ -1365,7 +1387,8 @@ void host_style_load( int style )
 }
 
 /* ---- the setup screen ---- */
-enum { ROW_TEAM, ROW_EX, ROW_MATCH, ROW_START, ROW_EXIT } ;
+enum { ROW_TEAM, ROW_EX, ROW_MATCH, ROW_DMG, ROW_START, ROW_EXIT } ;
+static Sint8 setup_dmg = 4 ;	/* the DAMAGE row's choice: quarters from 1 to 20, then 21 for 2 HIT and 22 for 1 HIT */
 static Sint8 setup_row ;
 static PLAYER_WORK *setup_hid[64] ;	/* the mode menu's works, put out of sight while the screen is up */
 static int setup_hid_n ;
@@ -1377,8 +1400,8 @@ static int setup_mode_index( void )
 
 static int setup_has( int mode, int row )
 {
-	if( row == ROW_MATCH ) return mode == 1 ;
-	return row == ROW_TEAM || row >= ROW_START || mode != 3 ;	/* TRAINING has only the team */
+	if( row == ROW_MATCH ) return mode == 1 || mode == 2 ;	/* VERSUS's match, SURVIVAL's type */
+	return row == ROW_TEAM || row == ROW_DMG || row >= ROW_START || mode != 3 ;	/* TRAINING has only the team and the damage */
 }
 
 static Sint8 *setup_ex( int mode )
@@ -1510,7 +1533,7 @@ static void setup_draw( void )
 {
 	int mode = setup_mode_index() ;
 
-	host_setup_draw( mode, setup_row, team_kind[mode], *setup_ex( mode ), vs_match ) ;
+	host_setup_draw( mode, setup_row, team_kind[mode], *setup_ex( mode ), mode == 2 ? surv_endless : vs_match, setup_dmg ) ;
 }
 
 static void setup_leave( void )
@@ -1572,7 +1595,7 @@ static void setup_run( void )
 		Sys->cnt_3 = 8 ;
 		CpSnd_cm_sd_Req( 0x90, 8 ) ;
 		if( setup_row == ROW_EXIT ) setup_row = ROW_START ;
-		do setup_row = ( setup_row + ( key & KEY_UP ? 3 : 1 ) ) % 4 ;	/* START and EXIT are one stop */
+		do setup_row = ( setup_row + ( key & KEY_UP ? 4 : 1 ) ) % 5 ;	/* START and EXIT are one stop */
 		while( !setup_has( mode, setup_row ) ) ;
 		return ;
 	}
@@ -1584,13 +1607,15 @@ static void setup_run( void )
 	}
 	if( ( key & ( KEY_LEFT | KEY_RIGHT ) ) && setup_row < ROW_START ){
 		d = key & KEY_LEFT ? -1 : 1 ;
-		count = mode == 2 ? 4 : 5 ;
+		count = 5 ;
 		Sys->cnt_3 = 8 ;
 		CpSnd_cm_sd_Req( 0x90, 8 ) ;
 		if( setup_row == ROW_TEAM ){
 			do team_kind[mode] = ( team_kind[mode] + d + count ) % count ;
 			while( mode == 3 && ( team_kind[mode] == 1 || team_kind[mode] == 2 ) ) ;	/* TRAINING: single, or a tag team */
 		}
+		else if( setup_row == ROW_DMG ) setup_dmg = ( setup_dmg - 1 + d + 22 ) % 22 + 1 ;	/* by a quarter from 0.25 to 5, then 2 HIT and 1 HIT, round */
+		else if( setup_row == ROW_MATCH && mode == 2 ) surv_endless ^= 1 ;
 		else if( setup_row == ROW_MATCH ) vs_match = ( vs_match + d + 4 ) % 4 ;
 		else *setup_ex( mode ) ^= 1 ;
 		Sys->battle_type = team_kind[mode] ;
@@ -1604,6 +1629,7 @@ static void setup_run( void )
 		return ;
 	}
 	Sys->battle_type = team_kind[mode] ;
+	host_dmg = setup_dmg ;
 	Sys->r_no_1 = 6 ;
 	Sys->cnt_0 = 60 ;
 	Sys->cs_player_flag = side ;

@@ -1631,7 +1631,7 @@ static void pl2a_sp66( PLAYER_WORK *w )
 		w->cg_type = 0 ;
 		catch_out( w, 69 ) ;
 		pls2a_set( w, 3, 0 ) ;
-		if( em->damage_new < 0 ){
+		if( pl_finishes( em ) ){
 			w->routine_0 = PL_FIGHT ;
 			w->routine_1 = 4 ;
 			w->routine_2 = 2 ;

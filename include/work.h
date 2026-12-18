@@ -212,7 +212,7 @@ extern REPLAY_FILE ReplayWork ;	/* the replay */
 extern REPLAY_HEAD rp_file[10] ;	/* the ten replays' heads */
 extern Uint16 EditColor[PL_MAX][16] ;	/* each character's edited palette line */
 extern Sint8 PlayerName[PL_MAX][8] ;	/* and its colour's name, coded */
-extern RANK_DATA RatioRankWork[11] ;	/* ratio match survival's ranking */
+extern RANK_DATA RatioRankWork[8][11] ;	/* survival's team runs' rankings, by surv_table */
 extern RANK_DATA RankingWork[8][11] ;	/* the rankings: the scores' for each match kind, then the wins' (ten places and one more) */
 #ifdef TARGET_DC
 extern char quick_msg[6][16] ;	/* the quick messages */

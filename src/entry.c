@@ -744,7 +744,7 @@ static void pl_entry_mv03( PLAYER_WORK *pl_w )
 				}
 			} else {
 				/* survival's ranking */
-				RANK_DATA *rd = surv_team ? &RatioRankWork[pl_w->pl_disp_rank] : &RankingWork[type + 6][pl_w->pl_disp_rank] ;
+				RANK_DATA *rd = surv_team ? &RatioRankWork[surv_table][pl_w->pl_disp_rank] : &RankingWork[type + 6][pl_w->pl_disp_rank] ;
 
 				rd->name[0] = pl_w->rank.name[0] ;
 				rd->name[1] = pl_w->rank.name[1] ;

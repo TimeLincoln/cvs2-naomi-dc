@@ -70,6 +70,10 @@ extern Sint8 mix_gr[2][3] ;	/* sel_side.c: each slot's groove, when mixed */
 static Sint8 surv_gone_gr[3] ;
 Sint16 surv_hp[3] ;
 Sint8 surv_team ;	/* survival's ratio endless: your team, ratios and all, against a new random team each match */
+Sint8 surv_table ;
+#ifdef HOST_PORT
+extern void host_log( const char *, ... ) ;
+#endif
 Sint8 surv_list[10] ;	/* the ten's fighters, in turn */
 Sint8 surv_old[10] ;	/* the ten before */
 Sint8 unk_8C26526C[10] ;
@@ -289,7 +293,28 @@ void surv_team_fight_end( PLAYER_WORK *w, int match_won )
 		surv_hp[i] += add ;
 		if( surv_hp[i] > 1000 ) surv_hp[i] = 1000 ;
 	}
+#ifdef HOST_PORT
+	host_log( "survival team: fight end, won match %d, stage %d, type %d, members %d, front %d, foes %d, hp %d %d %d, fallen %d", match_won,
+		w->my_stage_num, Sys->battle_type, w->team_cnt, w->team_no, w->vs_player->team_cnt, surv_hp[0], surv_hp[1], surv_hp[2], surv_lost ) ;
+#endif
 }
+
+#ifdef HOST_PORT
+/* for tag's mid-fight KOs (pl_main.c): a member's carried vitality, -1 once fallen; and one falling */
+int surv_member_hp( int slot )
+{
+	return slot >= 0 && slot < 3 && !( surv_lost & ( 1 << surv_orig[slot] ) ) ? surv_hp[slot] : -1 ;
+}
+
+void surv_member_fell( PLAYER_WORK *w )
+{
+	int slot = w->team_order[w->team_no] ;
+
+	if( slot < 0 || slot > 2 ) return ;
+	surv_lost |= 1 << surv_orig[slot] ;
+	surv_hp[slot] = 0 ;
+}
+#endif
 
 /* the ratio run's next match: the person's members still in, in their order, and a random team of one to three against them */
 /* a random number for the ratio team: the game's byte one is too weak where the select calls it, with nothing yet to move it */
@@ -401,7 +426,7 @@ static void surv_team_next( PLAYER_WORK *pl )
 	PLAYER_WORK *em = pl->vs_player ;
 	int i, j, n, old, chr, flag ;
 
-	n = 1 + surv_rand() % 3 ;
+	n = Sys->battle_type == BATTLE_3ON3 ? 3 : 1 + surv_rand() % 3 ;
 	for( i = 0 ; i < n ; i ++ ){
 		do {
 			chr = surv_chr_tbl[surv_rand() % 40] ;
@@ -421,11 +446,17 @@ static void surv_team_next( PLAYER_WORK *pl )
 	em->groove = surv_rand() % 6 ;
 	em->snk_groove = player_face_type_check( em->pl_id, em->groove ) ;
 	team_ratio_set( em, n, surv_rand() % 3 ) ;
+	if( Sys->battle_type == BATTLE_3ON3 ) for( i = 0 ; i < 3 ; i ++ ) em->team_ratio[i] = 1 ;	/* as the arcade's 3 on 3 */
 	for( i = 0 ; i < 3 ; i ++ ) em->team_color[i] = i < n ? Pl_color_set( em->pl_id, i ) : -1 ;
 	old = stage_type ;
 	do {
 		stage_type = surv_rand() % 7 ;
 	} while( stage_type == old ) ;
+#ifdef HOST_PORT
+	host_log( "survival team: match %d, table %d, type %d, members %d (slots %d %d %d, order %d %d %d), fallen %d, foes %d: %d %d %d", pl->my_stage_num + 1,
+		surv_table, Sys->battle_type, pl->team_cnt, pl->team_pl_type[0], pl->team_pl_type[1], pl->team_pl_type[2], pl->team_order[0],
+		pl->team_order[1], pl->team_order[2], surv_lost, em->team_cnt, em->team_pl_type[0], em->team_pl_type[1], em->team_pl_type[2] ) ;
+#endif
 }
 
 void suv_stage_set( PLAYER_WORK *pl )
@@ -444,7 +475,7 @@ void suv_stage_set( PLAYER_WORK *pl )
 		do {
 			stage_type = Rnd() % 7 ;
 		} while( stage_type == old ) ;
-		chr = surv_enemy_tbl[( pl->cpu_tbl_type & 3 ) * 48 + pl->my_stage_num] ;
+		chr = surv_enemy_tbl[( pl->cpu_tbl_type & 3 ) * 48 + pl->my_stage_num % 48] ;
 	} else {
 		if( pl->my_stage_num == 50 ) pl->my_stage_num = 0 ;
 		if( pl->my_stage_num % 10 == 0 ){
@@ -946,9 +977,9 @@ void dc13_mv02( PLAYER_WORK *w )
 		else {
 			w->draw_type |= OBJ_UV_SCROLL ;
 			if( Sys->battle_type == BATTLE_RATIO ){
-				n = sel_name_tbl[surv_enemy_tbl[( pl->cpu_tbl_type & 3 ) * 48 + pl->my_stage_num]] % 16 ;
+				n = sel_name_tbl[surv_enemy_tbl[( pl->cpu_tbl_type & 3 ) * 48 + pl->my_stage_num % 48]] % 16 ;
 				w->scroll_v = n * 0.0625f ;
-				n = sel_name_tbl[surv_enemy_tbl[( pl->cpu_tbl_type & 3 ) * 48 + pl->my_stage_num]] / 16 ;
+				n = sel_name_tbl[surv_enemy_tbl[( pl->cpu_tbl_type & 3 ) * 48 + pl->my_stage_num % 48]] / 16 ;
 			} else {
 				n = sel_name_tbl[surv_list[pl->my_stage_num % 10]] % 16 ;
 				w->scroll_v = n * 0.0625f ;
@@ -991,7 +1022,7 @@ void dc13_mv03( PLAYER_WORK *w )
 		w->routine_0 ++ ;
 		w->in_screen = 1 ;
 		if( Sys->battle_type == BATTLE_RATIO ){
-			w->pos = dc13_pos00[pl->my_stage_num] ;
+			w->pos = dc13_pos00[pl->my_stage_num % 48] ;
 			w->scale = surv_scale[1] ;
 			if( pl->my_stage_num / 24 ) w->pos.y += 10.0f ;
 			else w->pos.y -= 10.0f ;
@@ -1093,7 +1124,7 @@ static void dc13_mv08_mdl( PLAYER_WORK *w, PLAYER_WORK *pl )
 	if( !w->rate_x ) return ;
 	if( w->timer1 >= 0 ){
 		w->in_screen = 1 ;
-		if( Sys->battle_type == BATTLE_RATIO ) chr = surv_enemy_tbl[( pl->cpu_tbl_type & 3 ) * 48 + w->timer1] ;
+		if( Sys->battle_type == BATTLE_RATIO ) chr = surv_enemy_tbl[( pl->cpu_tbl_type & 3 ) * 48 + w->timer1 % 48] ;
 		else chr = surv_list[w->timer1 % 10] ;
 		n = chr % 16 % 4 ;
 		w->scroll_u = n * 0.25f ;
@@ -1921,6 +1952,17 @@ static void setup_text( Float cx, Float y, const char *s, Float height, Uint32 a
 	setup_word( cx - host_font_width( s, height ) / 2.0f, y, s, height, argb ) ;
 }
 
+/* a team run's ranking table named, on the ranking pages, which have no art for them */
+void host_rank_caption( int table, Float y )
+{
+	static const char *const team[4] = { "RATIO", "RATIO TAG", "3 ON 3", "3 ON 3 TAG" } ;
+	char buf[40] ;
+
+	sprintf( buf, "%s  %s", team[table & 3], table < 4 ? "ENDLESS" : "ALL" ) ;
+	host_font_load() ;
+	setup_text( 320.0f, y, buf, 20.0f, 0xffffc800u ) ;
+}
+
 /* a line of the help box's, in the menus' own font, its letters narrowed when it is longer than the box holds */
 static void setup_help( const char *str, Float y )
 {
@@ -1937,29 +1979,37 @@ static void setup_help( const char *str, Float y )
 }
 
 /* a row's text top: the settings from the top, START and EXIT side by side at the panel's foot */
+/* the rows shown: the team and the damage in every mode, the EX but in training, the match in VERSUS and SURVIVAL */
+static int setup_shown( int mode, int row )
+{
+	if( row == 1 ) return mode != 3 ;
+	if( row == 2 ) return mode == 1 || mode == 2 ;
+	return 1 ;
+}
+
 Float host_setup_row_y( int mode, int row )
 {
 	int i, n = 0 ;
 
-	if( row >= 3 ) return 300.0f ;
-	for( i = 0 ; i < row ; i ++ ) if( mode != 3 && ( i != 2 || mode == 1 ) ) n ++ ;
+	if( row >= 4 ) return 330.0f ;
+	for( i = 0 ; i < row ; i ++ ) if( setup_shown( mode, i ) ) n ++ ;
 	return 98.0f + n * 40.0f ;
 }
 
-#define SETUP_FOOT_X( row )	( ( row ) == 3 ? 250.0f : 420.0f )	/* START's and EXIT's middles */
+#define SETUP_FOOT_X( row )	( ( row ) == 4 ? 250.0f : 420.0f )	/* START's and EXIT's middles */
 
 /* the screen: mode 0 ARCADE, 1 VERSUS, 2 SURVIVAL, 3 TRAINING; row the cursor's (team, ex, match, start, exit) */
-void host_setup_draw( int mode, int setup_row, int team_kind, int ex_on, int vs_match )
+void host_setup_draw( int mode, int setup_row, int team_kind, int ex_on, int vs_match, int dmg )
 {
 	static const char *const team[5] = { "RATIO", "3 ON 3", "SINGLE", "RATIO TAG", "3 ON 3 TAG" } ;
-	static const char *const type[4] = { "ALL", "ENDLESS", "RATIO", "RATIO TAG" } ;
+	static const char *const type[2] = { "ALL", "ENDLESS" } ;
 	static const char *const title[4] = { "ARCADE", "VS", "SURVIVAL", "TRAINING" } ;
 	static const char *const ex[2] = { "OFF", "ON" } ;
 	static const char *const match[4] = { "SINGLE", "FT3", "FT5", "FT10" } ;
-	static const char *const label[5] = { "TEAM", "EX", "MATCH", "START", "EXIT" } ;
+	static const char *const label[6] = { "TEAM", "EX", "MATCH", "DAMAGE", "START", "EXIT" } ;
 	/* the help, for the row under the cursor and the choice it shows: the game's own lines where it has them (home_help,
 	   in the English patch's words), the EX and set menus' before this screen, and the tag line for tag */
-	static const char *tag_help[2] = { "", "Tag with MK+HP or MP+HK" } ;	/* under the team's own line */
+	static const char *tag_help[2] = { "", "MK+HP or MP+HK to tag." } ;	/* under the team's own line */
 	/* EX's describes the row, on or off alike */
 	static const char *const ex_help[2] = { "Earn bonuses along your journey.", "" } ;
 	static const char *const vs_ex_help[2] = { "Start with 3 bonus snake draft.", "Loser gets a bonus after each fight in a set." } ;
@@ -1968,8 +2018,8 @@ void host_setup_draw( int mode, int setup_row, int team_kind, int ex_on, int vs_
 		{ "First to win 3 rounds wins.", "" },
 		{ "First to win 5 rounds wins.", "" },
 		{ "First to win 10 rounds wins.", "" } } ;
-	static const char *const ratio_help[2] = { "Fight endless ratio teams.", "" } ;
 	static const char *const exit_help[2] = { "Back to the mode select.", "" } ;
+	static const char *const dmg_help[2] = { "", "" } ;	/* the damage row's: left for its words to be set */
 	extern char **home_help[] ;	/* home_menu.c */
 	const char *const *help ;
 	int row, i, n ;
@@ -1980,17 +2030,24 @@ void host_setup_draw( int mode, int setup_row, int team_kind, int ex_on, int vs_
 	setup_text( 320.0f, 30.0f, title[mode], 30.0f, 0xffffffffu ) ;
 	host_box( 0.0f, 66.0f, 640.0f, 69.0f, 1.8f, 0xffe8e8e8u ) ;
 	host_box( 52.0f, 80.0f, 588.0f, 336.0f, 106.0f, 0x90200800u ) ;
-	for( row = 0 ; row < 5 ; row ++ ){
+	for( row = 0 ; row < 6 ; row ++ ){
 		int here = row == setup_row ;
 		Uint32 name = here ? 0xffffffffu : 0xff707070u, lit = 0xffffc800u, off = here ? 0xffffffffu : 0xff707070u ;
 
-		if( ( row == 2 && mode != 1 ) || ( row == 1 && mode == 3 ) ) continue ;
+		if( !setup_shown( mode, row ) ) continue ;
 		y = host_setup_row_y( mode, row ) ;
-		if( here && row < 3 ) host_box( 50.0f, y - 9.0f, 591.0f, y + 27.0f, 105.0f, 0xfff02800u ) ;	/* START and EXIT only light */
-		if( row >= 3 ) setup_text( SETUP_FOOT_X( row ), y, label[row], 19.0f, name ) ;
-		else setup_word( 95.0f, y, mode == 2 && row == 0 ? "TYPE" : label[row], 19.0f, name ) ;
-		if( row == 0 || row == 2 ){	/* one choice shown, between its arrows */
-			setup_text( 466.0f, y, row == 2 ? match[vs_match] : mode == 2 ? type[team_kind] : mode == 3 && !team_kind ? team[2] : team[team_kind], 19.0f, lit ) ;
+		if( here && row < 4 ) host_box( 50.0f, y - 9.0f, 591.0f, y + 27.0f, 105.0f, 0xfff02800u ) ;	/* START and EXIT only light */
+		if( row >= 4 ) setup_text( SETUP_FOOT_X( row ), y, label[row], 19.0f, name ) ;
+		else setup_word( 95.0f, y, mode == 2 && row == 2 ? "TYPE" : label[row], 19.0f, name ) ;
+		if( row == 0 || row == 2 || row == 3 ){	/* one choice shown, between its arrows */
+			if( row == 3 ){	/* the multiplier, by its quarters: 0.25X to 5.00X */
+				char mult[12] ;
+
+				if( dmg > 20 ) sprintf( mult, "%d HIT", 23 - dmg ) ;
+				else sprintf( mult, "%d.%02dX", dmg / 4, dmg % 4 * 25 ) ;
+				setup_text( 466.0f, y, mult, 19.0f, lit ) ;
+			}
+			else setup_text( 466.0f, y, row == 2 ? ( mode == 2 ? type[vs_match] : match[vs_match] ) : mode == 3 && !team_kind ? team[2] : team[team_kind], 19.0f, lit ) ;
 			for( i = 0 ; i < 6 ; i ++ ){	/* the arrows either side of the one shown */
 				host_box( 356.0f + i * 2.0f, y + 10.0f - i - 1.0f, 358.0f + i * 2.0f, y + 10.0f + i + 1.0f, 1.2f, off ) ;
 				host_box( 574.0f - i * 2.0f, y + 10.0f - i - 1.0f, 576.0f - i * 2.0f, y + 10.0f + i + 1.0f, 1.2f, off ) ;
@@ -2007,19 +2064,16 @@ void host_setup_draw( int mode, int setup_row, int team_kind, int ex_on, int vs_
 		}
 	}
 	if( setup_row == 0 ){
-		if( mode == 2 && team_kind == 3 ){
-			tag_help[0] = ratio_help[0] ;
-			help = tag_help ;
-		} else if( mode == 3 && !team_kind ) help = ( const char *const * )home_help[11] ;
-		else if( mode == 2 ) help = team_kind < 2 ? ( const char *const * )home_help[12 + team_kind] : ratio_help ;
+		if( mode == 3 && !team_kind ) help = ( const char *const * )home_help[11] ;
 		else if( team_kind < 3 ) help = ( const char *const * )home_help[9 + team_kind] ;
 		else {
 			tag_help[0] = home_help[9 + team_kind - 3][0] ;
 			help = tag_help ;
 		}
 	} else if( setup_row == 1 ) help = mode == 1 ? vs_ex_help : ex_help ;
-	else if( setup_row == 2 ) help = match_help[vs_match] ;
-	else if( setup_row == 3 ) help = ( const char *const * )home_help[Sys->cs_mode_flag] ;	/* the mode's own */
+	else if( setup_row == 2 ) help = mode == 2 ? ( const char *const * )home_help[12 + vs_match] : match_help[vs_match] ;
+	else if( setup_row == 3 ) help = dmg_help ;
+	else if( setup_row == 4 ) help = ( const char *const * )home_help[Sys->cs_mode_flag] ;	/* the mode's own */
 	else help = exit_help ;
 	/* one line is centred: the game's one-line helps have a blank second, of spaces of either width */
 	{

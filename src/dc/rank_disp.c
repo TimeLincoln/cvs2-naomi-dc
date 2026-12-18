@@ -8,6 +8,7 @@ extern int sprintf( char *s, const char *fmt, ... ) ;
 extern char *strcpy( char *s1, const char *s2 ) ;
 extern char *strcat( char *s1, const char *s2 ) ;
 
+extern void host_rank_caption( int table, Float y ) ;	/* surv.c */
 extern Sint8 pl_name_code[][8] ;	/* each character's name, coded */
 extern char *letter_tbl[] ;	/* the name entry's letters, by letter number */
 
@@ -41,7 +42,7 @@ static char *groove_str[8] = { "  C", "  A", "  P", "  S", "  N", "  K", "EX1", 
 /* the ranking shown: the page's (6 and 7 survival's, 8 the ratio match's) */
 static RANK_DATA *hr_tbl( void )
 {
-	return Sys->cnt_7 == 8 ? RatioRankWork : RankingWork[Sys->cnt_7] ;
+	return Sys->cnt_7 >= 8 ? RatioRankWork[Sys->cnt_7 - 8] : RankingWork[Sys->cnt_7] ;
 }
 
 /* the ranking of the groove chosen on its page, from its top */
@@ -51,7 +52,7 @@ void his_rank_init( void )
 
 	if( Sys->cnt_2 == 0 ) kind = Sys->cnt_1 ;
 	else if( Sys->cnt_2 == 1 ) kind = op_free + 3 ;
-	else if( Sys->cnt_2 == 2 ) kind = Sys->cnt_4 + 6 ;	/* 8: the ratio match's */
+	else if( Sys->cnt_2 == 2 ) kind = Sys->cnt_4 + 6 ;	/* 8 on: the team runs' */
 	Sys->cnt_6 = 0 ;
 	Sys->cnt_7 = kind ;
 	Sys->cnt_5 = 0 ;
@@ -59,10 +60,11 @@ void his_rank_init( void )
 
 void his_rank_move( void )
 {
-	static void ( *disp_tbl[9] )( void ) = {
+	static void ( *disp_tbl[16] )( void ) = {
 		hr_put00, hr_put00, hr_put00,
 		hr_put01, hr_put01, hr_put01,
 		hr_put02, hr_put02, hr_put02,
+		hr_put02, hr_put02, hr_put02, hr_put02, hr_put02, hr_put02, hr_put02,
 	} ;
 
 	if( !Sys->cnt_5 && !Sys->cnt_2 ){
@@ -71,6 +73,7 @@ void his_rank_move( void )
 	}
 	hr_scr() ;
 	disp_tbl[Sys->cnt_7]() ;
+	if( Sys->cnt_7 >= 8 ) host_rank_caption( Sys->cnt_7 - 8, 84.0f ) ;
 }
 
 /* up and down move the five places shown */
@@ -146,7 +149,7 @@ static void hr_put02( void )
 		if( Sys->cnt_7 >= 7 ) hr_put_wins( 228, y + 11, top + i ) ;
 		else hr_put_wins( 252, y + 11, top + i ) ;
 		hr_put_time( 416, y + 33, top + i ) ;
-		if( Sys->cnt_7 == 8 ) hr_put_ticker( 104, y + 38, top + i ) ;
+		if( Sys->cnt_7 >= 8 ) hr_put_ticker( 104, y + 38, top + i ) ;
 		else hr_put_plname02( 104, y + 38, top + i ) ;
 		y += 65 ;
 	}
@@ -255,7 +258,7 @@ static void hr_put_wins( int x, int y, int line )
 		v = rd[line].wins ;
 		if( v >= 99 ) v = 99 ;
 	}
-	if( Sys->cnt_7 == 6 && v >= 48 ){
+	if( ( Sys->cnt_7 == 6 || Sys->cnt_7 >= 12 ) && v >= 48 ){	/* the all tables' */
 		strcpy( buf, "ALL CLEAR" ) ;
 		for( i = 0 ; i < 16 ; i ++ ){
 			if( buf[i] == 0 ) break ;

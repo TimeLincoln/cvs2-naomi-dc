@@ -482,6 +482,12 @@ void enemy_read( PLAYER_WORK *w )
 	static void ( *enemy_read_tbl[] )( PLAYER_WORK *w ) = { em_taiki, em_atack, em_yoke, em_eye } ;
 
 	if( Sys->game_demo_flag ) return ;
+#if defined( HOST_PORT ) && defined( TARGET_DC )
+	{	extern int tag_jumping_in( PLAYER_WORK *w ) ;	/* pl_main.c */
+
+		if( tag_jumping_in( w ) ) return ;
+	}
+#endif
 	if( w->em_timer >= 0x100 ) w->em_timer = 0xff ;
 	if( w->em_timer < 0 ) w->em_timer = 0 ;
 	w->em_status &= 3 ;

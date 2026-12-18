@@ -1217,6 +1217,37 @@ static void team_tex_send( void )
 	}
 }
 
+#if defined( HOST_PORT ) && defined( TARGET_DC )
+/****************************************************************/
+/*			A tag team's pictures in the fight's top bar,		*/
+/*			after a swap or a knockout: the one fighting in the	*/
+/*			large place, then those waiting, then the beaten,	*/
+/*			in grey. Its own buffer: the scene's data is in		*/
+/*			SCENE_BUFF during a fight							*/
+/****************************************************************/
+void tag_faces_send( PLAYER_WORK *pl )
+{
+	static Uint32 buf[0x2000 / 4] __attribute__(( aligned( 32 ) )) ;
+	int i, j ;
+
+	nlSetCommonTextureOffset( 0 ) ;
+	for( i = 0 ; i < pl->team_cnt && i < 3 ; i ++ ){
+		j = ( pl->team_no + i ) % pl->team_cnt ;
+		pic_unpack( buf, pl->team_order[j] + pl->pl_id * 3, 2, 0x2000 ) ;
+		if( j < pl->team_no ){	/* 565, with no alpha: face_grey's formats don't fit */
+			Uint16 *p = ( Uint16 * )buf ;
+			int k, y ;
+
+			for( k = 0 ; k < 0x2000 / 2 ; k ++ ){
+				y = ( ( p[k] >> 11 ) * 30 + ( p[k] >> 6 & 31 ) * 59 + ( p[k] & 31 ) * 11 ) * 7 / 1000 ;
+				p[k] = y << 11 | y << 6 | y ;
+			}
+		}
+		nlCommonTextureReloadA( 0x890 + 2 + pl->pl_id * 3 + i, buf ) ;
+	}
+}
+#endif
+
 /****************************************************************/
 /*			The stage's picture									*/
 /****************************************************************/

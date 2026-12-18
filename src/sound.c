@@ -74,6 +74,9 @@ typedef struct PACK_WORK {
 	Sint8	load ;		/* 012: what loading it returned */
 } PACK_WORK ;
 
+#ifdef HOST_PORT
+extern void host_log( const char *, ... ) ;
+#endif
 void sound_dummy( void *adrs ) ;
 void sound_unlock( void ) ;
 void se_vol_set( int port, Uint8 vol, int pack ) ;
@@ -618,6 +621,10 @@ void pl_sound_load( void )
 		pack_w[4].load = nlsndPackLoad( SND_PACK_ADRS2, 4 ) ;
 		pack_w[4].tbl = pl_se_tbl[pl->pl_type] ;
 	}
+#ifdef HOST_PORT
+	host_log( "sound: fighters' packs for %d and %d: loaded %d %d, %d KB free", player_work[0].pl_type, pl->pl_type, pack_w[3].load,
+		pack_w[3].file == pl->pl_type + SND_PL_FILE ? 0 : pack_w[4].load, ( int )nlsndRemainMem() >> 10 ) ;
+#endif
 	snd_lock = 0 ;
 }
 

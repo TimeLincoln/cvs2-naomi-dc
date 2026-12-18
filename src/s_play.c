@@ -109,7 +109,11 @@ static void round_timer_set( void ) ;
 static void round_timer_type_set( void ) ;
 static void game_move_sub( void ) ;
 static void game_sort_sub( void ) ;
+#ifdef HOST_PORT
+extern void host_log( const char *, ... ) ;
+#endif
 static void game_round_end_ck( void ) ;
+static Uint8 tag_time_up ;	/* a tag match's clock ran out: the side behind has lost the match */
 static void game_round_next( void ) ;
 static void next_demo_ck( void ) ;
 static void pl_hp_recover( void ) ;
@@ -447,7 +451,7 @@ static void start_demo( void )
 		break ;
 	case 1 :
 #ifdef TARGET_DC
-		if( surv_team ) surv_vs_ratio_disp() ;
+		if( surv_team && !Sys->battle_type ) surv_vs_ratio_disp() ;	/* 3 on 3 has no ratios to show */
 		if( Sys->cs_mode_flag == HOME_NETWORK ){
 			switch( match_IO_read() ){
 			case 1 :
@@ -486,7 +490,7 @@ static void start_demo( void )
 		break ;
 	case 2 :
 #ifdef TARGET_DC
-		if( surv_team ) surv_vs_ratio_disp() ;
+		if( surv_team && !Sys->battle_type ) surv_vs_ratio_disp() ;	/* 3 on 3 has no ratios to show */
 		if( Sys->cs_mode_flag == HOME_NETWORK ){
 			switch( match_IO_read() ){
 			case 1 :
@@ -1300,7 +1304,7 @@ static void body_exit( void )
 static void clear_demo( void )
 {
 #ifdef TARGET_DC
-	if( Sys->cs_mode_flag == HOME_SURVIVAL && ( !surv_team || !Sys->entry_flag ) ) SurvivalClearDemo() ;	/* a ratio team's win: the arcade's, its loss: survival's end */
+	if( Sys->cs_mode_flag == HOME_SURVIVAL && ( !surv_team || !Sys->entry_flag || Sys->next_ending ) ) SurvivalClearDemo() ;	/* a ratio team's win: the arcade's, its loss: survival's end */
 	else win_main() ;
 #else
 	win_main() ;
@@ -1608,6 +1612,11 @@ static void game_sort_sub( void )
 /* the clock run down, and the round's end when it runs out or a fighter is beaten */
 static void game_round_end_ck( void )
 {
+#if defined( HOST_PORT ) && defined( TARGET_DC )
+	{	extern int tag_ko_hold( void ) ;	/* pl_main.c */
+		if( tag_ko_hold() ) return ;	/* a tag team's next comes in: the fight goes on, the clock waiting */
+	}
+#endif
 	if( Sys->timer_type != 3 && !Sys->akebono_timer && !( player_work[0].pl_special_req | player_work[1].pl_special_req ) ){
 		if( -- Sys->round_timer1 < 0 ){
 			round_timer_set() ;
@@ -1646,7 +1655,20 @@ static void game_round_next( void )
 	dm_p2 = em->damage_new * 100 / em->damage_max ;
 	if( vital < 0 ) dm_p1 = -1 ;
 	if( em->damage_new < 0 ) dm_p2 = -1 ;
-	if( pl_w->damage_new < 0 && em->damage_new < 0 ){
+	tag_time_up = 0 ;
+#if defined( HOST_PORT ) && defined( TARGET_DC )
+	{	extern int host_tag ;
+		extern int tag_team_left( PLAYER_WORK *w ) ;	/* pl_main.c */
+
+		if( host_tag && Sys->battle_type != BATTLE_SINGLE && Sys->time_over_flag ){
+			tag_time_up = 1 ;
+			dm_p1 = tag_team_left( pl_w ) ;
+			dm_p2 = tag_team_left( em ) ;
+			host_log( "tag: time up, the teams have %d and %d left", dm_p1, dm_p2 ) ;
+		}
+	}
+#endif
+	if( !tag_time_up && pl_w->damage_new < 0 && em->damage_new < 0 ){
 		pl_w->win_flag = -1 ;
 		em->win_flag = -1 ;
 		Sys->win_player = -1 ;
@@ -1669,6 +1691,13 @@ static void game_round_next( void )
 		if( Sys->time_over_flag ) Sys->ko_status = 3 ;
 		else Sys->ko_status = 0 ;
 	}
+#if defined( HOST_PORT ) && defined( TARGET_DC )
+	{	extern int host_tag ;
+
+		if( host_tag ) host_log( "tag: round over, time %d, vitality %d and %d, member %d of %d and %d of %d", Sys->time_over_flag, pl_w->damage_new,
+			em->damage_new, pl_w->team_no + 1, pl_w->team_cnt, em->team_no + 1, em->team_cnt ) ;
+	}
+#endif
 	Sys->complete_flag = 0 ;
 	if( Sys->win_player ){
 		round_win_cnt_up( em ) ;
@@ -1783,7 +1812,10 @@ static void next_demo_ck( void )
 #ifdef TARGET_DC
 	/* survival ends with its ending once every fighter is beaten */
 	if( Sys->cs_mode_flag == HOME_SURVIVAL ){
-		if( Sys->stage > 46 && !Sys->battle_type && !surv_team && Sys->entry_flag ) Sys->next_ending = 1 ;
+		if( Sys->stage > 46 && ( surv_team ? surv_table >= 4 : !Sys->battle_type ) && Sys->entry_flag ) Sys->next_ending = 1 ;
+#ifdef HOST_PORT
+		if( surv_team ) host_log( "survival team: match won, stage %d, table %d, run over %d", Sys->stage, surv_table, Sys->next_ending ) ;
+#endif
 		return ;
 	}
 #endif
@@ -1845,6 +1877,15 @@ static void pl_hp_recover( void )
 }
 
 /* the vitality the winner gets back, by the time left */
+#if defined( HOST_PORT ) && defined( TARGET_DC )
+static Sint16 recover_hp_calc( void ) ;
+
+int tag_ko_recovery( void )	/* pl_main.c: a tag KO's winner gets a round winner's back */
+{
+	return recover_hp_calc() ;
+}
+#endif
+
 static Sint16 recover_hp_calc( void )
 {
 	Sint16 n ;
@@ -1905,7 +1946,7 @@ static void stage_clr_check( PLAYER_WORK *w, PLAYER_WORK *em )
 			Sys->entry_flag &= ~w->pl_flag ;
 			complete_check( em ) ;
 		}
-	} else if( w->team_no == w->team_cnt - 1 ){
+	} else if( w->team_no == w->team_cnt - 1 || tag_time_up ){
 		Sys->stage_clr_flag |= em->pl_flag ;
 		Sys->entry_flag &= ~w->pl_flag ;
 		complete_check( em ) ;

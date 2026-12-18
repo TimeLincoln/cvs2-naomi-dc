@@ -1850,7 +1850,7 @@ static void pl2d_sp0b5( PLAYER_WORK *w )
 			ef_phit_set( w, x, y ) ;
 			catch_out2( w, 83 ) ;
 			gouki_mp_off( em ) ;
-			if( em->damage_new < 0 ){
+			if( pl_finishes( em ) ){
 				w->chr_dir = 0 ;
 				w->routine_0 = PL_FIGHT ;
 				w->routine_1 = 4 ;

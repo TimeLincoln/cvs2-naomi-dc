@@ -323,7 +323,7 @@ void gouki_mp_on( void )
 /****************************************************************/
 void gouki_mp_off( PLAYER_WORK *w )
 {
-	if( Sys->akebono_timer <= -1 && w->damage_new >= 0 ) Sys->akebono_timer = 0 ;
+	if( Sys->akebono_timer <= -1 && !pl_finishes( w ) ) Sys->akebono_timer = 0 ;
 	player_work[0].in_screen = 1 ;
 	player_work[1].in_screen = 1 ;
 }

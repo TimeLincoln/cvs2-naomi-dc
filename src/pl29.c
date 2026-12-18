@@ -928,7 +928,7 @@ void pl29_special( PLAYER_WORK *w )
 	PLAYER_WORK *em = w->vs_player ;
 
 	pl29_sp_tbl[w->pl_sp_kind]( w ) ;
-	if( ( w->pl_sp_kind == 6 || w->pl_sp_kind == 7 || w->pl_sp_kind == 8 || w->pl_sp_kind == 9 ) && em->damage_new < 0 ){
+	if( ( w->pl_sp_kind == 6 || w->pl_sp_kind == 7 || w->pl_sp_kind == 8 || w->pl_sp_kind == 9 ) && pl_finishes( em ) ){
 		lw->win_sp_kind = w->pl_sp_kind ;
 	}
 }

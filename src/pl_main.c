@@ -29,7 +29,15 @@ static void pl_init( PLAYER_WORK *w ) ;
 static void pl_move( PLAYER_WORK *w ) ;
 static void vit_rcv_sub( PLAYER_WORK *w ) ;
 #if defined( HOST_PORT ) && defined( TARGET_DC )
+extern void host_log( const char *, ... ) ;
+int tag_jumping_in( PLAYER_WORK *w ) ;
 static void tag_check( PLAYER_WORK *w ) ;
+static void tag_to( PLAYER_WORK *w, int j, int fallen ) ;
+extern int tag_ko_recovery( void ) ;	/* s_play.c */
+extern void hibiki_mp_off( PLAYER_WORK *w ) ;	/* pl_char.c */
+extern void surv_team_fight_end( PLAYER_WORK *w, int match_won ) ;	/* dc/surv.c, these three */
+extern int surv_member_hp( int slot ) ;
+extern void surv_member_fell( PLAYER_WORK *w ) ;
 static void tag_vital( PLAYER_WORK *w ) ;
 #endif
 
@@ -282,6 +290,9 @@ static void pl_init( PLAYER_WORK *w )
 #if defined( HOST_PORT ) && defined( TARGET_DC )
 	tag_vital( w ) ;
 #endif
+#ifdef HOST_PORT
+	if( host_dmg > 20 && !host_tag ) w->damage_new = w->damage_old = w->damage_max ;	/* 1 HIT and 2 HIT, not tag: the one moving on starts each round whole, not with what it had left */
+#endif
 	pl_char_set( w, 0, 0 ) ;
 	if( Sys->appear_skip ) pl_to_normal( w ) ;
 }
@@ -299,6 +310,8 @@ Uint8 tag_cue[2] ;				/* the computer has just picked an attack script (cpu.c): 
 static Uint8 tag_entry[2] ;	/* frames since the incoming fighter jumped in, 0 when none has */
 
 #define TAG_KICK	8	/* the entry's attack: a jumping heavy kick, this many frames in */
+static Uint8 tag_air[2] ;		/* the incoming fighter has not landed yet */
+static Uint8 tag_ko[2] ;		/* frames a fallen member has lain */
 #define TAG_BEHIND	150	/* how far behind the leaving fighter's place it starts */
 #define TAG_HIGH	90	/* and how far above the floor */
 
@@ -336,13 +349,20 @@ static PLAYER_WORK tag_left[2][3] ;	/* each member as it last left, for its shot
    they fly on, and hit with its data */
 static void tag_keep_shots( PLAYER_WORK *w, int m )
 {
-	PLAYER_WORK *ew ;
+	PLAYER_WORK *ew, *nx ;
 	int i ;
 
 	tag_left[w->pl_id][m] = *w ;
 	for( i = 0 ; i < SHOT_LIST_MAX ; i ++ )
-		for( ew = Hitck_chain_top[i] ; ew ; ew = ew->work_next )
-			if( ew->master_add == w ) ew->master_add = &tag_left[w->pl_id][m] ;
+		for( ew = Hitck_chain_top[i] ; ew ; ew = nx ){
+			nx = ew->work_next ;
+			if( ew->master_add != w ) continue ;
+			if( w->pl_type == 39 && ew == w->pl_shl_adrs ){	/* Chang's companion Choi (kept out from his start, hit like a fighter) is no shot: it goes with him, tagged out or fallen */
+				Push_hitck( ew ) ;
+				continue ;
+			}
+			ew->master_add = &tag_left[w->pl_id][m] ;
+		}
 }
 
 /* one picture of an animation, shown */
@@ -422,6 +442,15 @@ static void tag_enter( PLAYER_WORK *w )
 	pl_char_set( w, 0, 19 ) ;
 	pl_jump_sd( w ) ;
 	tag_entry[w->pl_id] = 1 ;
+	tag_air[w->pl_id] = 1 ;
+}
+
+/* whether w is still on its way in. The computer's scripts wait for it to land (cpu.c): one starting stands the fighter,
+   and in the air that left it standing there, its jump dropped */
+int tag_jumping_in( PLAYER_WORK *w )
+{
+	if( !w->jump_flag ) tag_air[w->pl_id] = 0 ;
+	return host_tag && ( tag_air[w->pl_id] || w->damage_new < 0 ) ;	/* or down, waiting for the next */
 }
 
 /* a tagged-out member's vitality in thousandths, -1 if it never left */
@@ -435,29 +464,37 @@ static void tag_vital( PLAYER_WORK *w )
 {
 	int side = w->pl_id, m = w->team_order[w->team_no] ;
 
-	if( !tag_now ) tag_point[side] = tag_cue[side] = 0 ;
+	if( !tag_now ) tag_point[side] = tag_cue[side] = tag_air[side] = tag_ko[side] = 0 ;
 	if( !host_tag || m < 0 || m > 2 ) return ;
-	if( !tag_now && !Sys->round && !w->team_no ) tag_hp[side][0] = tag_hp[side][1] = tag_hp[side][2] = 0 ;
+	if( !tag_now && !Sys->round && !w->team_no ){
+		tag_hp[side][0] = tag_hp[side][1] = tag_hp[side][2] = 0 ;
+	}
 	if( Sys->cs_mode_flag == HOME_TRAINING ) return ;	/* training fills everyone up */
 	if( Sys->win_player != side && tag_hp[side][m] ) w->damage_new = w->damage_old = w->damage_max * ( tag_hp[side][m] - 1 ) / 1000 ;
 }
 
 /* the member at team place j takes over where this one stands; the two trade places in the order, so the one
    leaving waits among those still to fight */
-static void tag_to( PLAYER_WORK *w, int j )
+static void tag_to( PLAYER_WORK *w, int j, int fallen )
 {
 	int side = w->pl_id, out = w->team_order[w->team_no], in = w->team_order[j] ;
 	__typeof__( w->xyz ) at = w->xyz ;
 	int face = w->chr_dir, gauge = w->sp_gauge, vital ;
 	Uint8 level = w->pl_nando, rank = w->em_level ;	/* the computer's, which the clearing below would lose */
+	int floor_was ;
 
 	if( out < 0 || out > 2 || in < 0 || in > 2 ) return ;
-	tag_exit_set( w ) ;
+	floor_was = w->land_pos ;
+	if( !fallen ) tag_exit_set( w ) ;	/* a fallen one is just gone */
 	tag_keep_shots( w, out ) ;
-	tag_hp[side][out] = w->damage_new * 1000 / w->damage_max + 1 ;
+	tag_hp[side][out] = fallen ? 0 : w->damage_new * 1000 / w->damage_max + 1 ;
 	vital = tag_hp[side][in] ;
-	w->team_order[w->team_no] = in ;
-	w->team_order[j] = out ;
+	if( fallen ) w->team_no = j ;	/* the order as it was: those before the one fighting are out */
+	else {
+		w->team_order[w->team_no] = in ;
+		w->team_order[j] = out ;
+	}
+	w->load_dm_rate = w->team_ratio[in] ;
 	w->load_pl_type = w->team_pl_type[in] ;
 	w->load_color = w->team_color[in] ;
 	Player_work_init( side ) ;
@@ -471,14 +508,26 @@ static void tag_to( PLAYER_WORK *w, int j )
 	tag_now = 1 ;
 	pl_init( w ) ;
 	tag_now = 0 ;
-	w->damage_new = w->damage_old = vital ? w->damage_max * ( vital - 1 ) / 1000 : w->damage_max ;
+	/* as it left, or full; a survival team's one not yet out this match keeps what pl_init gave it, the last match's */
+	if( vital ) w->damage_new = w->damage_old = w->damage_max * ( vital - 1 ) / 1000 ;
+	else if( !( surv_team && !w->pl_enemy_flag ) ) w->damage_new = w->damage_old = w->damage_max ;
+	host_log( "tag: side %d, member %d for %d, character %d, at y %d, floor %d (was %d), stage %d", side, in, out, w->pl_type,
+		( int )at.y.w.h, ( int )w->land_pos, floor_was, stage_type ) ;
 	w->xyz = at ;
-	w->chr_dir = face ;
+	/* facing the opponent: the way the leaving one faced may be away from it (hit from behind, the opponent crossed over),
+	   and the way in is from behind the new facing */
+	face = w->vs_player->xyz.x.w.h > at.x.w.h ? 1 : w->vs_player->xyz.x.w.h < at.x.w.h ? 0 : face ;
+	w->chr_dir = w->pl_chr_dir = face ;
 	w->in_screen = 1 ;
 	pl_to_normal( w ) ;
 	{	/* the gauge on screen: the incoming fighter's groove's */
 		extern void gauge_rebuild( PLAYER_WORK *pl_w ) ;
 		gauge_rebuild( w ) ;
+	}
+	{	/* and the top bar's pictures */
+		extern void tag_faces_send( PLAYER_WORK *pl ) ;	/* tex_load.c */
+
+		tag_faces_send( w ) ;
 	}
 	tag_enter( w ) ;
 }
@@ -529,17 +578,149 @@ static void tag_computer( PLAYER_WORK *w )
 	if( tag_point[side] >= 20 * 60 ) chance = 4 ;
 	if( mine <= 400 && theirs > mine && tag_health( w, best ) > mine ) chance = 8 ;
 	if( ( int )( Rnd() & 31 ) >= chance ) return ;
-	tag_to( w, ( int )( Rnd() & 31 ) > healthier[level] ? other : best ) ;
+	tag_to( w, ( int )( Rnd() & 31 ) > healthier[level] ? other : best, 0 ) ;
 }
 
-/* MP+HK swaps to the next member in the order, HP+MK to the one after, as they are pressed. The pair is taken from
+/* A tag team's member falling doesn't end the round: after a moment on the floor the next one comes in, and the one who
+   won that gets back what a round's winner would. Returns 1 while that is so (s_play.c), 0 when the round is to end: nobody
+   down, or a team with nobody left */
+#define TAG_KO_WAIT	120
+
+static void tag_ko_reward( PLAYER_WORK *w )
+{
+	int n = tag_ko_recovery() ;
+
+	if( surv_team && !w->pl_enemy_flag ){	/* survival's: the whole team's, the waiting ones too */
+		int i, hp ;
+
+		w->recover_damage = n ;
+		surv_team_fight_end( w, 1 ) ;
+		w->recover_damage = 0 ;
+		for( i = 0 ; i < 3 ; i ++ ){
+			if( i != w->team_order[w->team_no] && tag_hp[w->pl_id][i] && ( hp = surv_member_hp( i ) ) >= 0 ) tag_hp[w->pl_id][i] = hp + 1 ;
+		}
+	}
+	w->damage_new = w->damage_new + n > w->damage_max ? w->damage_max : w->damage_new + n ;
+	w->damage_old = w->damage_new ;
+}
+
+static int tag_next_waits( PLAYER_WORK *w )
+{
+	return host_tag && Sys->battle_type != BATTLE_SINGLE && Sys->cs_mode_flag != HOME_TRAINING && w->team_no < w->team_cnt - 1 ;
+}
+
+int pl_has_next( PLAYER_WORK *em )
+{
+	return tag_next_waits( em ) ;
+}
+
+int pl_finishes( PLAYER_WORK *em )
+{
+	return em->damage_new < 0 && !tag_next_waits( em ) ;
+}
+
+int tag_ko_hold( void )
+{
+	int i, down = 0 ;
+
+	if( !host_tag || Sys->battle_type == BATTLE_SINGLE || Sys->cs_mode_flag == HOME_TRAINING ) return 0 ;
+	for( i = 0 ; i < 2 ; i ++ ){
+		PLAYER_WORK *w = &player_work[i] ;
+
+		if( w->damage_new >= 0 ) continue ;
+		if( w->team_no >= w->team_cnt - 1 ) return 0 ;
+		down |= 1 << i ;
+	}
+	for( i = 0 ; i < 2 ; i ++ ){
+		PLAYER_WORK *w = &player_work[i] ;
+
+		if( !( down & 1 << i ) ){
+			tag_ko[i] = 0 ;
+			continue ;
+		}
+		if( ++ tag_ko[i] < TAG_KO_WAIT ) continue ;
+		/* the next one waits for the move that did it to end, so as not to knock its user out of it halfway (a
+		   finishing move's blackout would stay); not for ever */
+		{
+			PLAYER_WORK *a = w->vs_player ;
+
+			if( tag_ko[i] < 250 && ( Sys->akebono_timer <= -1 || ( a->routine_0 == 1 && a->routine_1 >= 2 && a->routine_1 != 4 ) ) ) continue ;
+		}
+		if( Sys->akebono_timer <= -1 ){	/* still dark: the stage back */
+			host_log( "tag: side %d's blackout forced off, after %d frames", 1 - i, tag_ko[i] ) ;
+			hibiki_mp_off( w ) ;
+		}
+		tag_ko[i] = 0 ;
+		host_log( "tag: side %d, member %d of %d is down, the next comes in (vitality %d and %d)", i, w->team_no + 1, w->team_cnt,
+			w->damage_new, w->vs_player->damage_new ) ;
+		if( surv_team && !w->pl_enemy_flag ) surv_member_fell( w ) ;
+		if( w->vs_player->damage_new >= 0 ) tag_ko_reward( w->vs_player ) ;
+		tag_to( w, w->team_no + 1, 1 ) ;
+	}
+	/* a finishing move can go straight to its win pose, invincible, expecting the round to end (Akuma's raging demon):
+	   with the next one in, back to the fight */
+	for( i = 0 ; !down && i < 2 ; i ++ ){
+		PLAYER_WORK *w = &player_work[i] ;
+
+		if( w->win_flag || w->routine_0 != 1 || ( w->routine_1 != 4 && w->routine_1 != 5 ) ) continue ;
+		host_log( "tag: side %d, character %d let out of a round-end pose, at y %d, floor %d, state %d %d", i, w->pl_type,
+			( int )w->xyz.y.w.h, ( int )w->land_pos, w->routine_2, w->routine_3 ) ;
+		if( ( int )w->xyz.y.w.h > ( int )w->land_pos ) pl_to_ochi( w ) ;	/* one finished in the air falls */
+		else pl_to_normal( w ) ;
+	}
+	return down != 0 ;
+}
+
+/* what w's team has left, for the clock running out: each member still in, in thousandths, by its ratio where they differ */
+int tag_team_left( PLAYER_WORK *w )
+{
+	int j, m, hp, sum = 0 ;
+
+	for( j = w->team_no ; j < w->team_cnt && j < 3 ; j ++ ){
+		m = w->team_order[j] ;
+		if( m < 0 || m > 2 ) continue ;
+		if( j == w->team_no ) hp = w->damage_new > 0 ? w->damage_new * 1000 / w->damage_max : 0 ;
+		else if( tag_hp[w->pl_id][m] ) hp = tag_hp[w->pl_id][m] - 1 ;
+		else if( surv_team && !w->pl_enemy_flag ) hp = surv_member_hp( m ) ;
+		else hp = 1000 ;
+		if( hp > 0 ) sum += hp * ( Sys->battle_type == BATTLE_RATIO ? w->team_ratio[m] + 1 : 1 ) ;
+	}
+	return sum ;
+}
+
+/* HP+MK swaps to the next member in the order, MP+HK to the one after, as they are pressed. The pair is taken from
    the buttons while it is held, so that no attack comes out with it */
 static void tag_check( PLAYER_WORK *w )
 {
-	static const Uint32 pair[2] = { KEY_MP | KEY_HK, KEY_HP | KEY_MK } ;
+	static const Uint32 pair[2] = { KEY_HP | KEY_MK, KEY_MP | KEY_HK } ;
 	int k, j ;
 
 	if( !host_tag || Sys->battle_type == BATTLE_SINGLE ) return ;
+	{	/* standing, and not on the floor: said once each time it happens */
+		static Uint8 above[2] ;
+		int off = w->routine_0 == 1 && w->routine_1 == 0 && !w->jump_flag && !w->catch_flag && ( int )w->xyz.y.w.h != ( int )w->land_pos ;
+
+		if( off && !above[w->pl_id] ) host_log( "tag: side %d, character %d stands at y %d, floor %d, state %d %d", w->pl_id, w->pl_type,
+			( int )w->xyz.y.w.h, ( int )w->land_pos, w->routine_2, w->routine_3 ) ;
+		above[w->pl_id] = off ;
+	}
+	{
+		static Uint16 aloft[2] ;
+
+		if( ( int )w->xyz.y.w.h <= ( int )w->land_pos + 16 ) aloft[w->pl_id] = 0 ;
+		else if( ++ aloft[w->pl_id] % 90 == 0 ) host_log( "tag: side %d, character %d aloft %d frames: y %d, floor %d, state %d %d %d %d, jump %d, speed %d, fall %d, entry %d",
+			w->pl_id, w->pl_type, aloft[w->pl_id], ( int )w->xyz.y.w.h, ( int )w->land_pos, w->routine_0, w->routine_1, w->routine_2, w->routine_3,
+			w->jump_flag, ( int )w->rate_y, ( int )w->rate_gy, tag_entry[w->pl_id] ) ;
+	}
+	/* the jump-in stood up before it landed: the jump goes on, and the log says from what */
+	if( tag_jumping_in( w ) && w->damage_new >= 0 && w->routine_0 == 1 && w->routine_1 == 0 && w->routine_2 <= 2 ){
+		host_log( "tag: side %d, character %d's jump-in was cut short: y %d, floor %d, state %d %d, held %x", w->pl_id, w->pl_type,
+			( int )w->xyz.y.w.h, ( int )w->land_pos, w->routine_2, w->routine_3, ( int )w->pl_sw_buff.on ) ;
+		w->routine_2 = 3 ;
+		w->routine_3 = 1 ;
+		w->pl_stand_flag = 0 ;
+		pl_char_set( w, 0, 19 ) ;
+	}
 	if( tag_entry[w->pl_id] ){
 		if( !w->jump_flag ) tag_entry[w->pl_id] = 0 ;	/* down, or knocked out of it */
 		else if( tag_entry[w->pl_id] ++ == TAG_KICK ){
@@ -571,7 +752,7 @@ static void tag_check( PLAYER_WORK *w )
 		w->pl_sp_buff.trg &= ~pair[k] ;
 		w->atck_lever &= ~pair[k] ;
 		if( pressed && tag_free( w ) ){
-			tag_to( w, j ) ;
+			tag_to( w, j, 0 ) ;
 			return ;
 		}
 	}
@@ -679,7 +860,7 @@ void pl_move_2( PLAYER_WORK *w )
 	if( w->pl_dead_vc == 2 ){
 		w->pl_dead_vc = 3 ;
 		w->pl_dead_vc_time = 3 ;
-		slow_time_set( w, 0 ) ;
+		if( w->damage_new >= 0 || pl_finishes( w ) ) slow_time_set( w, 0 ) ;	/* KO slow motion: for a tag team, only its last */
 	}
 	if( w->pl_dead_vc == 3 && -- w->pl_dead_vc_time == 0 ){
 		w->pl_dead_vc = 4 ;

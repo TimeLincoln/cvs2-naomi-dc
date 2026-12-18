@@ -1758,7 +1758,7 @@ static void pl0d_sp0b5( PLAYER_WORK *w )
 		ef_phit_set( w, x, +32 + ( Rnd() & 31 ) ) ;	/* +32 in a register of its own */
 		catch_out2( w, 83 ) ;
 		gouki_mp_off( em ) ;
-		if( em->damage_new < 0 ){
+		if( pl_finishes( em ) ){
 #ifdef CVS2_REV2
 			pls0d_set( w, 5 ) ;
 #endif

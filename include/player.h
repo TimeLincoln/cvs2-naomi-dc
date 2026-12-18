@@ -41,6 +41,14 @@ extern int caldir_xyz( XYZ *from, XYZ *to ) ;	/* the direction from one place to
 extern void dir_move( PLAYER_WORK *w, Sint16 spd ) ;	/* moved along its dir */
 
 extern void pl_to_normal( PLAYER_WORK *w ) ;	/* back to standing in the fight */
+/* em beaten and the fight with it: what a finishing animation waits for (in a tag match, only the last member) */
+#if defined( HOST_PORT ) && defined( TARGET_DC )
+extern int pl_finishes( PLAYER_WORK *em ) ;	/* pl_main.c */
+extern int pl_has_next( PLAYER_WORK *em ) ;	/* a tag match, and em's team has another after em */
+#else
+#define pl_has_next( em )	0
+#define pl_finishes( em )	( ( em )->damage_new < 0 )
+#endif
 extern void pl_to_sit( PLAYER_WORK *w ) ;	/* back to crouching */
 extern void pl_mv05( PLAYER_WORK *w ) ;	/* free move 5, a standing frame run at once: its timers, its moves by routine_1 */
 extern void score_wait_wait( PLAYER_WORK *w ) ;	/* the animation run, then back to standing once it ends */
