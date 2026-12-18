@@ -1010,6 +1010,8 @@ static void mate_disp( void )
 				xr = 255.0f ;
 				xl = 99.0f ;
 			}
+			xl -= 1.0f ;	/* a dot left (player 2's mirrors it) */
+			xr -= 1.0f ;
 			dir = 1.0f ;
 			if( side ){
 				a = xl ;
@@ -1017,8 +1019,8 @@ static void mate_disp( void )
 				xr = 640.0f - a ;
 				dir = -1.0f ;
 			}
-			y1 = Sys->pit_y + 25.0f ;
-			y0 = Sys->pit_y + 12.0f ;	/* the top border level with the large portrait's side vertex */
+			y1 = Sys->pit_y + 26.0f ;
+			y0 = Sys->pit_y + 13.0f ;	/* the top border level with the large portrait's side vertex */
 			mate_quad( xl, xr, y0, y1, y1, dir, 0xffffffff ) ;
 			mate_quad( xl + 3.0f, xr - 3.0f, y0 + 2.0f, y1 - 2.0f, y1, dir, 0xff000000 ) ;	/* the slanted ends 3 across, to look 2 thick as the main bar's */
 			fw = xr - xl - 8.0f ;
