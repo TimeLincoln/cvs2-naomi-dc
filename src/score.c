@@ -434,6 +434,16 @@ static void pit02_mv04( PLAYER_WORK *ew )
 		ew->routine_0 = 0 ;
 		return ;
 	}
+#ifdef HOST_PORT
+	if( host_tag && Sys->battle_type != BATTLE_SINGLE ){	/* a tag match: the counter below the main bar, the number growing away from the line it hangs on */
+		static const Float digit_x[4][2] = { { 0.0f, 0.0f }, { -39.9f, 25.4f }, { -37.1f, 28.2f }, { -34.3f, 31.0f } } ;
+		int nd = win >= 100 ? 3 : win >= 10 ? 2 : 1 ;
+
+		ew->pos.y = ( ew->type ? 65.8f : 0.0f ) - 17.3f ;
+		if( !pl_w->pl_id ) ew->pos.x = digit_x[ew->type][0] + 8.41f ;	/* the right edge on the line at 272: the ones stay, the rest add on the left */
+		else ew->pos.x = digit_x[ew->type][1] - 9.67f - ( 3 - nd ) * 2.8f ;	/* the left edge on the line at 368: all draw in from it */
+	}
+#endif
 	if( !ew->routine_0 ){
 		ew->routine_0 ++ ;
 		ew->in_screen = 1 ;
