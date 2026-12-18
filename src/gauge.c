@@ -237,9 +237,14 @@ static void pit01_01( PLAYER_WORK *ew, PLAYER_WORK *pl_w )
 		ew->draw_type = OBJ_UV_SCROLL ;
 		ew->scroll_v = 0.0f ;
 	}
+	Sint32 hold = pl_w->damage_new ;
+
+#ifdef HOST_PORT
+	if( host_red && host_red_cap[pl_w->pl_id] > hold ) hold = host_red_cap[pl_w->pl_id] ;	/* red health: the layer stays out to the ceiling, behind the yellow */
+#endif
 	ew->scroll_u = ( 1.0f - ( Float )pl_w->damage_old / pl_w->damage_max ) * 0.5f ;
-	if( pl_w->damage_old <= pl_w->damage_new ){
-		pl_w->damage_old = pl_w->damage_new ;
+	if( pl_w->damage_old <= hold ){
+		pl_w->damage_old = hold ;
 		return ;
 	}
 	pl_w->damage_old -= 50 ;
