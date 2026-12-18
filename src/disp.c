@@ -979,6 +979,7 @@ static void mate_disp( void )
 			char full[16] ;
 			const char *sh ;
 			int v, r ;
+			Uint32 ycol ;
 
 			j = w->team_no + 1 + k ;
 			if( j >= w->team_cnt || j > 2 ) break ;
@@ -989,6 +990,14 @@ static void mate_disp( void )
 			hp = v < 0 ? 1.0f : v / 1000.0f ;
 			red = r < 0 ? hp : r / 1000.0f ;
 			if( red < hp ) red = hp ;
+			/* the main bar's rows: undamaged, then the small, medium and large damage's (down to 75, 50 and 25 percent); with red health
+			   the first, from any damage */
+			ycol = 0xffffff18 ;
+			if( host_red ){
+				if( hp < 1.0f ) ycol = 0xffffc108 ;
+			} else if( hp <= 0.25f ) ycol = 0xffff3c08 ;
+			else if( hp <= 0.5f ) ycol = 0xffff7108 ;
+			else if( hp <= 0.75f ) ycol = 0xffffc108 ;
 			xr = 254.0f - ( 1 - k ) * 79.0f ;	/* player 1's, at the bottom edge: the second to tag in nearest the diamond */
 			xl = xr - 75.0f ;	/* a 4 dot gap, white line to white line, to the large portrait's border (leaning the same way) and to the diamond's, and 4 between the two */
 			if( n < 2 ){
@@ -1011,10 +1020,10 @@ static void mate_disp( void )
 			fw = xr - xl - 8.0f ;
 			if( side == 0 ){	/* player 1's drain from the outside, toward the middle: anchored at the right end */
 				if( red > hp ) mate_quad( xr - 4.0f - fw * red, xr - 4.0f, y0 + 3.0f, y1 - 3.0f, y1, dir, 0xffe82010 ) ;
-				mate_quad( xr - 4.0f - fw * hp, xr - 4.0f, y0 + 3.0f, y1 - 3.0f, y1, dir, 0xffffff18 ) ;
+				mate_quad( xr - 4.0f - fw * hp, xr - 4.0f, y0 + 3.0f, y1 - 3.0f, y1, dir, ycol ) ;
 			} else {
 				if( red > hp ) mate_quad( xl + 4.0f, xl + 4.0f + fw * red, y0 + 3.0f, y1 - 3.0f, y1, dir, 0xffe82010 ) ;
-				mate_quad( xl + 4.0f, xl + 4.0f + fw * hp, y0 + 3.0f, y1 - 3.0f, y1, dir, 0xffffff18 ) ;
+				mate_quad( xl + 4.0f, xl + 4.0f + fw * hp, y0 + 3.0f, y1 - 3.0f, y1, dir, ycol ) ;
 			}
 			no2code( pl_name_code[w->team_pl_type[m]], full ) ;
 			sh = full ;
