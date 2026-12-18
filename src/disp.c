@@ -939,21 +939,6 @@ extern int tag_left_vital( int side, int member ) ;	/* pl_main.c */
 extern int tag_left_red( int side, int member ) ;
 extern int no2code( Sint8 *code, char *str ) ;
 
-/* a name's short form for the bar's lettering: those of seven letters or more, which the small lettering would crowd */
-static const char *mate_short( const char *full )
-{
-	static const char *const tbl[][2] = {
-		{ "CHUN-LI", "CHUN" }, { "ZANGIEF", "ZANG" }, { "DHALSIM", "DHAL" }, { "E.HONDA", "HONDA" }, { "MORRIGAN", "MORR" },
-		{ "YAMAZAKI", "YAMA" }, { "BENIMARU", "BENI" }, { "NAKORURU", "NAKO" }, { "KYOSUKE", "KYOS" }, { "HAOHMARU", "HAOH" },
-		{ "S.AKUMA", "S.AKU" }, { "U.RUGAL", "U.RUG" }, { "ROLENTO", "ROLE" }, { "M.BISON", "BISON" }, { "S.GOUKI", "S.GOU" },
-		{ "G.RUGAL", "G.RUG" },
-	} ;
-	int i ;
-
-	for( i = 0 ; i < ( int )( sizeof tbl / sizeof tbl[0] ) ; i ++ ) if( !strcmp( full, tbl[i][0] ) ) return tbl[i][1] ;
-	return full ;
-}
-
 /* a slanted quad of the thin bars between y0 and y1: its ends at xl and xr where the line y = yref cuts them, and leaning
    so that going up they shift by dir (1 to the right, -1 to the left) a dot for a dot: the angle of the middle diamond's sides */
 static void mate_quad( Float xl, Float xr, Float y0, Float y1, Float yref, Float dir, Uint32 col )
@@ -1032,9 +1017,9 @@ static void mate_disp( void )
 				mate_quad( xl + 4.0f, xl + 4.0f + fw * hp, y0 + 3.0f, y1 - 3.0f, y1, dir, 0xffffff18 ) ;
 			}
 			no2code( pl_name_code[w->team_pl_type[m]], full ) ;
-			sh = mate_short( full ) ;
+			sh = full ;
 			mes.x = ( Sint16 )( xl + dir * ( y1 - y0 ) + ( side ? 4.0f : 8.0f ) ) ;	/* player 1's clear of the large portrait's point, about 5 dots off it */
-			mes.y = ( Sint16 )( y0 - 11.0f ) ;
+			mes.y = ( Sint16 )( y0 - 9.0f ) ;
 			mes.type = 31 ;
 			memcpy( mes.str, sh, strlen( sh ) + 1 ) ;
 			FontPut( &mes, 100.0f ) ;
