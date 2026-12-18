@@ -12,6 +12,9 @@ typedef struct {
 	Uint16	flag ;
 } GROOVE_PART ;
 
+#ifdef HOST_PORT
+extern int mate_alive ;	/* disp.c: the vitality bar's work is running, so the HUD is up */
+#endif
 static void pit01_mv00( PLAYER_WORK *ew ) ;
 static void pit01_00( PLAYER_WORK *ew, PLAYER_WORK *pl_w ) ;
 static void pit01_04( PLAYER_WORK *ew, PLAYER_WORK *pl_w ) ;
@@ -136,6 +139,9 @@ static void pit01_00( PLAYER_WORK *ew, PLAYER_WORK *pl_w )
 {
 	Float rate ;
 
+#ifdef HOST_PORT
+	mate_alive = 4 ;	/* the waiting teammates' bars show while this runs: the scenes after the fight clear the gauges' works, not the frame's drawing */
+#endif
 	rate = ( Float )pl_w->damage_new / pl_w->damage_max ;
 	ew->scroll_v = 0.0f ;
 	ew->scroll_u = ( 1.0f - rate ) * 0.5f ;

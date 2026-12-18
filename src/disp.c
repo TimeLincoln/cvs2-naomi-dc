@@ -932,6 +932,10 @@ static void prio_disp( void )
 	}
 }
 
+#ifdef HOST_PORT
+int mate_alive ;	/* set by the vitality bar's work each frame it runs (gauge.c), and spent a frame at a time by the teammates' bars */
+#endif
+
 #if defined( HOST_PORT ) && defined( TARGET_DC )
 extern unsigned long strlen( const char *s ) ;
 extern int strcmp( const char *s1, const char *s2 ) ;
@@ -967,6 +971,8 @@ static void mate_disp( void )
 	int side, k, j, m ;
 
 	if( !host_tag || Sys->battle_type == BATTLE_SINGLE ) return ;
+	if( mate_alive <= 0 ) return ;
+	mate_alive -- ;
 	nlDispStripCoordMode( 0 ) ;
 	for( side = 0 ; side < 2 ; side ++ ){
 		PLAYER_WORK *w = &player_work[side] ;
@@ -1016,14 +1022,14 @@ static void mate_disp( void )
 			y1 = Sys->pit_y + 26.0f ;
 			y0 = Sys->pit_y + 13.0f ;	/* the top border level with the large portrait's side vertex */
 			mate_quad( xl, xr, y0, y1, y1, dir, 0xffffffff ) ;
-			mate_quad( xl + 3.0f, xr - 3.0f, y0 + 2.0f, y1 - 2.0f, y1, dir, 0xff000000 ) ;	/* the slanted ends 3 across, to look 2 thick as the main bar's */
-			fw = xr - xl - 8.0f ;
+			mate_quad( xl + 3.0f, xr - 3.0f, y0 + 2.0f, y1 - 2.0f, y1, dir, 0xff000000 ) ;	/* the slanted ends 3 across, to look 2 thick as the main bar's; the black inside it the same, 2 and 3 */
+			fw = xr - xl - 12.0f ;
 			if( side == 0 ){	/* player 1's drain from the outside, toward the middle: anchored at the right end */
-				if( red > hp ) mate_quad( xr - 4.0f - fw * red, xr - 4.0f, y0 + 3.0f, y1 - 3.0f, y1, dir, 0xffe82010 ) ;
-				mate_quad( xr - 4.0f - fw * hp, xr - 4.0f, y0 + 3.0f, y1 - 3.0f, y1, dir, ycol ) ;
+				if( red > hp ) mate_quad( xr - 6.0f - fw * red, xr - 6.0f, y0 + 4.0f, y1 - 4.0f, y1, dir, 0xffe82010 ) ;
+				mate_quad( xr - 6.0f - fw * hp, xr - 6.0f, y0 + 4.0f, y1 - 4.0f, y1, dir, ycol ) ;
 			} else {
-				if( red > hp ) mate_quad( xl + 4.0f, xl + 4.0f + fw * red, y0 + 3.0f, y1 - 3.0f, y1, dir, 0xffe82010 ) ;
-				mate_quad( xl + 4.0f, xl + 4.0f + fw * hp, y0 + 3.0f, y1 - 3.0f, y1, dir, ycol ) ;
+				if( red > hp ) mate_quad( xl + 6.0f, xl + 6.0f + fw * red, y0 + 4.0f, y1 - 4.0f, y1, dir, 0xffe82010 ) ;
+				mate_quad( xl + 6.0f, xl + 6.0f + fw * hp, y0 + 4.0f, y1 - 4.0f, y1, dir, ycol ) ;
 			}
 			no2code( pl_name_code[w->team_pl_type[m]], full ) ;
 			for( v = ( int )strlen( full ) ; v > 0 && full[v - 1] == ' ' ; v -- ) full[v - 1] = 0 ;	/* the name comes padded with spaces */
