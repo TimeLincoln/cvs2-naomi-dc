@@ -1018,7 +1018,8 @@ static void mate_disp( void )
 			}
 			no2code( pl_name_code[w->team_pl_type[m]], full ) ;
 			sh = full ;
-			mes.x = ( Sint16 )( xl + dir * ( y1 - y0 ) + ( side ? 0.0f : 4.0f ) ) ;	/* from the bar's top left corner, 4 dots in on player 1's */
+			if( side == 0 ) mes.x = ( Sint16 )( xl + ( y1 - y0 ) - 4.0f ) ;	/* player 1's from the bar's top left corner, 4 dots out */
+			else mes.x = ( Sint16 )( xr - ( y1 - y0 ) + 4.0f - 8.0f * strlen( sh ) ) ;	/* player 2's the mirror of it: the name's right end 4 dots past the top right corner (8 a letter) */
 			mes.y = ( Sint16 )( y0 - 13.0f ) ;
 			mes.type = 31 ;
 			memcpy( mes.str, sh, strlen( sh ) + 1 ) ;
