@@ -954,16 +954,17 @@ static const char *mate_short( const char *full )
 	return full ;
 }
 
-/* a slanted quad of the thin bars: its lower edge shifted sl to the right (the main bar's ends lean the same way) */
-static void mate_quad( Float x0, Float y0, Float x1, Float y1, Float sl, Uint32 col )
+/* a slanted quad of the thin bars between y0 and y1: its ends at xl and xr where the line y = yref cuts them, and leaning
+   so that going up they shift by dir (1 to the right, -1 to the left) a dot for a dot: the angle of the middle diamond's sides */
+static void mate_quad( Float xl, Float xr, Float y0, Float y1, Float yref, Float dir, Uint32 col )
 {
 	NLVERTEX00 v[4] ;
 	int i ;
 
-	v[0].x = x0 ; v[0].y = y0 ;
-	v[1].x = x0 + sl ; v[1].y = y1 ;
-	v[2].x = x1 ; v[2].y = y0 ;
-	v[3].x = x1 + sl ; v[3].y = y1 ;
+	v[0].x = xl + dir * ( yref - y0 ) ; v[0].y = y0 ;
+	v[1].x = xl + dir * ( yref - y1 ) ; v[1].y = y1 ;
+	v[2].x = xr + dir * ( yref - y0 ) ; v[2].y = y0 ;
+	v[3].x = xr + dir * ( yref - y1 ) ; v[3].y = y1 ;
 	for( i = 0 ; i < 4 ; i ++ ){
 		v[i].z = 0.1f ;
 		v[i].col = col ;
@@ -973,7 +974,9 @@ static void mate_quad( Float x0, Float y0, Float x1, Float y1, Float sl, Uint32 
 
 /* a tag match's waiting teammates, in place of their portraits above the main bar: each a short name in the HUD's own
    lettering at half its size and a thin bar, yellow for the vitality and red out to the ceiling. The next to tag in is
-   nearest the large portrait. Nothing above 20 dots from the top of the screen (the HUD is 8 down): a television's edge may cut it */
+   nearest the large portrait. The bars end along the middle diamond's sides (its side vertex is 259 across, 25 below the
+   HUD's top, the sides at 45 degrees) and stand on the height of that vertex. Nothing high on the screen: a television's
+   edge may cut it */
 static void mate_disp( void )
 {
 	int side, k, j, m ;
@@ -984,7 +987,7 @@ static void mate_disp( void )
 		PLAYER_WORK *w = &player_work[side] ;
 
 		for( k = 0 ; k < 2 ; k ++ ){
-			Float x0, x1, y0, y1, sl, fx0, fx1, fw, hp, red ;
+			Float xl, xr, y0, y1, dir, fw, hp, red, a ;
 			MES_WORK mes ;
 			char full[16] ;
 			const char *sh ;
@@ -999,33 +1002,31 @@ static void mate_disp( void )
 			hp = v < 0 ? 1.0f : v / 1000.0f ;
 			red = r < 0 ? hp : r / 1000.0f ;
 			if( red < hp ) red = hp ;
-			x0 = 106.0f + k * 76.0f ;
-			x1 = x0 + 72.0f ;
+			xr = 257.0f - ( 1 - k ) * 83.0f ;	/* player 1's, at the bottom edge: the second to tag in nearest the diamond */
+			xl = xr - 81.0f ;	/* 2 off the large portrait's lower side (which leans the same way) and the diamond's, and 2 between the two */
+			dir = 1.0f ;
 			if( side ){
-				Float t = x0 ;
-
-				x0 = 640.0f - x1 ;
-				x1 = 640.0f - t ;
+				a = xl ;
+				xl = 640.0f - xr ;
+				xr = 640.0f - a ;
+				dir = -1.0f ;
 			}
-			sl = side ? -3.0f : 3.0f ;
-			y0 = Sys->pit_y + 21.0f ;
-			y1 = y0 + 7.0f ;
-			mate_quad( x0, y0, x1, y1, sl, 0xffffffff ) ;
-			mate_quad( x0 + 1.0f, y0 + 1.0f, x1 - 1.0f, y1 - 1.0f, sl, 0xff000000 ) ;
-			fx0 = x0 + 2.0f ;
-			fx1 = x1 - 2.0f ;
-			fw = fx1 - fx0 ;
+			y1 = Sys->pit_y + 25.0f ;
+			y0 = y1 - 7.0f ;
+			mate_quad( xl, xr, y0, y1, y1, dir, 0xffffffff ) ;
+			mate_quad( xl + 1.0f, xr - 1.0f, y0 + 1.0f, y1 - 1.0f, y1, dir, 0xff000000 ) ;
+			fw = xr - xl - 4.0f ;
 			if( side == 0 ){	/* player 1's drain from the outside, toward the middle: anchored at the right end */
-				if( red > hp ) mate_quad( fx1 - fw * red, y0 + 2.0f, fx1, y1 - 2.0f, sl, 0xffe82010 ) ;
-				mate_quad( fx1 - fw * hp, y0 + 2.0f, fx1, y1 - 2.0f, sl, 0xffffff18 ) ;
+				if( red > hp ) mate_quad( xr - 2.0f - fw * red, xr - 2.0f, y0 + 2.0f, y1 - 2.0f, y1, dir, 0xffe82010 ) ;
+				mate_quad( xr - 2.0f - fw * hp, xr - 2.0f, y0 + 2.0f, y1 - 2.0f, y1, dir, 0xffffff18 ) ;
 			} else {
-				if( red > hp ) mate_quad( fx0, y0 + 2.0f, fx0 + fw * red, y1 - 2.0f, sl, 0xffe82010 ) ;
-				mate_quad( fx0, y0 + 2.0f, fx0 + fw * hp, y1 - 2.0f, sl, 0xffffff18 ) ;
+				if( red > hp ) mate_quad( xl + 2.0f, xl + 2.0f + fw * red, y0 + 2.0f, y1 - 2.0f, y1, dir, 0xffe82010 ) ;
+				mate_quad( xl + 2.0f, xl + 2.0f + fw * hp, y0 + 2.0f, y1 - 2.0f, y1, dir, 0xffffff18 ) ;
 			}
 			no2code( pl_name_code[w->team_pl_type[m]], full ) ;
 			sh = mate_short( full ) ;
-			mes.x = ( Sint16 )x0 ;
-			mes.y = ( Sint16 )( Sys->pit_y + 12 ) ;
+			mes.x = ( Sint16 )( xl + dir * ( y1 - y0 ) + ( side ? 4.0f : 8.0f ) ) ;	/* player 1's clear of the large portrait's point, about 5 dots off it */
+			mes.y = ( Sint16 )( y0 - 10.0f ) ;
 			mes.type = 31 ;
 			memcpy( mes.str, sh, strlen( sh ) + 1 ) ;
 			FontPut( &mes, 100.0f ) ;
