@@ -181,7 +181,7 @@ static void pit01_00( PLAYER_WORK *ew, PLAYER_WORK *pl_w )
 		break ;
 	}
 #ifdef HOST_PORT
-	if( host_red ) ew->scroll_v = rate <= 0.75f ? -0.005f : 0.0f ;	/* red health: the undamaged row, then the first step's yellow for the rest: no orange or red rows, no pinch pulse */
+	if( host_red ) ew->scroll_v = pl_w->damage_new < pl_w->damage_max ? -0.005f : 0.0f ;	/* red health: the undamaged row only until the first damage, then the first step's yellow throughout: no orange or red rows, no pinch pulse */
 #endif
 }
 
