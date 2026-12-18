@@ -1018,8 +1018,8 @@ static void mate_disp( void )
 			}
 			no2code( pl_name_code[w->team_pl_type[m]], full ) ;
 			sh = full ;
-			mes.x = ( Sint16 )( xl + dir * ( y1 - y0 ) + ( side ? 4.0f : 8.0f ) ) ;	/* player 1's clear of the large portrait's point, about 5 dots off it */
-			mes.y = ( Sint16 )( y0 - 9.0f ) ;
+			mes.x = ( Sint16 )( xl + dir * ( y1 - y0 ) + ( side ? 0.0f : 4.0f ) ) ;	/* from the bar's top left corner, 4 dots in on player 1's */
+			mes.y = ( Sint16 )( y0 - 13.0f ) ;
 			mes.type = 31 ;
 			memcpy( mes.str, sh, strlen( sh ) + 1 ) ;
 			FontPut( &mes, 100.0f ) ;
