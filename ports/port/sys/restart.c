@@ -28,6 +28,7 @@ void* host_tag_bank(int i) {
 }
 
 int host_tag;       /* the match is a tag one, chosen in the mode menu (or a replay's) */
+int host_dmg = 4;   /* the match's damage, in quarters (4 is as the game has it), chosen on the setup screen (or a replay's) */
 unsigned int host_seed_salt;   /* the clock at the start, for the game's own draws; 0 in netplay, both sides alike */
 int host_netplay;   /* a netplay match: both sides alike, so none of this player's own files */
 int host_cheats;    /* HOST_CHEAT_* bits, from cvs2.cfg and F1's CHEATS; never in netplay or a test run */
@@ -129,5 +130,6 @@ void host_restart(void) {
 void host_game_state(void (*add)(void* p, size_t n, const char* name)) {
     state_add_kept(tag_ram, sizeof tag_ram, "tag fighters");
     add(&host_tag, sizeof host_tag, "tag match");
+    add(&host_dmg, sizeof host_dmg, "damage");
     gr_state(add);
 }

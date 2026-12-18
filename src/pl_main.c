@@ -290,6 +290,9 @@ static void pl_init( PLAYER_WORK *w )
 #if defined( HOST_PORT ) && defined( TARGET_DC )
 	tag_vital( w ) ;
 #endif
+#ifdef HOST_PORT
+	if( host_dmg > 20 && !host_tag ) w->damage_new = w->damage_old = w->damage_max ;	/* 1 HIT and 2 HIT, not tag: the one moving on starts each round whole, not with what it had left */
+#endif
 	pl_char_set( w, 0, 0 ) ;
 	if( Sys->appear_skip ) pl_to_normal( w ) ;
 }
