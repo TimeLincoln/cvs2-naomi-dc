@@ -354,7 +354,7 @@ static void surv_vs_ratio_disp( void )
 			GTrPrint( ( int )( ( x + x1 ) / 2.0f - 8.0f ), 414, 16, "%d", share ) ;
 			x = x1 ;
 		}
-		GTrPrint( ( int )x0, 392, 16, "RATIO" ) ;
+		GTrPrint( ( int )x0, 388, 16, "RATIO" ) ;
 	}
 }
 #endif
