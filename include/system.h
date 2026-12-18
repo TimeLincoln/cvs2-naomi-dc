@@ -28,6 +28,8 @@ extern int host_inputs ;	/* the host's input history (disp.c's inputs_move): 1 s
 extern int host_hitboxes ;	/* the host's hitbox overlay (disp.c's hitbox_disp): 1 draws the boxes the hit checks use */
 extern void *host_tag_bank( int i ) ;
 extern int host_tag ;	/* the host's tag = on: MP+HK or HP+MK brings a waiting team member in (pl_main.c) */
+extern int host_red ;	/* red health on (the setup screen's RED HEALTH row, or a replay's): a part of each hit can come back (hit.c, pl_main.c) */
+extern int host_red_cap[2] ;	/* each side's fighter's ceiling for it: the most its vitality can heal back to */
 extern int host_dmg ;	/* the match's damage, from the setup screen's DAMAGE row or a replay's (hit.c): 1 to 20 quarters of the game's (4 as it is), 21 and 22 the first to land 2 hits or 1 */
 extern int host_cheats ;	/* the host's cheats: bits 1 vitality, 2 gauge, 4 clock, kept full for both sides (s_play.c's cheat_apply) */
 extern int host_english ;	/* the host's language = en: the Dreamcast's English patch */

@@ -24,7 +24,7 @@ In the ports (PC and Linux unless noted):
   A reroll costs 500 GP.
 - **Tag matches (Dreamcast):** Ratio Tag and 3 on 3 Tag in Arcade, VS and Training, and in Survival, where Ratio and 3 on 3 teams (with or without tag) play All or Endless, each with its own ranking. In a tag match a knockout brings in the next member and the fight goes on until a team is out, on one clock: when it runs out the team with more health left wins. MP+HK or HP+MK swaps
   in a waiting team member mid-round, and the computer tags too.
-- **Mode setup screen (Dreamcast):** team, EX, match length and a damage multiplier (0.25X to 5X in quarters, or 2 HIT and 1 HIT, for every team type) on one page.
+- **Mode setup screen (Dreamcast):** team, EX, match length, a damage multiplier (0.25X to 5X in quarters, or 2 HIT and 1 HIT, for every team type) and red health on one page. With red health on, a quarter of the damage a fighter takes can come back. In tag matches, as in MvC2, a member out of play heals it after five seconds and loses what is left when tagged in. In the others a won round heals back to the ceiling at least, with the round's bonus on top. Not in Training.
 - **VS sets and VS EX (Dreamcast):** a single match or first to 3, 5 or 10. In VS EX the players draft cards before the
   first match, and the loser of each match in a set picks another.
 - **Arcade EX (Dreamcast):** Survival EX's cards after each match won in Arcade.

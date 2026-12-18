@@ -1984,12 +1984,13 @@ static int setup_shown( int mode, int row )
 {
 	if( row == 1 ) return mode != 3 ;
 	if( row == 2 ) return mode == 1 || mode == 2 ;
+	if( row == 4 ) return mode != 3 ;
 	return 1 ;
 }
 
 /* the settings list is a window of SETUP_VIS rows that follows the cursor, so START and EXIT stay in the panel at its foot
    however many rows there are: SETUP_FOOT is the first of those two */
-#define SETUP_FOOT	4
+#define SETUP_FOOT	5
 #define SETUP_VIS	5
 static int setup_top ;	/* the first row of the window, counted among the rows shown */
 
@@ -2024,14 +2025,14 @@ Float host_setup_row_y( int mode, int row )
 #define SETUP_FOOT_X( row )	( ( row ) == SETUP_FOOT ? 250.0f : 420.0f )	/* START's and EXIT's middles */
 
 /* the screen: mode 0 ARCADE, 1 VERSUS, 2 SURVIVAL, 3 TRAINING; row the cursor's (team, ex, match, start, exit) */
-void host_setup_draw( int mode, int setup_row, int team_kind, int ex_on, int vs_match, int dmg )
+void host_setup_draw( int mode, int setup_row, int team_kind, int ex_on, int vs_match, int dmg, int red_on )
 {
 	static const char *const team[5] = { "RATIO", "3 ON 3", "SINGLE", "RATIO TAG", "3 ON 3 TAG" } ;
 	static const char *const type[2] = { "ALL", "ENDLESS" } ;
 	static const char *const title[4] = { "ARCADE", "VS", "SURVIVAL", "TRAINING" } ;
 	static const char *const ex[2] = { "OFF", "ON" } ;
 	static const char *const match[4] = { "SINGLE", "FT3", "FT5", "FT10" } ;
-	static const char *const label[6] = { "TEAM", "EX", "MATCH", "DAMAGE", "START", "EXIT" } ;
+	static const char *const label[7] = { "TEAM", "EX", "MATCH", "DAMAGE", "RED HEALTH", "START", "EXIT" } ;
 	/* the help, for the row under the cursor and the choice it shows: the game's own lines where it has them (home_help,
 	   in the English patch's words), the EX and set menus' before this screen, and the tag line for tag */
 	static const char *tag_help[2] = { "", "MK+HP or MP+HK to tag." } ;	/* under the team's own line */
@@ -2044,6 +2045,7 @@ void host_setup_draw( int mode, int setup_row, int team_kind, int ex_on, int vs_
 		{ "First to win 5 rounds wins.", "" },
 		{ "First to win 10 rounds wins.", "" } } ;
 	static const char *const exit_help[2] = { "Back to the mode select.", "" } ;
+	static const char *const red_help[2] = { "", "" } ;	/* the red health row's: left for its words to be set */
 	static const char *const dmg_help[2] = { "", "" } ;	/* the damage row's: left for its words to be set */
 	extern char **home_help[] ;	/* home_menu.c */
 	const char *const *help ;
@@ -2058,7 +2060,7 @@ void host_setup_draw( int mode, int setup_row, int team_kind, int ex_on, int vs_
 	setup_scroll( mode, setup_row ) ;
 	if( setup_top > 0 ) for( i = 0 ; i < 6 ; i ++ ) host_box( 320.0f - i * 2.0f - 1.0f, 90.0f - i, 320.0f + i * 2.0f + 1.0f, 91.0f - i, 1.2f, 0xff707070u ) ;	/* more above */
 	if( setup_top + SETUP_VIS < setup_pos( mode, SETUP_FOOT ) ) for( i = 0 ; i < 6 ; i ++ ) host_box( 320.0f - i * 2.0f - 1.0f, 286.0f + i, 320.0f + i * 2.0f + 1.0f, 287.0f + i, 1.2f, 0xff707070u ) ;	/* and below */
-	for( row = 0 ; row < 6 ; row ++ ){
+	for( row = 0 ; row < 7 ; row ++ ){
 		int here = row == setup_row ;
 		Uint32 name = here ? 0xffffffffu : 0xff707070u, lit = 0xffffc800u, off = here ? 0xffffffffu : 0xff707070u ;
 
@@ -2082,12 +2084,12 @@ void host_setup_draw( int mode, int setup_row, int team_kind, int ex_on, int vs_
 				host_box( 574.0f - i * 2.0f, y + 10.0f - i - 1.0f, 576.0f - i * 2.0f, y + 10.0f + i + 1.0f, 1.2f, off ) ;
 			}
 		}
-		if( row == 1 ){	/* both, about the values' middle: ON before OFF */
+		if( row == 1 || row == 4 ){	/* both, about the values' middle: ON before OFF */
 			Float x = 466.0f + ( host_font_width( ex[0], 19.0f ) + 30.0f + host_font_width( ex[1], 19.0f ) ) / 2.0f ;
 
 			for( i = 0 ; i < 2 ; i ++ ){
 				x -= host_font_width( ex[i], 19.0f ) ;
-				setup_word( x, y, ex[i], 19.0f, ex_on == i ? lit : off ) ;
+				setup_word( x, y, ex[i], 19.0f, ( row == 1 ? ex_on : red_on ) == i ? lit : off ) ;
 				x -= 30.0f ;
 			}
 		}
@@ -2102,7 +2104,8 @@ void host_setup_draw( int mode, int setup_row, int team_kind, int ex_on, int vs_
 	} else if( setup_row == 1 ) help = mode == 1 ? vs_ex_help : ex_help ;
 	else if( setup_row == 2 ) help = mode == 2 ? ( const char *const * )home_help[12 + vs_match] : match_help[vs_match] ;
 	else if( setup_row == 3 ) help = dmg_help ;
-	else if( setup_row == 4 ) help = ( const char *const * )home_help[Sys->cs_mode_flag] ;	/* the mode's own */
+	else if( setup_row == 4 ) help = red_help ;
+	else if( setup_row == 5 ) help = ( const char *const * )home_help[Sys->cs_mode_flag] ;	/* the mode's own */
 	else help = exit_help ;
 	/* one line is centred: the game's one-line helps have a blank second, of spaces of either width */
 	{

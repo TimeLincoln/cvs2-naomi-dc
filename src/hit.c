@@ -2557,7 +2557,22 @@ static void total_calc( PLAYER_WORK *dm_w, HIT_DATA *atck_ad )
 	} else
 #endif
 	if( Sys->game_status != PLAY_DEMO ){
+#ifdef HOST_PORT
+		int was = dm_w->damage_new ;
+
+#endif
 		if( Sys->life_type[dm_w->pl_id] != 3 ) dm_w->damage_new = dm_w->damage_new - vital_buff0[dm_w->pl_id] ;
+#ifdef HOST_PORT
+		if( host_red && was > 0 && Sys->cs_mode_flag != HOME_TRAINING ){
+			/* red health: a quarter of what the fighter lost can come back, so the ceiling falls by the other three; a guard's
+			   chip takes the ceiling down as far as the vitality, and leaves nothing to come back */
+			int lost = was - ( dm_w->damage_new > 0 ? dm_w->damage_new : 0 ), *cap = &host_red_cap[dm_w->pl_id] ;
+
+			*cap -= dm_w->dam_type == -1 ? lost : lost * 3 / 4 ;
+			if( *cap < dm_w->damage_new ) *cap = dm_w->damage_new ;
+			if( *cap < 0 ) *cap = 0 ;
+		}
+#endif
 	}
 #ifdef CVS2_REV2
 	vital_total[dm_w->pl_id] = vital_buff0[dm_w->pl_id] + vital_total[dm_w->pl_id] ;	/* the Dreamcast's doesn't start it again here */

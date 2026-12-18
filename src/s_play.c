@@ -111,6 +111,8 @@ static void game_move_sub( void ) ;
 static void game_sort_sub( void ) ;
 #ifdef HOST_PORT
 extern void host_log( const char *, ... ) ;
+extern void red_move( void ) ;	/* pl_main.c: red health */
+extern int red_gap( PLAYER_WORK *w ) ;
 #endif
 static void game_round_end_ck( void ) ;
 static Uint8 tag_time_up ;	/* a tag match's clock ran out: the side behind has lost the match */
@@ -1003,6 +1005,9 @@ static void body_score( void )
 				if( Sys->win_player == ctr ){
 					w->pl_demo_bit |= 16 ;
 					w->recover_damage = recover_hp_calc_s( w ) ;
+#ifdef HOST_PORT
+					w->recover_damage += red_gap( w ) ;	/* red health: back to the ceiling at least, the bonus on top */
+#endif
 					w->keep_damage_new = w->damage_new + w->recover_damage ;
 					if( w->keep_damage_new > w->damage_max ){
 						w->recover_damage = w->damage_max - w->damage_new ;
@@ -1264,6 +1269,9 @@ static void body_exit( void )
 				if( Sys->win_player == ctr ){
 					pl_w->keep_damage_new = pl_w->damage_new ;
 					pl_w->recover_damage = recover_hp_calc() ;
+#ifdef HOST_PORT
+					pl_w->recover_damage += red_gap( pl_w ) ;	/* red health: back to the ceiling at least, the bonus on top */
+#endif
 					if( surv_team ) surv_team_fight_end( pl_w, 0 ) ;
 				} else {
 					pl_w->keep_damage_new = pl_w->damage_max ;
@@ -1614,6 +1622,8 @@ static void game_round_end_ck( void )
 {
 #if defined( HOST_PORT ) && defined( TARGET_DC )
 	{	extern int tag_ko_hold( void ) ;	/* pl_main.c */
+		red_move() ;
+
 		if( tag_ko_hold() ) return ;	/* a tag team's next comes in: the fight goes on, the clock waiting */
 	}
 #endif
