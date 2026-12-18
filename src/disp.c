@@ -1026,6 +1026,7 @@ static void mate_disp( void )
 				mate_quad( xl + 4.0f, xl + 4.0f + fw * hp, y0 + 3.0f, y1 - 3.0f, y1, dir, ycol ) ;
 			}
 			no2code( pl_name_code[w->team_pl_type[m]], full ) ;
+			for( v = ( int )strlen( full ) ; v > 0 && full[v - 1] == ' ' ; v -- ) full[v - 1] = 0 ;	/* the name comes padded with spaces */
 			sh = full ;
 			if( side == 0 ) mes.x = ( Sint16 )( xl + ( y1 - y0 ) - 4.0f ) ;	/* player 1's from the bar's top left corner, 4 dots out */
 			else mes.x = ( Sint16 )( xr - ( y1 - y0 ) + 4.0f - 8.0f * strlen( sh ) ) ;	/* player 2's the mirror of it: the name's right end 4 dots past the top right corner (8 a letter) */
