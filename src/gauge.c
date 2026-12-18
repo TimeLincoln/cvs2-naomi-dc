@@ -181,7 +181,7 @@ static void pit01_00( PLAYER_WORK *ew, PLAYER_WORK *pl_w )
 		break ;
 	}
 #ifdef HOST_PORT
-	if( host_red ) ew->scroll_v = 0.0f ;	/* red health: the bar stays yellow, not shifting to its orange and red rows as it falls or in the pinch */
+	if( host_red ) ew->scroll_v = rate <= 0.75f ? -0.005f : 0.0f ;	/* red health: the undamaged row, then the first step's yellow for the rest: no orange or red rows, no pinch pulse */
 #endif
 }
 
