@@ -462,6 +462,23 @@ int tag_jumping_in( PLAYER_WORK *w )
 /* red health, each frame: the ceiling never under the vitality, and in a tag match the waiting members heal. As MvC2's
    does: a member out of play gets, after 300 frames, a 144th of its bar every 50 until it is back to its ceiling; coming
    in forfeits what is left */
+/* the side's fighter is the team's last: no member waits to come in */
+static int red_last( PLAYER_WORK *w, int side )
+{
+	int j, m ;
+
+	if( host_tag && Sys->battle_type != BATTLE_SINGLE ){
+		for( j = 0 ; j < w->team_cnt && j < 3 ; j ++ ){
+			if( j == w->team_no ) continue ;
+			m = w->team_order[j] ;
+			if( m < 0 || m > 2 ) continue ;
+			if( tag_hp[side][m] == 0 || tag_hp[side][m] > 1 ) return 0 ;	/* never left, or left with some vitality */
+		}
+		return 1 ;
+	}
+	return w->team_no + 1 >= w->team_cnt ;
+}
+
 void red_move( void )
 {
 	int side, j, m ;
@@ -471,6 +488,7 @@ void red_move( void )
 		PLAYER_WORK *w = &player_work[side] ;
 
 		if( w->damage_new > host_red_cap[side] ) host_red_cap[side] = w->damage_new ;
+		if( w->damage_new <= 0 && host_red_cap[side] > 0 && red_last( w, side ) ) host_red_cap[side] = 0 ;	/* the last of a team defeated: no red health left on its bar */
 		if( !host_tag || Sys->battle_type == BATTLE_SINGLE ) continue ;
 		for( j = w->team_no + 1 ; j < w->team_cnt && j < 3 ; j ++ ){
 			m = w->team_order[j] ;
