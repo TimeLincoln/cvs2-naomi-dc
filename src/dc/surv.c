@@ -1987,16 +1987,41 @@ static int setup_shown( int mode, int row )
 	return 1 ;
 }
 
-Float host_setup_row_y( int mode, int row )
+/* the settings list is a window of SETUP_VIS rows that follows the cursor, so START and EXIT stay in the panel at its foot
+   however many rows there are: SETUP_FOOT is the first of those two */
+#define SETUP_FOOT	4
+#define SETUP_VIS	5
+static int setup_top ;	/* the first row of the window, counted among the rows shown */
+
+static int setup_pos( int mode, int row )
 {
 	int i, n = 0 ;
 
-	if( row >= 4 ) return 330.0f ;
 	for( i = 0 ; i < row ; i ++ ) if( setup_shown( mode, i ) ) n ++ ;
-	return 98.0f + n * 40.0f ;
+	return n ;
 }
 
-#define SETUP_FOOT_X( row )	( ( row ) == 4 ? 250.0f : 420.0f )	/* START's and EXIT's middles */
+static void setup_scroll( int mode, int cur )
+{
+	int count = setup_pos( mode, SETUP_FOOT ) ;
+
+	if( cur < SETUP_FOOT ){
+		int p = setup_pos( mode, cur ) ;
+
+		if( p < setup_top ) setup_top = p ;
+		if( p > setup_top + SETUP_VIS - 1 ) setup_top = p - SETUP_VIS + 1 ;
+	}
+	if( setup_top > count - SETUP_VIS ) setup_top = count - SETUP_VIS ;
+	if( setup_top < 0 ) setup_top = 0 ;
+}
+
+Float host_setup_row_y( int mode, int row )
+{
+	if( row >= SETUP_FOOT ) return 300.0f ;
+	return 98.0f + ( setup_pos( mode, row ) - setup_top ) * 40.0f ;
+}
+
+#define SETUP_FOOT_X( row )	( ( row ) == SETUP_FOOT ? 250.0f : 420.0f )	/* START's and EXIT's middles */
 
 /* the screen: mode 0 ARCADE, 1 VERSUS, 2 SURVIVAL, 3 TRAINING; row the cursor's (team, ex, match, start, exit) */
 void host_setup_draw( int mode, int setup_row, int team_kind, int ex_on, int vs_match, int dmg )
@@ -2030,14 +2055,18 @@ void host_setup_draw( int mode, int setup_row, int team_kind, int ex_on, int vs_
 	setup_text( 320.0f, 30.0f, title[mode], 30.0f, 0xffffffffu ) ;
 	host_box( 0.0f, 66.0f, 640.0f, 69.0f, 1.8f, 0xffe8e8e8u ) ;
 	host_box( 52.0f, 80.0f, 588.0f, 336.0f, 106.0f, 0x90200800u ) ;
+	setup_scroll( mode, setup_row ) ;
+	if( setup_top > 0 ) for( i = 0 ; i < 6 ; i ++ ) host_box( 320.0f - i * 2.0f - 1.0f, 90.0f - i, 320.0f + i * 2.0f + 1.0f, 91.0f - i, 1.2f, 0xff707070u ) ;	/* more above */
+	if( setup_top + SETUP_VIS < setup_pos( mode, SETUP_FOOT ) ) for( i = 0 ; i < 6 ; i ++ ) host_box( 320.0f - i * 2.0f - 1.0f, 286.0f + i, 320.0f + i * 2.0f + 1.0f, 287.0f + i, 1.2f, 0xff707070u ) ;	/* and below */
 	for( row = 0 ; row < 6 ; row ++ ){
 		int here = row == setup_row ;
 		Uint32 name = here ? 0xffffffffu : 0xff707070u, lit = 0xffffc800u, off = here ? 0xffffffffu : 0xff707070u ;
 
 		if( !setup_shown( mode, row ) ) continue ;
+		if( row < SETUP_FOOT && ( setup_pos( mode, row ) < setup_top || setup_pos( mode, row ) >= setup_top + SETUP_VIS ) ) continue ;	/* out of the window */
 		y = host_setup_row_y( mode, row ) ;
-		if( here && row < 4 ) host_box( 50.0f, y - 9.0f, 591.0f, y + 27.0f, 105.0f, 0xfff02800u ) ;	/* START and EXIT only light */
-		if( row >= 4 ) setup_text( SETUP_FOOT_X( row ), y, label[row], 19.0f, name ) ;
+		if( here && row < SETUP_FOOT ) host_box( 50.0f, y - 9.0f, 591.0f, y + 27.0f, 105.0f, 0xfff02800u ) ;	/* START and EXIT only light */
+		if( row >= SETUP_FOOT ) setup_text( SETUP_FOOT_X( row ), y, label[row], 19.0f, name ) ;
 		else setup_word( 95.0f, y, mode == 2 && row == 2 ? "TYPE" : label[row], 19.0f, name ) ;
 		if( row == 0 || row == 2 || row == 3 ){	/* one choice shown, between its arrows */
 			if( row == 3 ){	/* the multiplier, by its quarters: 0.25X to 5.00X */
