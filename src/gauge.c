@@ -180,6 +180,9 @@ static void pit01_00( PLAYER_WORK *ew, PLAYER_WORK *pl_w )
 		ew->scroll_v = -( ew->timer0 * 0.003f ) + 0.006f ;
 		break ;
 	}
+#ifdef HOST_PORT
+	if( host_red ) ew->scroll_v = 0.0f ;	/* red health: the bar stays yellow, not shifting to its orange and red rows as it falls or in the pinch */
+#endif
 }
 
 /*--------------------------------------------------------------*/
