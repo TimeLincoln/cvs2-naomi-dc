@@ -17,7 +17,7 @@ typedef struct MES_FONT {
 	Sint32	low;	/* 1: the letters of the texture's lower half */
 } MES_FONT;
 
-static const MES_FONT mes_font_tbl[31] = {
+static const MES_FONT mes_font_tbl[32] = {
 	{ { 0, 0, 0, 0 }, 12.0f, 9.0f, 0 },
 	{ { 0, 0, 0, 0 }, 16.0f, 12.0f, 0 },
 	{ { 1, 1, 1, 1 }, 16.0f, 12.0f, 0 },
@@ -49,6 +49,7 @@ static const MES_FONT mes_font_tbl[31] = {
 	{ { 16, 16, 16, 16 }, 16.0f, 14.0f, 0 },
 	{ { 17, 17, 17, 17 }, 16.0f, 14.0f, 0 },
 	{ { 11, 11, 11, 11 }, 16.0f, 14.0f, 0 },
+	{ { 0, 0, 0, 0 }, 8.0f, 7.0f, 1 },	/* 31: the name font's (16) at half the size: the waiting teammates' names (disp.c) */
 } ;
 
 /* the letters' colours; marks 0x99 and 0x9a take the colour four on */

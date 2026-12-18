@@ -85,6 +85,9 @@ void Pit01_set( PLAYER_WORK *pl_w )
 	if( Sys->battle_type == BATTLE_SINGLE ) n = 1 ;
 	else n = pl_w->team_cnt - pl_w->team_no ;
 	for( j = 0, k = i = 0 ; j < n ; j ++, i += 2, k += 2 ){
+#ifdef HOST_PORT
+		if( j > 0 && host_tag ) break ;	/* a tag match: the waiting members are a name and a bar (disp.c), not portraits */
+#endif
 		if( ( ew = Pull_work( NULL, 5, 1 ) ) == NULL ) return ;
 		ew->jmp_addr = pit01_mv01 ;
 		ew->draw_type |= OBJ_POS ;

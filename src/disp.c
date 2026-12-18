@@ -932,6 +932,108 @@ static void prio_disp( void )
 	}
 }
 
+#if defined( HOST_PORT ) && defined( TARGET_DC )
+extern unsigned long strlen( const char *s ) ;
+extern int strcmp( const char *s1, const char *s2 ) ;
+extern int tag_left_vital( int side, int member ) ;	/* pl_main.c */
+extern int tag_left_red( int side, int member ) ;
+extern int no2code( Sint8 *code, char *str ) ;
+
+/* a name's short form for the bar's lettering: those of seven letters or more, which the small lettering would crowd */
+static const char *mate_short( const char *full )
+{
+	static const char *const tbl[][2] = {
+		{ "CHUN-LI", "CHUN" }, { "ZANGIEF", "ZANG" }, { "DHALSIM", "DHAL" }, { "E.HONDA", "HONDA" }, { "MORRIGAN", "MORR" },
+		{ "YAMAZAKI", "YAMA" }, { "BENIMARU", "BENI" }, { "NAKORURU", "NAKO" }, { "KYOSUKE", "KYOS" }, { "HAOHMARU", "HAOH" },
+		{ "S.AKUMA", "S.AKU" }, { "U.RUGAL", "U.RUG" }, { "ROLENTO", "ROLE" }, { "M.BISON", "BISON" }, { "S.GOUKI", "S.GOU" },
+		{ "G.RUGAL", "G.RUG" },
+	} ;
+	int i ;
+
+	for( i = 0 ; i < ( int )( sizeof tbl / sizeof tbl[0] ) ; i ++ ) if( !strcmp( full, tbl[i][0] ) ) return tbl[i][1] ;
+	return full ;
+}
+
+/* a slanted quad of the thin bars: its lower edge shifted sl to the right (the main bar's ends lean the same way) */
+static void mate_quad( Float x0, Float y0, Float x1, Float y1, Float sl, Uint32 col )
+{
+	NLVERTEX00 v[4] ;
+	int i ;
+
+	v[0].x = x0 ; v[0].y = y0 ;
+	v[1].x = x0 + sl ; v[1].y = y1 ;
+	v[2].x = x1 ; v[2].y = y0 ;
+	v[3].x = x1 + sl ; v[3].y = y1 ;
+	for( i = 0 ; i < 4 ; i ++ ){
+		v[i].z = 0.1f ;
+		v[i].col = col ;
+	}
+	nlDispStripTrnsl( 4, v ) ;
+}
+
+/* a tag match's waiting teammates, in place of their portraits above the main bar: each a short name in the HUD's own
+   lettering at half its size and a thin bar, yellow for the vitality and red out to the ceiling. The next to tag in is
+   nearest the large portrait. Nothing above 20 dots from the top of the screen (the HUD is 8 down): a television's edge may cut it */
+static void mate_disp( void )
+{
+	int side, k, j, m ;
+
+	if( !host_tag || Sys->battle_type == BATTLE_SINGLE ) return ;
+	nlDispStripCoordMode( 0 ) ;
+	for( side = 0 ; side < 2 ; side ++ ){
+		PLAYER_WORK *w = &player_work[side] ;
+
+		for( k = 0 ; k < 2 ; k ++ ){
+			Float x0, x1, y0, y1, sl, fx0, fx1, fw, hp, red ;
+			MES_WORK mes ;
+			char full[16] ;
+			const char *sh ;
+			int v, r ;
+
+			j = w->team_no + 1 + k ;
+			if( j >= w->team_cnt || j > 2 ) break ;
+			m = w->team_order[j] ;
+			if( m < 0 || m > 2 || w->team_pl_type[m] < 0 ) continue ;
+			v = tag_left_vital( side, m ) ;
+			r = tag_left_red( side, m ) ;
+			hp = v < 0 ? 1.0f : v / 1000.0f ;
+			red = r < 0 ? hp : r / 1000.0f ;
+			if( red < hp ) red = hp ;
+			x0 = 106.0f + k * 76.0f ;
+			x1 = x0 + 72.0f ;
+			if( side ){
+				Float t = x0 ;
+
+				x0 = 640.0f - x1 ;
+				x1 = 640.0f - t ;
+			}
+			sl = side ? -3.0f : 3.0f ;
+			y0 = Sys->pit_y + 21.0f ;
+			y1 = y0 + 7.0f ;
+			mate_quad( x0, y0, x1, y1, sl, 0xffffffff ) ;
+			mate_quad( x0 + 1.0f, y0 + 1.0f, x1 - 1.0f, y1 - 1.0f, sl, 0xff000000 ) ;
+			fx0 = x0 + 2.0f ;
+			fx1 = x1 - 2.0f ;
+			fw = fx1 - fx0 ;
+			if( side == 0 ){	/* player 1's drain from the outside, toward the middle: anchored at the right end */
+				if( red > hp ) mate_quad( fx1 - fw * red, y0 + 2.0f, fx1, y1 - 2.0f, sl, 0xffe82010 ) ;
+				mate_quad( fx1 - fw * hp, y0 + 2.0f, fx1, y1 - 2.0f, sl, 0xffffff18 ) ;
+			} else {
+				if( red > hp ) mate_quad( fx0, y0 + 2.0f, fx0 + fw * red, y1 - 2.0f, sl, 0xffe82010 ) ;
+				mate_quad( fx0, y0 + 2.0f, fx0 + fw * hp, y1 - 2.0f, sl, 0xffffff18 ) ;
+			}
+			no2code( pl_name_code[w->team_pl_type[m]], full ) ;
+			sh = mate_short( full ) ;
+			mes.x = ( Sint16 )x0 ;
+			mes.y = ( Sint16 )( Sys->pit_y + 12 ) ;
+			mes.type = 31 ;
+			memcpy( mes.str, sh, strlen( sh ) + 1 ) ;
+			FontPut( &mes, 100.0f ) ;
+		}
+	}
+}
+#endif
+
 /*==============================================================*/
 /*			The two fighters' names, at the top of the screen	*/
 /*==============================================================*/
@@ -976,6 +1078,9 @@ static void name_disp( void )
 	memcpy( mes.str, str, len ) ;
 	mes.str[len] = 0 ;
 	FontPut( &mes, 100.0f ) ;
+#ifdef HOST_PORT
+	mate_disp() ;
+#endif
 #else
 	pl = &player_work[0] ;
 	if( Sys->country_flag == 0 ) strncpy( name.str, pl_name_jpn[pl->pl_type], 8 ) ;
