@@ -241,6 +241,42 @@ void diag_fatal(int sig) {
 
 /* ---- the watchdog: no turn of the main loop for 5 s, and again at 30 s ---- */
 
+#if !defined(_WIN32) && defined(__GLIBC__)
+/* Linux: the game thread asked where it is, by a signal; its handler copies the call stack, which the watcher then logs */
+static pthread_t game_thread;
+static volatile sig_atomic_t stack_ready;
+static void* stack_at[48];
+static volatile int stack_n;
+
+static void on_stack_peek(int sig) {
+    (void)sig;
+    stack_n = backtrace(stack_at, 48);
+    stack_ready = 1;
+}
+
+static void game_stack(void) {
+    int i;
+    stack_ready = 0;
+    if (pthread_kill(game_thread, SIGUSR2) != 0) {
+        return;
+    }
+    for (i = 0; i < 100 && !stack_ready; i++) {
+        usleep(2000);
+    }
+    if (!stack_ready) {
+        host_log("watchdog:  its thread didn't answer (held in the kernel)");
+        return;
+    }
+    host_log("watchdog:  the game's thread is at, innermost first:");
+    {
+        char** names = backtrace_symbols(stack_at, stack_n);
+        for (i = 0; names != NULL && i < stack_n; i++) {
+            host_log("watchdog:    %s", names[i]);
+        }
+    }
+}
+#endif
+
 static void* watch(void* arg) {
     unsigned last = diag_turns;
     int quiet = 0, told = 0;
@@ -259,7 +295,7 @@ static void* watch(void* arg) {
             told++;
             host_log("watchdog: no frame for %d s (turn %u); the game's thread is in %s", quiet / 1000, last,
                      stage_name());
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__GLIBC__)
             game_stack();
 #endif
         }
@@ -276,6 +312,18 @@ void diag_start(void) {
     }
     SetUnhandledExceptionFilter(on_crash);
     signal(SIGABRT, on_abort);
+#endif
+#if !defined(_WIN32) && defined(__GLIBC__)
+    {
+        void* warm[4];
+        struct sigaction sa;
+
+        game_thread = pthread_self();
+        backtrace(warm, 4);     /* the unwinder loaded now, not inside a signal */
+        memset(&sa, 0, sizeof sa);
+        sa.sa_handler = on_stack_peek;
+        sigaction(SIGUSR2, &sa, NULL);
+    }
 #endif
     watching = 1;
     if (pthread_create(&watcher, NULL, watch, NULL) != 0) {
