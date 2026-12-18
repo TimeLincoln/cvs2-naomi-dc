@@ -1236,7 +1236,7 @@ static int face_at( int x, int y )
 
 /* a waiting member's picture as a level: its rows from the bottom up of the part that shows, in colour as far as its
    vitality, red as far as its red health's ceiling, the rest grey. Thousandths; red under the vitality is none */
-#define FACE_SHOWN	48	/* the rows from the top that the bar leaves showing */
+#define FACE_SHOWN	64	/* the whole picture, the bar covering the foot of it: the fill runs the full height */
 static void face_level( Uint16 *p, int hp, int red )
 {
 	int x, y, r, g, b, k, line_hp, line_red ;
