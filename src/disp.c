@@ -932,10 +932,6 @@ static void prio_disp( void )
 	}
 }
 
-#ifdef HOST_PORT
-int mate_alive ;	/* 1 as the vitality bar's work runs (gauge.c) in a game step, cleared at each step's start (game.c) */
-#endif
-
 #if defined( HOST_PORT ) && defined( TARGET_DC )
 extern unsigned long strlen( const char *s ) ;
 extern int strcmp( const char *s1, const char *s2 ) ;
@@ -971,7 +967,7 @@ static void mate_disp( void )
 	int side, k, j, m ;
 
 	if( !host_tag || Sys->battle_type == BATTLE_SINGLE ) return ;
-	if( mate_alive <= 0 ) return ;
+	if( ScreenWork.in_screen && ScreenWork.type >= SCREEN_WIPE_IN_A ) return ;	/* the wipe between scenes (the yellow diamonds) goes over the HUD: not these bars over it */
 	nlDispStripCoordMode( 0 ) ;
 	for( side = 0 ; side < 2 ; side ++ ){
 		PLAYER_WORK *w = &player_work[side] ;

@@ -194,14 +194,8 @@ static void select_main( void )
 }
 
 /*==============================================================*/
-#ifdef HOST_PORT
-extern int mate_alive ;	/* disp.c */
-#endif
 static void game_main( void )
 {
-#ifdef HOST_PORT
-	mate_alive = 0 ;	/* a step's own: the vitality bar's work says so again if it runs, and the teammates' bars go on the step it does not */
-#endif
 	GameMainMove() ;
 }
 
