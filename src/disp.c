@@ -932,6 +932,113 @@ static void prio_disp( void )
 	}
 }
 
+#if defined( HOST_PORT ) && defined( TARGET_DC )
+extern unsigned long strlen( const char *s ) ;
+extern int strcmp( const char *s1, const char *s2 ) ;
+extern int tag_left_vital( int side, int member ) ;	/* pl_main.c */
+extern int tag_left_red( int side, int member ) ;
+extern int no2code( Sint8 *code, char *str ) ;
+
+/* a slanted quad of the thin bars between y0 and y1: its ends at xl and xr where the line y = yref cuts them, and leaning
+   so that going up they shift by dir (1 to the right, -1 to the left) a dot for a dot: the angle of the middle diamond's sides */
+static void mate_quad( Float xl, Float xr, Float y0, Float y1, Float yref, Float dir, Uint32 col )
+{
+	NLVERTEX00 v[4] ;
+	int i ;
+
+	v[0].x = xl + dir * ( yref - y0 ) ; v[0].y = y0 ;
+	v[1].x = xl + dir * ( yref - y1 ) ; v[1].y = y1 ;
+	v[2].x = xr + dir * ( yref - y0 ) ; v[2].y = y0 ;
+	v[3].x = xr + dir * ( yref - y1 ) ; v[3].y = y1 ;
+	for( i = 0 ; i < 4 ; i ++ ){
+		v[i].z = 1.0f ;	/* just behind the wipe between scenes (its pieces are at 0.8): drawn over it at the nearest, 0.1 */
+		v[i].col = col ;
+	}
+	nlDispStripTrnsl( 4, v ) ;
+}
+
+/* a tag match's waiting teammates, in place of their portraits above the main bar: each a short name in the HUD's own
+   lettering at half its size and a thin bar, yellow for the vitality and red out to the ceiling. The next to tag in is
+   nearest the large portrait. The bars end along the middle diamond's sides (its side vertex is 259 across, 25 below the
+   HUD's top, the sides at 45 degrees) and stand on the height of that vertex. Nothing high on the screen: a television's
+   edge may cut it */
+static void mate_disp( void )
+{
+	int side, k, j, m ;
+
+	if( !host_tag || Sys->battle_type == BATTLE_SINGLE ) return ;
+	nlDispStripCoordMode( 0 ) ;
+	for( side = 0 ; side < 2 ; side ++ ){
+		PLAYER_WORK *w = &player_work[side] ;
+
+		int n = w->team_cnt - w->team_no - 1 ;	/* the teammates waiting: one takes the whole width */
+
+		for( k = 0 ; k < 2 ; k ++ ){
+			Float xl, xr, y0, y1, dir, fw, hp, red, a ;
+			MES_WORK mes ;
+			char full[16] ;
+			const char *sh ;
+			int v, r ;
+			Uint32 ycol ;
+
+			j = w->team_no + 1 + k ;
+			if( j >= w->team_cnt || j > 2 ) break ;
+			m = w->team_order[j] ;
+			if( m < 0 || m > 2 || w->team_pl_type[m] < 0 ) continue ;
+			v = tag_left_vital( side, m ) ;
+			r = tag_left_red( side, m ) ;
+			hp = v < 0 ? 1.0f : v / 1000.0f ;
+			red = r < 0 ? hp : r / 1000.0f ;
+			if( red < hp ) red = hp ;
+			/* the main bar's rows: undamaged, then the small, medium and large damage's (down to 75, 50 and 25 percent); with red health
+			   the first, from any damage */
+			ycol = 0xffffff18 ;
+			if( host_red ){
+				if( hp < 1.0f ) ycol = 0xffffc108 ;
+			} else if( hp <= 0.25f ) ycol = 0xffff3c08 ;
+			else if( hp <= 0.5f ) ycol = 0xffff7108 ;
+			else if( hp <= 0.75f ) ycol = 0xffffc108 ;
+			xr = 254.0f - ( 1 - k ) * 79.0f ;	/* player 1's, at the bottom edge: the second to tag in nearest the diamond */
+			xl = xr - 75.0f ;	/* a 4 dot gap, white line to white line, to the large portrait's border (leaning the same way) and to the diamond's, and 4 between the two */
+			if( n < 2 ){
+				xr = 254.0f ;
+				xl = 100.0f ;
+			}
+			xl -= 1.0f ;	/* a dot left (player 2's mirrors it) */
+			xr -= 1.0f ;
+			dir = 1.0f ;
+			if( side ){
+				a = xl ;
+				xl = 640.0f - xr ;
+				xr = 640.0f - a ;
+				dir = -1.0f ;
+			}
+			y1 = Sys->pit_y + 26.0f ;
+			y0 = Sys->pit_y + 13.0f ;	/* the top border level with the large portrait's side vertex */
+			mate_quad( xl, xr, y0, y1, y1, dir, 0xffffffff ) ;
+			mate_quad( xl + 3.0f, xr - 3.0f, y0 + 2.0f, y1 - 2.0f, y1, dir, 0xff000000 ) ;	/* the slanted ends 3 across, to look 2 thick as the main bar's; the black inside it the same, 2 and 3 */
+			fw = xr - xl - 12.0f ;
+			if( side == 0 ){	/* player 1's drain from the outside, toward the middle: anchored at the right end */
+				if( red > hp ) mate_quad( xr - 6.0f - fw * red, xr - 6.0f, y0 + 4.0f, y1 - 4.0f, y1, dir, 0xffe82010 ) ;
+				mate_quad( xr - 6.0f - fw * hp, xr - 6.0f, y0 + 4.0f, y1 - 4.0f, y1, dir, ycol ) ;
+			} else {
+				if( red > hp ) mate_quad( xl + 6.0f, xl + 6.0f + fw * red, y0 + 4.0f, y1 - 4.0f, y1, dir, 0xffe82010 ) ;
+				mate_quad( xl + 6.0f, xl + 6.0f + fw * hp, y0 + 4.0f, y1 - 4.0f, y1, dir, ycol ) ;
+			}
+			no2code( pl_name_code[w->team_pl_type[m]], full ) ;
+			for( v = ( int )strlen( full ) ; v > 0 && full[v - 1] == ' ' ; v -- ) full[v - 1] = 0 ;	/* the name comes padded with spaces */
+			sh = full ;
+			if( side == 0 ) mes.x = ( Sint16 )( xl + ( y1 - y0 ) - 4.0f ) ;	/* player 1's from the bar's top left corner, 4 dots out */
+			else mes.x = ( Sint16 )( xr - ( y1 - y0 ) + 4.0f - 8.0f * strlen( sh ) ) ;	/* player 2's the mirror of it: the name's right end 4 dots past the top right corner (8 a letter) */
+			mes.y = ( Sint16 )( y0 - 13.0f ) ;
+			mes.type = 31 ;
+			memcpy( mes.str, sh, strlen( sh ) + 1 ) ;
+			FontPut( &mes, 100.0f ) ;
+		}
+	}
+}
+#endif
+
 /*==============================================================*/
 /*			The two fighters' names, at the top of the screen	*/
 /*==============================================================*/
@@ -976,6 +1083,9 @@ static void name_disp( void )
 	memcpy( mes.str, str, len ) ;
 	mes.str[len] = 0 ;
 	FontPut( &mes, 100.0f ) ;
+#ifdef HOST_PORT
+	mate_disp() ;
+#endif
 #else
 	pl = &player_work[0] ;
 	if( Sys->country_flag == 0 ) strncpy( name.str, pl_name_jpn[pl->pl_type], 8 ) ;

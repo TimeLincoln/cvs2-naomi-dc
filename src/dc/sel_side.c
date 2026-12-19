@@ -54,6 +54,7 @@ Sint8 ex_pick[2] ;		/* the EX groove each side has */
 /* a groove a fighter: the side's members each with their own, by the slot picked into: 0 to 5, 6 to 13 EX1 to EX8 */
 #define MIX_ENTRY 14			/* its entry in the groove list, after the last */
 Sint8 mix_on[2] ;
+static Sint8 mix_full[2] ;	/* the team was complete as its last member was picked: said before the cursor moves off that member, which may land it on END */
 Sint8 mix_cursor[2] ;		/* the list's cursor is on that entry */
 Sint8 mix_gr[2][3] ;
 static Sint8 mix_meter_type[2] ;	/* the gauge the meter kept was filled in, -1 none yet */
@@ -296,6 +297,7 @@ void esel_char( PLAYER_WORK *w )
 			if( w->pl_type != SEL_DC_END || Sys->fix_mode || !w->team_cnt ) w->team_cnt ++ ;
 #ifdef HOST_PORT	/* mixed: the groove of the one just picked, before going on */
 			if( mix_on[w->pl_id] && w->pl_type != SEL_DC_END && w->team_cnt ){
+				mix_full[w->pl_id] = esel_char_exit_ck( w ) ;
 				esel_same_char_ck( w ) ;
 				if( Sys->cs_mode_flag != HOME_COLOR_EDIT && Sys->back_load_flag ) load_req_player_face_once( w, w->team_cnt - 1 ) ;
 				w->routine_0 = 10 ;
@@ -370,7 +372,7 @@ void esel_char( PLAYER_WORK *w )
 		sw->rnd_pl_type[w->pl_id] = 0 ;
 		sw->free_timer1[w->pl_id] = 1 ;
 		esel_char_rnd( w ) ;
-		if( esel_char_exit_ck( w ) ){
+		if( mix_full[w->pl_id] ){
 			w->routine_0 = 3 ;
 			w->timer0 = 32 ;
 			sw->sel_wait_flag[w->pl_id] = 1 ;

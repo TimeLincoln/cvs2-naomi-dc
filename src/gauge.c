@@ -85,6 +85,9 @@ void Pit01_set( PLAYER_WORK *pl_w )
 	if( Sys->battle_type == BATTLE_SINGLE ) n = 1 ;
 	else n = pl_w->team_cnt - pl_w->team_no ;
 	for( j = 0, k = i = 0 ; j < n ; j ++, i += 2, k += 2 ){
+#ifdef HOST_PORT
+		if( j > 0 && host_tag ) break ;	/* a tag match: the waiting members are a name and a bar (disp.c), not portraits */
+#endif
 		if( ( ew = Pull_work( NULL, 5, 1 ) ) == NULL ) return ;
 		ew->jmp_addr = pit01_mv01 ;
 		ew->draw_type |= OBJ_POS ;
@@ -177,6 +180,9 @@ static void pit01_00( PLAYER_WORK *ew, PLAYER_WORK *pl_w )
 		ew->scroll_v = -( ew->timer0 * 0.003f ) + 0.006f ;
 		break ;
 	}
+#ifdef HOST_PORT
+	if( host_red ) ew->scroll_v = pl_w->damage_new < pl_w->damage_max ? -0.005f : 0.0f ;	/* red health: the undamaged row only until the first damage, then the first step's yellow throughout: no orange or red rows, no pinch pulse */
+#endif
 }
 
 /*--------------------------------------------------------------*/
@@ -237,9 +243,14 @@ static void pit01_01( PLAYER_WORK *ew, PLAYER_WORK *pl_w )
 		ew->draw_type = OBJ_UV_SCROLL ;
 		ew->scroll_v = 0.0f ;
 	}
+	Sint32 hold = pl_w->damage_new ;
+
+#ifdef HOST_PORT
+	if( host_red && host_red_cap[pl_w->pl_id] > hold ) hold = host_red_cap[pl_w->pl_id] ;	/* red health: the layer stays out to the ceiling, behind the yellow */
+#endif
 	ew->scroll_u = ( 1.0f - ( Float )pl_w->damage_old / pl_w->damage_max ) * 0.5f ;
-	if( pl_w->damage_old <= pl_w->damage_new ){
-		pl_w->damage_old = pl_w->damage_new ;
+	if( pl_w->damage_old <= hold ){
+		pl_w->damage_old = hold ;
 		return ;
 	}
 	pl_w->damage_old -= 50 ;

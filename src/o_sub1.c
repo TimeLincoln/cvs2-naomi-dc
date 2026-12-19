@@ -385,7 +385,8 @@ void Replay_record( void )
 	rtc_date_get( ( SYS_RTC_DATE * )&ReplayWork ) ;
 #if defined( HOST_PORT ) && defined( TARGET_DC )
 	{ extern void groove_mix_record( void ) ; groove_mix_record() ; }	/* dc/sel_side.c: ahead of the seed below */
-	ReplayWork.free[28] = host_dmg ;	/* the damage, in quarters (past the grooves' bytes) */
+	ReplayWork.free[28] = host_dmg ;
+	ReplayWork.free[29] = host_red ;	/* the damage, in quarters (past the grooves' bytes) */
 #endif
 	rec_cnt[0] = 0 ;
 	rec_cnt[1] = 0 ;
@@ -713,6 +714,7 @@ void Replay_play_set( void )
 	Sys->battle_type = ReplayWork.info.battle_type & 15 ;
 #if defined( HOST_PORT ) && defined( TARGET_DC )
 	host_tag = ( ReplayWork.info.battle_type & 0x40 ) != 0 ;
+	host_red = ReplayWork.free[29] == 1 ;
 	host_dmg = ReplayWork.free[28] >= 1 && ReplayWork.free[28] <= 22 ? ReplayWork.free[28] : 4 ;
 #endif
 	Sys->round_mode = 0 ;

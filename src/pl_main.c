@@ -293,6 +293,9 @@ static void pl_init( PLAYER_WORK *w )
 #ifdef HOST_PORT
 	if( host_dmg > 20 && !host_tag ) w->damage_new = w->damage_old = w->damage_max ;	/* 1 HIT and 2 HIT, not tag: the one moving on starts each round whole, not with what it had left */
 #endif
+#ifdef HOST_PORT
+	host_red_cap[w->pl_id] = w->damage_new ;	/* red health: nothing to come back as a fighter starts */
+#endif
 	pl_char_set( w, 0, 0 ) ;
 	if( Sys->appear_skip ) pl_to_normal( w ) ;
 }
@@ -304,6 +307,9 @@ extern void pl_sound_load( void ) ;				/* sound.c */
 extern void edit_player_set( PLAYER_WORK *w ) ;
 
 static Sint16 tag_hp[2][3] ;	/* a member's vitality as it left, thousandths, plus one; 0 it has not */
+static Sint16 tag_red[2][3] ;	/* and its red health's ceiling as it left, the same way */
+static Sint16 tag_wait[2][3] ;	/* the frames before a benched member's red health starts to come back */
+static Sint16 tag_beat[2][3] ;	/* and the frames since it last gained */
 static Sint8 tag_now ;		/* set while a tag starts the incoming fighter */
 static Sint32 tag_point[2] ;	/* frames the fighter has been in, for the computer's tags */
 Uint8 tag_cue[2] ;				/* the computer has just picked an attack script (cpu.c): it may tag instead */
@@ -453,10 +459,60 @@ int tag_jumping_in( PLAYER_WORK *w )
 	return host_tag && ( tag_air[w->pl_id] || w->damage_new < 0 ) ;	/* or down, waiting for the next */
 }
 
+/* red health, each frame: the ceiling never under the vitality, and in a tag match the waiting members heal. As MvC2's
+   does: a member out of play gets, after 300 frames, a 144th of its bar every 50 until it is back to its ceiling; coming
+   in forfeits what is left */
+void red_move( void )
+{
+	int side, j, m ;
+
+	if( !host_red || Sys->cs_mode_flag == HOME_TRAINING ) return ;
+	for( side = 0 ; side < 2 ; side ++ ){
+		PLAYER_WORK *w = &player_work[side] ;
+
+		if( w->damage_new > host_red_cap[side] ) host_red_cap[side] = w->damage_new ;
+		if( w->damage_new <= 0 && host_red_cap[side] > 0 ) host_red_cap[side] = 0 ;	/* a fighter defeated, the last of its team or not: no red health left on its bar */
+		if( !host_tag || Sys->battle_type == BATTLE_SINGLE ) continue ;
+		for( j = w->team_no + 1 ; j < w->team_cnt && j < 3 ; j ++ ){
+			m = w->team_order[j] ;
+			if( m < 0 || m > 2 || tag_hp[side][m] <= 1 || tag_hp[side][m] >= tag_red[side][m] ) continue ;
+			if( tag_wait[side][m] > 0 ){
+				tag_wait[side][m] -- ;
+				continue ;
+			}
+			if( ++ tag_beat[side][m] < 50 ) continue ;
+			tag_beat[side][m] = 0 ;
+			tag_hp[side][m] += 7 ;	/* a 144th of the bar, in thousandths */
+			if( tag_hp[side][m] > tag_red[side][m] ) tag_hp[side][m] = tag_red[side][m] ;
+			{	/* and its picture in the top bar */
+				extern void tag_faces_send( PLAYER_WORK *pl ) ;	/* tex_load.c */
+
+				tag_faces_send( w ) ;
+			}
+		}
+	}
+}
+
+/* red health, not tag: what the fighter would heal back to the ceiling as a round is won, ahead of the round's bonus */
+int red_gap( PLAYER_WORK *w )
+{
+	int gap ;
+
+	if( !host_red || host_tag || Sys->cs_mode_flag == HOME_TRAINING || w->damage_new <= 0 ) return 0 ;
+	gap = host_red_cap[w->pl_id] - w->damage_new ;
+	return gap > 0 ? gap : 0 ;
+}
+
 /* a tagged-out member's vitality in thousandths, -1 if it never left */
 int tag_left_vital( int side, int member )
 {
 	return host_tag ? tag_hp[side][member] - 1 : -1 ;
+}
+
+/* and its red health's ceiling, -1 if it has none */
+int tag_left_red( int side, int member )
+{
+	return host_tag && host_red && tag_red[side][member] ? tag_red[side][member] - 1 : -1 ;
 }
 
 /* a member who was tagged out comes back with what it left with; a new match forgets */
@@ -468,6 +524,7 @@ static void tag_vital( PLAYER_WORK *w )
 	if( !host_tag || m < 0 || m > 2 ) return ;
 	if( !tag_now && !Sys->round && !w->team_no ){
 		tag_hp[side][0] = tag_hp[side][1] = tag_hp[side][2] = 0 ;
+		tag_red[side][0] = tag_red[side][1] = tag_red[side][2] = 0 ;
 	}
 	if( Sys->cs_mode_flag == HOME_TRAINING ) return ;	/* training fills everyone up */
 	if( Sys->win_player != side && tag_hp[side][m] ) w->damage_new = w->damage_old = w->damage_max * ( tag_hp[side][m] - 1 ) / 1000 ;
@@ -488,6 +545,9 @@ static void tag_to( PLAYER_WORK *w, int j, int fallen )
 	if( !fallen ) tag_exit_set( w ) ;	/* a fallen one is just gone */
 	tag_keep_shots( w, out ) ;
 	tag_hp[side][out] = fallen ? 0 : w->damage_new * 1000 / w->damage_max + 1 ;
+	tag_red[side][out] = fallen || !host_red ? 0 : host_red_cap[side] * 1000 / w->damage_max + 1 ;	/* red health: it heals while it waits, after a while */
+	tag_wait[side][out] = 300 ;
+	tag_beat[side][out] = 0 ;
 	vital = tag_hp[side][in] ;
 	if( fallen ) w->team_no = j ;	/* the order as it was: those before the one fighting are out */
 	else {
@@ -511,6 +571,7 @@ static void tag_to( PLAYER_WORK *w, int j, int fallen )
 	/* as it left, or full; a survival team's one not yet out this match keeps what pl_init gave it, the last match's */
 	if( vital ) w->damage_new = w->damage_old = w->damage_max * ( vital - 1 ) / 1000 ;
 	else if( !( surv_team && !w->pl_enemy_flag ) ) w->damage_new = w->damage_old = w->damage_max ;
+	host_red_cap[side] = w->damage_new ;	/* red health: what it had not healed back is gone as it comes in */
 	host_log( "tag: side %d, member %d for %d, character %d, at y %d, floor %d (was %d), stage %d", side, in, out, w->pl_type,
 		( int )at.y.w.h, ( int )w->land_pos, floor_was, stage_type ) ;
 	w->xyz = at ;

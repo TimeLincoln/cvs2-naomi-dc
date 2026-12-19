@@ -1225,6 +1225,39 @@ static void team_tex_send( void )
 /*			in grey. Its own buffer: the scene's data is in		*/
 /*			SCENE_BUFF during a fight							*/
 /****************************************************************/
+/* a 64 by 64 picture's texel at x, y: the texels are twiddled, x's bits in the even places, y's in the odd */
+static int face_at( int x, int y )
+{
+	int n = 0, b ;
+
+	for( b = 0 ; b < 6 ; b ++ ) n |= ( ( x >> b & 1 ) << ( b * 2 ) ) | ( ( y >> b & 1 ) << ( b * 2 + 1 ) ) ;
+	return n ;
+}
+
+/* a waiting member's picture as a level: its rows from the bottom up of the part that shows, in colour as far as its
+   vitality, red as far as its red health's ceiling, the rest grey. Thousandths; red under the vitality is none */
+#define FACE_SHOWN	64	/* the whole picture, the bar covering the foot of it: the fill runs the full height */
+static void face_level( Uint16 *p, int hp, int red )
+{
+	int x, y, r, g, b, k, line_hp, line_red ;
+
+	if( hp < 0 ) return ;
+	if( red < hp ) red = hp ;
+	line_hp = FACE_SHOWN - FACE_SHOWN * hp / 1000 ;
+	line_red = FACE_SHOWN - FACE_SHOWN * red / 1000 ;
+	for( y = 0 ; y < FACE_SHOWN && y < line_hp ; y ++ ){
+		for( x = 0 ; x < 64 ; x ++ ){
+			k = face_at( x, y ) ;
+			r = p[k] >> 11 ;
+			g = p[k] >> 6 & 31 ;
+			b = p[k] & 31 ;
+			g = ( r * 30 + g * 59 + b * 11 ) * 7 / 1000 ;
+			if( y < line_red ) p[k] = g << 11 | g << 6 | g ;
+			else p[k] = ( g + 8 > 31 ? 31 : g + 8 ) << 11 | ( g / 3 ) << 6 | g / 3 ;
+		}
+	}
+}
+
 void tag_faces_send( PLAYER_WORK *pl )
 {
 	static Uint32 buf[0x2000 / 4] __attribute__(( aligned( 32 ) )) ;
@@ -1242,6 +1275,11 @@ void tag_faces_send( PLAYER_WORK *pl )
 				y = ( ( p[k] >> 11 ) * 30 + ( p[k] >> 6 & 31 ) * 59 + ( p[k] & 31 ) * 11 ) * 7 / 1000 ;
 				p[k] = y << 11 | y << 6 | y ;
 			}
+		} else if( i > 0 ){
+			extern int tag_left_vital( int side, int member ) ;	/* pl_main.c */
+			extern int tag_left_red( int side, int member ) ;
+
+			face_level( ( Uint16 * )buf, tag_left_vital( pl->pl_id, pl->team_order[j] ), tag_left_red( pl->pl_id, pl->team_order[j] ) ) ;
 		}
 		nlCommonTextureReloadA( 0x890 + 2 + pl->pl_id * 3 + i, buf ) ;
 	}
