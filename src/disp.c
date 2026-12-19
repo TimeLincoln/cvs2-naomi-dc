@@ -951,7 +951,7 @@ static void mate_quad( Float xl, Float xr, Float y0, Float y1, Float yref, Float
 	v[2].x = xr + dir * ( yref - y0 ) ; v[2].y = y0 ;
 	v[3].x = xr + dir * ( yref - y1 ) ; v[3].y = y1 ;
 	for( i = 0 ; i < 4 ; i ++ ){
-		v[i].z = 0.1f ;
+		v[i].z = 1.0f ;	/* just behind the wipe between scenes (its pieces are at 0.8): drawn over it at the nearest, 0.1 */
 		v[i].col = col ;
 	}
 	nlDispStripTrnsl( 4, v ) ;
@@ -967,7 +967,6 @@ static void mate_disp( void )
 	int side, k, j, m ;
 
 	if( !host_tag || Sys->battle_type == BATTLE_SINGLE ) return ;
-	if( ScreenWork.in_screen && ScreenWork.type >= SCREEN_WIPE_IN_A ) return ;	/* the wipe between scenes (the yellow diamonds) goes over the HUD: not these bars over it */
 	nlDispStripCoordMode( 0 ) ;
 	for( side = 0 ; side < 2 ; side ++ ){
 		PLAYER_WORK *w = &player_work[side] ;
