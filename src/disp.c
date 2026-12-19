@@ -933,7 +933,7 @@ static void prio_disp( void )
 }
 
 #ifdef HOST_PORT
-int mate_alive ;	/* set by the vitality bar's work each frame it runs (gauge.c), and spent a frame at a time by the teammates' bars */
+int mate_alive ;	/* 1 as the vitality bar's work runs (gauge.c) in a game step, cleared at each step's start (game.c) */
 #endif
 
 #if defined( HOST_PORT ) && defined( TARGET_DC )
@@ -972,7 +972,6 @@ static void mate_disp( void )
 
 	if( !host_tag || Sys->battle_type == BATTLE_SINGLE ) return ;
 	if( mate_alive <= 0 ) return ;
-	mate_alive -- ;
 	nlDispStripCoordMode( 0 ) ;
 	for( side = 0 ; side < 2 ; side ++ ){
 		PLAYER_WORK *w = &player_work[side] ;

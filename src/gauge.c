@@ -140,7 +140,7 @@ static void pit01_00( PLAYER_WORK *ew, PLAYER_WORK *pl_w )
 	Float rate ;
 
 #ifdef HOST_PORT
-	mate_alive = 4 ;	/* the waiting teammates' bars show while this runs: the scenes after the fight clear the gauges' works, not the frame's drawing */
+	mate_alive = 1 ;	/* the waiting teammates' bars show while this runs: the scenes after the fight clear the gauges' works, not the frame's drawing (game.c clears it each step) */
 #endif
 	rate = ( Float )pl_w->damage_new / pl_w->damage_max ;
 	ew->scroll_v = 0.0f ;
