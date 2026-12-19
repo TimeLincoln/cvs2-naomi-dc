@@ -34,6 +34,9 @@ static void list_disp2( Uint8 list ) ;
 #endif
 static void prio_disp( void ) ;
 static void name_disp( void ) ;
+#if defined( HOST_PORT ) && defined( TARGET_DC )
+static void mate_disp( int text ) ;
+#endif
 
 
 #ifdef HOST_PORT
@@ -848,6 +851,10 @@ static void game_back_disp( void )
 	if( Sys->pit_off_flag ) return ;
 	if( Sys->akebono_type == 4 && Sys->akebono_timer ) return ;
 	scr_2d_matrix_set() ;
+#if defined( HOST_PORT ) && defined( TARGET_DC )
+	obj_trnsl_mode( 4, 5 ) ;
+	mate_disp( 0 ) ;	/* the waiting teammates' bars, under the HUD */
+#endif
 	list_disp( 5 ) ;
 }
 
@@ -966,7 +973,8 @@ static void mate_quad( Float xl, Float xr, Float y0, Float y1, Float yref, Float
    nearest the large portrait. The bars end along the middle diamond's sides (its side vertex is 259 across, 25 below the
    HUD's top, the sides at 45 degrees) and stand on the height of that vertex. Nothing high on the screen: a television's
    edge may cut it */
-static void mate_disp( void )
+/* text 0: the bars, drawn ahead of the HUD's own lists so the HUD and the wipe go over them; 1: the names, with the fighters' */
+static void mate_disp( int text )
 {
 	int side, k, j, m ;
 
@@ -1020,6 +1028,7 @@ static void mate_disp( void )
 			}
 			y1 = Sys->pit_y + 26.0f ;
 			y0 = Sys->pit_y + 13.0f ;	/* the top border level with the large portrait's side vertex */
+			if( !text ){
 			mate_quad( xl, xr, y0, y1, y1, dir, 0xffffffff ) ;
 			mate_quad( xl + 3.0f, xr - 3.0f, y0 + 2.0f, y1 - 2.0f, y1, dir, 0xff000000 ) ;	/* the slanted ends 3 across, to look 2 thick as the main bar's; the black inside it the same, 2 and 3 */
 			fw = xr - xl - 12.0f ;
@@ -1029,6 +1038,8 @@ static void mate_disp( void )
 			} else {
 				if( red > hp ) mate_quad( xl + 6.0f, xl + 6.0f + fw * red, y0 + 4.0f, y1 - 4.0f, y1, dir, 0xffe82010 ) ;
 				mate_quad( xl + 6.0f, xl + 6.0f + fw * hp, y0 + 4.0f, y1 - 4.0f, y1, dir, ycol ) ;
+			}
+			continue ;
 			}
 			no2code( pl_name_code[w->team_pl_type[m]], full ) ;
 			for( v = ( int )strlen( full ) ; v > 0 && full[v - 1] == ' ' ; v -- ) full[v - 1] = 0 ;	/* the name comes padded with spaces */
@@ -1089,7 +1100,7 @@ static void name_disp( void )
 	mes.str[len] = 0 ;
 	FontPut( &mes, 100.0f ) ;
 #ifdef HOST_PORT
-	mate_disp() ;
+	mate_disp( 1 ) ;
 #endif
 #else
 	pl = &player_work[0] ;
